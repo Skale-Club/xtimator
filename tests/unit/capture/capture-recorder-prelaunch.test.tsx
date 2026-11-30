@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EstimateOutcome } from '@/lib/estimate/poll-outcome'
 import type { Photo } from '@/lib/queries/photo'
 import type { RefineResult } from '@/lib/capture/refine-client'
+import type { AttemptOutcome } from '@/lib/actions/attempt-outcome'
+import type { PendingCapture } from '@/lib/capture/blob-store'
 
 // MediaRecorder is checked at module import time. Model the final asynchronous
 // data/stop sequence so the real component's handlers run as in a browser.
@@ -55,6 +57,8 @@ const boundary = vi.hoisted(() => ({
   removeCapturePhoto: vi.fn<() => Promise<{ data: boolean } | { error: string }>>(),
   compressImage: vi.fn(async () => new Blob(['synthetic photo'])),
   pollEstimateOutcome: vi.fn<(options: { attemptId: string; requestId: string }) => Promise<EstimateOutcome>>(),
+  getAttemptOutcome: vi.fn<(attemptId: string, requestId: string, projectId: string) => Promise<AttemptOutcome>>(),
+  getPendingCapture: vi.fn<(key: string) => Promise<PendingCapture | null>>(),
   fetch: vi.fn(async (_url: string, _options: RequestInit) => new Response('{}', { status: 202 })),
 }))
 
@@ -79,12 +83,14 @@ vi.mock('@/lib/actions/photo', () => ({
   deletePhoto: boundary.deletePhoto,
   removeCapturePhoto: boundary.removeCapturePhoto,
 }))
-vi.mock('@/lib/actions/attempt-outcome', () => ({ getStepMedians: vi.fn(async () => ({})) }))
+vi.mock('@/lib/actions/attempt-outcome', () => ({
+  getStepMedians: vi.fn(async () => ({})), getAttemptOutcome: boundary.getAttemptOutcome,
+}))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/storage', () => ({ createStorage: () => ({}) }))
 vi.mock('@/lib/storage/browser-upload', () => ({ uploadViaTicket: boundary.audioUpload }))
 vi.mock('@/lib/capture/blob-store', () => ({
-  savePendingCapture: vi.fn(async () => undefined), getPendingCapture: vi.fn(async () => null),
+  savePendingCapture: vi.fn(async () => undefined), getPendingCapture: boundary.getPendingCapture,
   deletePendingCapture: vi.fn(async () => undefined), appendInflightChunk: vi.fn(async () => true),
   getInflightCapture: vi.fn(async () => null), deleteInflightCapture: vi.fn(async () => undefined),
   isAvailable: () => false,
@@ -109,10 +115,10 @@ vi.mock('@/components/billing/buy-credits', () => ({ BuyCreditsInline: () => nul
 
 import { CaptureRecorder } from '@/components/capture/capture-recorder'
 
-function renderRecorder(refineEstimateId?: string, estimateLanguage: 'en' | 'es' = 'en') {
+function renderRecorder(refineEstimateId?: string, estimateLanguage: 'en' | 'es' = 'en', draftKey?: string) {
   const project = { id: 'project-1', company_id: 'company-1', name: 'Synthetic project' } as never
   return render(<CaptureRecorder project={project} companyId="company-1" projectId="project-1"
-    variant="popup" refineEstimateId={refineEstimateId} estimateLanguage={estimateLanguage} />)
+    variant="popup" refineEstimateId={refineEstimateId} estimateLanguage={estimateLanguage} draftKey={draftKey} />)
 }
 
 async function startVoice() {
@@ -131,9 +137,24 @@ async function stopVoice(elapsedMs = 5000) {
 }
 
 const firstFailure: EstimateOutcome = { state: 'failed', step: 'transcribe', reason: 'Synthetic failure' }
+const emptyOutcome: AttemptOutcome = { state: 'pending', lastStep: null, lastStatus: null, completedSteps: [], activeStepStartedAt: null }
+
+function savedCapture(overrides: Partial<PendingCapture> = {}): PendingCapture {
+  return {
+    key: 'new:project-1', buffer: new TextEncoder().encode('synthetic audio').buffer, mimeType: 'audio/webm',
+    durationSeconds: 10, createdAt: Date.now(),
+    dispatch: {
+      companyId: 'company-1', projectId: 'project-1', attemptId: 'attempt-1', requestId: 'request-1',
+      storagePath: 'company-1/project-1/upload.webm', typedScope: 'Repair gutters', estimateLanguage: 'es',
+    },
+    ...overrides,
+  }
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
+  boundary.getPendingCapture.mockResolvedValue(null)
+  boundary.getAttemptOutcome.mockResolvedValue(emptyOutcome)
   boundary.compressImage.mockResolvedValue(new Blob(['synthetic photo']))
   boundary.deletePhoto.mockResolvedValue({ data: true })
   boundary.removeCapturePhoto.mockResolvedValue({ data: true })
@@ -370,7 +391,7 @@ describe('Capture recorder prelaunch regressions', () => {
     await startVoice()
     await stopVoice()
 
-    fireEvent.click(await screen.findByRole('button', { name: /retry/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /check status/i }))
     await waitFor(() => expect(boundary.pollEstimateOutcome).toHaveBeenCalledTimes(2))
     expect(boundary.startRecordingPipeline).toHaveBeenCalledTimes(1)
     expect(boundary.audioUpload).toHaveBeenCalledTimes(1)
@@ -378,7 +399,7 @@ describe('Capture recorder prelaunch regressions', () => {
     expect(second.requestId).toBe(first.requestId)
   })
 
-  it('uses the accepted request identity on a watchdog retry', async () => {
+  it('only checks status after a watchdog report', async () => {
     boundary.pollEstimateOutcome.mockResolvedValueOnce({
       state: 'failed', step: 'transcribe', reason: 'Watchdog timeout', retrySameRequest: true,
     })
@@ -386,12 +407,11 @@ describe('Capture recorder prelaunch regressions', () => {
     await startVoice()
     await stopVoice()
 
-    fireEvent.click(await screen.findByRole('button', { name: /retry/i }))
-    await waitFor(() => expect(boundary.startRecordingPipeline).toHaveBeenCalledTimes(2))
-    const [first, second] = boundary.startRecordingPipeline.mock.calls.map(([input]) => input)
+    fireEvent.click(await screen.findByRole('button', { name: /check status/i }))
+    await waitFor(() => expect(boundary.pollEstimateOutcome).toHaveBeenCalledTimes(2))
+    const [first, second] = boundary.pollEstimateOutcome.mock.calls.map(([input]) => input)
     expect(second.requestId).toBe(first.requestId)
-    expect(second.dispatchNonce).toBe(first.dispatchNonce)
-    expect(second.recordingId).toBe('recording-1')
+    expect(boundary.startRecordingPipeline).toHaveBeenCalledTimes(1)
     expect(boundary.audioUpload).toHaveBeenCalledTimes(1)
   })
 
@@ -406,5 +426,68 @@ describe('Capture recorder prelaunch regressions', () => {
     await waitFor(() => expect(boundary.startRecordingPipeline).toHaveBeenCalledTimes(2))
     expect(boundary.startRecordingPipeline.mock.calls[1][0]).toEqual(boundary.startRecordingPipeline.mock.calls[0][0])
     expect(boundary.audioUpload).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<AttemptOutcome>([
+    { state: 'completed', estimateId: 'original-estimate' },
+    { state: 'paused', next: 'generate_estimate', expiresAt: null, completedSteps: ['transcribe'] },
+    { ...emptyOutcome, dispatched: true },
+  ])('reattaches a known $state request before any upload or dispatch gate', async (outcome) => {
+    boundary.getPendingCapture.mockResolvedValueOnce(savedCapture())
+    boundary.getAttemptOutcome.mockResolvedValueOnce(outcome)
+    renderRecorder(undefined, 'en', 'new')
+
+    fireEvent.click(await screen.findByTestId('capture-resume-upload'))
+    await waitFor(() => expect(boundary.pollEstimateOutcome).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: 'project-1', attemptId: 'attempt-1', requestId: 'request-1',
+    })))
+    expect(boundary.getAttemptOutcome).toHaveBeenCalledWith('attempt-1', 'request-1', 'project-1')
+    expect(boundary.audioUpload).not.toHaveBeenCalled()
+    expect(boundary.startRecordingPipeline).not.toHaveBeenCalled()
+  })
+
+  it('preserves the original scope and language when the saved request has no dispatched work', async () => {
+    boundary.getPendingCapture.mockResolvedValueOnce(savedCapture())
+    renderRecorder(undefined, 'en', 'new')
+
+    fireEvent.click(await screen.findByTestId('capture-resume-upload'))
+    await waitFor(() => expect(boundary.startRecordingPipeline).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: 'project-1', attemptId: 'attempt-1', requestId: 'request-1',
+      storagePath: 'company-1/project-1/upload.webm', typedScope: 'Repair gutters', estimateLanguage: 'es',
+    })))
+    expect(boundary.getAttemptOutcome).toHaveBeenCalledBefore(boundary.startRecordingPipeline)
+    expect(boundary.audioUpload).not.toHaveBeenCalled()
+  })
+
+  it('leaves the capture saved when it cannot verify whether the request was dispatched', async () => {
+    boundary.getPendingCapture.mockResolvedValueOnce(savedCapture())
+    boundary.getAttemptOutcome.mockResolvedValueOnce({ ...emptyOutcome, recoveryUnknown: true })
+    renderRecorder(undefined, 'en', 'new')
+
+    fireEvent.click(await screen.findByTestId('capture-resume-upload'))
+
+    expect(await screen.findByText('Could not check this recording. Please try again.')).toBeVisible()
+    expect(boundary.audioUpload).not.toHaveBeenCalled()
+    expect(boundary.startRecordingPipeline).not.toHaveBeenCalled()
+  })
+
+  it('offers the original project for a mismatched shared-key recording without dispatching it', async () => {
+    const pending = savedCapture({ key: 'new' })
+    pending.dispatch!.projectId = 'original-project'
+    boundary.getPendingCapture.mockResolvedValueOnce(null).mockResolvedValueOnce(pending)
+    renderRecorder(undefined, 'en', 'new')
+
+    expect(await screen.findByRole('link', { name: 'Open original project' })).toHaveAttribute('href', '/projects/original-project?modal=new-project')
+    expect(screen.queryByTestId('capture-resume-upload')).toBeNull()
+    expect(boundary.startRecordingPipeline).not.toHaveBeenCalled()
+  })
+
+  it('offers a download instead of dispatching legacy shared-key audio without a project', async () => {
+    boundary.getPendingCapture.mockResolvedValueOnce(null).mockResolvedValueOnce(savedCapture({ key: 'new', dispatch: undefined }))
+    renderRecorder(undefined, 'en', 'new')
+
+    expect(await screen.findByRole('button', { name: 'Download recording' })).toBeVisible()
+    expect(screen.queryByTestId('capture-resume-upload')).toBeNull()
+    expect(boundary.startRecordingPipeline).not.toHaveBeenCalled()
   })
 })

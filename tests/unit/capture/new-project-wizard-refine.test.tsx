@@ -17,6 +17,7 @@ vi.mock('@/lib/actions/project', () => ({
   getProjectMinimalAction: vi.fn(async () => ({ data: { id: 'proj-1', company_id: 'co-1', name: 'P' } })),
 }))
 vi.mock('@/lib/actions/estimate', () => ({ createBlankEstimate: vi.fn() }))
+vi.mock('@/lib/capture/blob-store', () => ({ getPendingCapture: vi.fn(async () => null) }))
 vi.mock('@/lib/billing/block-toast', () => ({
   showBillingBlockToast: vi.fn(),
   billingBlockCopy: (code: string) =>
@@ -30,12 +31,13 @@ vi.mock('@/lib/estimate/poll-outcome', () => ({
 }))
 vi.mock('next/dynamic', () => ({
   default: () =>
-    function Stub(props: { refineEstimateId?: string; initialText?: string }) {
+    function Stub(props: { refineEstimateId?: string; initialText?: string; projectId?: string }) {
       return (
         <div
           data-testid="recorder-stub"
           data-refine={props.refineEstimateId ?? ''}
           data-initial={props.initialText ?? ''}
+          data-project={props.projectId ?? ''}
         />
       )
     },
@@ -44,9 +46,13 @@ vi.mock('next/dynamic', () => ({
 import { NewProjectWizard } from '@/components/projects/new-project-wizard'
 import { editEstimateHref } from '@/components/projects/new-project-dialog'
 import { consumeSearchParam } from '@/lib/utils/modal-url'
+import { getPendingCapture } from '@/lib/capture/blob-store'
+import { getProjectMinimalAction, resumeOrCreateDraftProjectAction } from '@/lib/actions/project'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getPendingCapture).mockResolvedValue(null)
+  localStorage.clear()
   window.history.replaceState(null, '', '/projects/proj-1')
 })
 
@@ -95,6 +101,23 @@ vi.mock('@/components/billing/buy-credits', () => ({
 }))
 
 describe('NewProjectWizard new mode when the company cannot start an estimate', () => {
+  it('recovers the bound original project before applying new-project credit gates', async () => {
+    localStorage.setItem('xtimator:draft-project-id', 'proj-1')
+    vi.mocked(getPendingCapture).mockResolvedValueOnce({
+      key: 'new:proj-1', buffer: new ArrayBuffer(16), mimeType: 'audio/webm', durationSeconds: 12, createdAt: Date.now(),
+      dispatch: { companyId: 'co-1', projectId: 'proj-1', estimateLanguage: 'en', typedScope: '', attemptId: 'a', requestId: 'r' },
+    })
+    vi.mocked(getProjectMinimalAction).mockResolvedValueOnce({ data: {
+      id: 'proj-1', company_id: 'co-1', name: 'Original', status: 'estimate_ready',
+    } as never })
+
+    render(<NewProjectWizard />)
+
+    expect(await screen.findByTestId('recorder-stub')).toHaveAttribute('data-project', 'proj-1')
+    expect(getProjectMinimalAction).toHaveBeenCalledWith('proj-1', 'co-1')
+    expect(resumeOrCreateDraftProjectAction).not.toHaveBeenCalled()
+  })
+
   it('paywalled: shows the block with Subscribe instead of an endless loader', async () => {
     const { resumeOrCreateDraftProjectAction } = await import('@/lib/actions/project')
     vi.mocked(resumeOrCreateDraftProjectAction).mockResolvedValue({ error: 'blocked', code: 'paywalled' } as never)

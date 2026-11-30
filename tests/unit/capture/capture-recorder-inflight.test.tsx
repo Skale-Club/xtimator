@@ -78,7 +78,10 @@ vi.mock('@/lib/actions/recording', () => ({
 }))
 vi.mock('@/lib/actions/estimate', () => ({ createBlankEstimate: vi.fn(), getEstimateByIdAction: vi.fn() }))
 vi.mock('@/lib/actions/photo', () => ({ uploadProjectPhoto: vi.fn(), deletePhoto: vi.fn() }))
-vi.mock('@/lib/actions/attempt-outcome', () => ({ getStepMedians: vi.fn(async () => ({})) }))
+vi.mock('@/lib/actions/attempt-outcome', () => ({
+  getStepMedians: vi.fn(async () => ({})),
+  getAttemptOutcome: vi.fn(async () => ({ state: 'pending', lastStep: null })),
+}))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/storage', () => ({ createStorage: () => ({}) }))
 const uploadViaTicket = vi.fn(async (..._a: unknown[]) => ({ path: 'audio/p.webm' }))
@@ -102,9 +105,10 @@ vi.mock('@/lib/estimate/background-generations', () => ({
 import { CaptureRecorder, supportsInflightPersistence } from '@/components/capture/capture-recorder'
 import { startRecordingPipeline } from '@/lib/actions/recording'
 import { appendInflightChunk, getInflightCapture, getPendingCapture } from '@/lib/capture/blob-store'
+import { newCaptureKey } from '@/lib/capture/pending-identity'
 
 const project = { id: 'proj-1', company_id: 'co-1', name: 'Smith Kitchen' } as never
-const KEY = 'new'
+const KEY = newCaptureKey('proj-1')
 
 function renderPopup() {
   return render(
@@ -113,7 +117,7 @@ function renderPopup() {
       companyId="co-1"
       projectId="proj-1"
       variant="popup"
-      draftKey={KEY}
+      draftKey="new"
       onStartBlank={async () => {}}
     />,
   )

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { EstimateEditor } from '@/components/workspace/estimate/estimate-editor'
 import type { EstimateWithSections } from '@/lib/queries/estimate'
+import type { PresentationSettings } from '@/lib/estimate/presentation-settings'
 import type {
   DocumentClient,
   DocumentCompany,
@@ -104,7 +105,26 @@ vi.mock('@/components/workspace/estimate/estimate-floating-actions', () => ({
   ),
 }))
 vi.mock('@/components/workspace/estimate/presentation-settings-panel', () => ({
-  PresentationSettingsPanel: () => null,
+  PresentationSettingsPanel: ({ settings, onChange, readOnly }: {
+    settings: PresentationSettings | null
+    onChange: (next: PresentationSettings) => void
+    readOnly: boolean
+  }) => (
+    <>
+      <button type="button" disabled={readOnly} onClick={() => onChange({ sections: { ...settings?.sections, summary: false } })}>
+        Hide summary
+      </button>
+      <button type="button" disabled={readOnly} onClick={() => onChange({ sections: { ...settings?.sections, timeline: false } })}>
+        Hide timeline
+      </button>
+      <button type="button" disabled={readOnly} onClick={() => {
+        onChange({ sections: { summary: false } })
+        onChange({ sections: { summary: false, timeline: false } })
+      }}>
+        Hide summary and timeline
+      </button>
+    </>
+  ),
 }))
 vi.mock('@/components/workspace/estimate/issued-invoices-panel', () => ({
   IssuedInvoicesPanel: () => null,
@@ -631,5 +651,72 @@ describe('EstimateEditor — Share preflight', () => {
 
     expect(onSend).toHaveBeenCalledExactlyOnceWith()
     expect(mockSaveEstimate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['fails', { error: 'Presentation could not be saved' }, false],
+    ['succeeds', { data: { updated_at: '2026-01-03T00:00:00.000Z' } }, true],
+  ] as const)('waits for the latest presentation change on an accepted estimate when it %s', async (_label, secondResult, shares) => {
+    const afterFirst = '2026-01-02T00:00:00.000Z'
+    let finishFirst!: () => void
+    let finishSecond!: () => void
+    mockSavePresentationSettings.mockImplementationOnce(() => new Promise((resolve) => {
+      finishFirst = () => resolve({ data: { updated_at: afterFirst } })
+    }))
+    mockSavePresentationSettings.mockImplementationOnce(() => new Promise((resolve) => {
+      finishSecond = () => resolve(secondResult)
+    }))
+    const onSend = vi.fn()
+    renderEditor({ client_response: 'accepted' }, onSend)
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hide summary' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hide timeline' })))
+    expect(mockSavePresentationSettings).toHaveBeenCalledTimes(1)
+    await act(async () => finishFirst())
+    expect(mockSavePresentationSettings).toHaveBeenNthCalledWith(2, 'est-1', {
+      sections: { summary: false, timeline: false },
+    }, afterFirst)
+    expect(lastSlotCall().isDirty).toBe(true)
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(onSend).not.toHaveBeenCalled()
+    await act(async () => finishSecond())
+
+    expect(lastSlotCall().isDirty).toBe(!shares)
+    expect(onSend).toHaveBeenCalledTimes(shares ? 1 : 0)
+    if (!shares) {
+      expect(mockToastError).toHaveBeenCalledWith('Save your latest changes before sharing.')
+    }
+    expect(mockSaveEstimate).not.toHaveBeenCalled()
+  })
+
+  it('uses the committed edit epoch for presentation settings batched into one render', async () => {
+    mockSavePresentationSettings.mockResolvedValue({ data: { updated_at: '2026-01-02T00:00:00.000Z' } })
+    const onSend = vi.fn()
+    renderEditor({ client_response: 'accepted' }, onSend)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hide summary and timeline' })))
+
+    expect(mockSavePresentationSettings).toHaveBeenCalledExactlyOnceWith('est-1', {
+      sections: { summary: false, timeline: false },
+    }, '2026-01-01T00:00:00.000Z')
+    expect(lastSlotCall().isDirty).toBe(false)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(onSend).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('keeps a rejected content edit dirty after an independent presentation save', async () => {
+    mockSaveEstimate.mockResolvedValue({ error: 'estimate_locked' })
+    mockSavePresentationSettings.mockResolvedValue({ data: { updated_at: '2026-01-02T00:00:00.000Z' } })
+    const onSend = vi.fn()
+    renderEditor({}, onSend)
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(lastSlotCall()).toMatchObject({ isDirty: true, isReadOnly: true })
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hide summary' })))
+    expect(mockSavePresentationSettings).toHaveBeenCalledTimes(1)
+    expect(lastSlotCall().isDirty).toBe(true)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(onSend).not.toHaveBeenCalled()
   })
 })

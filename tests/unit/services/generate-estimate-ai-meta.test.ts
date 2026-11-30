@@ -33,6 +33,7 @@ import { requireServiceClient } from '@/lib/supabase/service'
 import { getProjectRecordings } from '@/lib/queries/recording'
 import { getProjectPhotos } from '@/lib/queries/photo'
 import { getAIProviderWithFallback } from '@/lib/ai/provider-with-fallback'
+import { runWithPipelineRequest } from '@/lib/observability/pipeline-request'
 
 const RICH: EstimateOutput = {
   suggested_project_name: 'Living Room Repaint',
@@ -108,6 +109,24 @@ describe('generateEstimateForProject - ai_meta and per-line metadata (SEED-057 A
     expect(rows[0]).toMatchObject({ confidence: 'high', basis: '12 x 14 ft room stated in the audio' })
     expect(rows[0].optional).toBe(false)
     expect(rows[1]).toMatchObject({ confidence: null, basis: null })
+  })
+
+  it('stores server-owned attribution without marking the initial version terminal', async () => {
+    const output = {
+      ...RICH,
+      captureAttemptId: 'untrusted', generationRequestId: 'untrusted', generationResult: { state: 'completed' },
+    }
+    setup(output)
+    const mock = makeServiceMock()
+    vi.mocked(requireServiceClient).mockReturnValue(mock as never)
+
+    await runWithPipelineRequest('attempt-1', 'request-1', () => generateEstimateForProject('company-1', 'project-1', {
+      costContext: { attemptId: 'attempt-1', companyId: 'company-1', projectId: 'project-1' },
+    }))
+
+    const meta = mock.estimateInserts[0].ai_meta
+    expect(meta).toMatchObject({ captureAttemptId: 'attempt-1', generationRequestId: 'request-1' })
+    expect(meta).not.toHaveProperty('generationResult')
   })
 
   it('every inserted item row has the same keys, even in a mixed batch (PostgREST unions keys and NULLs the rest)', async () => {

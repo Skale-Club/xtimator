@@ -77,6 +77,7 @@ function makeSupabase(options: { projectExists?: boolean; recordingProject?: str
             eq: vi.fn().mockImplementation((key: string, id: string) => {
               const result = {
                 eq: vi.fn().mockReturnThis(),
+                maybeSingle: vi.fn().mockResolvedValue({ data: key === 'id' ? captureRows.get(id) ?? null : null, error: null }),
                 // createRecording's head count
                 then: (resolve: (v: unknown) => unknown) => resolve({ count: 1, error: null }),
                 // transcribe's row lookup
@@ -223,7 +224,7 @@ describe('transcribeRecording', () => {
 describe('startRecordingPipeline', () => {
   const fresh = {
     projectId: 'project-1',
-    storagePath: 'company-1/a.webm',
+    storagePath: 'company-1/project-1/a.webm',
     durationSeconds: 30,
     attemptId: 'attempt-1',
     requestId: 'req-1',
@@ -267,12 +268,37 @@ describe('startRecordingPipeline', () => {
     expect(published[1]).toEqual(published[0])
   })
 
+  it('reuses the exact saved recording after a lost response spent the last entry credits', async () => {
+    mockSend.mockRejectedValueOnce(new Error('response lost'))
+    const original = await startRecordingPipeline(fresh)
+    expect(original).toMatchObject({ error: expect.any(String), recordingId: expect.any(String) })
+    mockCheckCredits.mockClear().mockResolvedValue({ allowed: false, balance: 0, shortfall: 100 })
+    mockRateLimit.mockClear()
+
+    const replay = await startRecordingPipeline(fresh)
+
+    expect(replay).toMatchObject({ data: { recordingId: 'recordingId' in original && original.recordingId } })
+    expect(mockCheckCredits).not.toHaveBeenCalled()
+    expect(limitCalls()).toEqual(['transcribePerMinute'])
+    expect(recordingInserts).toBe(1)
+    expect(mockSend.mock.calls[1]).toEqual(mockSend.mock.calls[0])
+  })
+
   it('rejects a recording from another project before saving scope or dispatching', async () => {
     vi.mocked(createClient).mockResolvedValue(makeSupabase({ recordingProject: 'other-project' }) as never)
     const result = await startRecordingPipeline({ ...fresh, recordingId: 'rec-1', typedScope: 'unrelated scope' })
 
     expect(result).toMatchObject({ error: 'Recording not found' })
     expect(recordingInserts).toBe(0)
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  it('rejects an upload ticket from another project before fresh dispatch gates', async () => {
+    const result = await startRecordingPipeline({ ...fresh, storagePath: 'company-1/other-project/a.webm' })
+
+    expect(result).toEqual({ error: 'Invalid recording path.' })
+    expect(mockRateLimit).not.toHaveBeenCalled()
+    expect(mockCheckCredits).not.toHaveBeenCalled()
     expect(mockSend).not.toHaveBeenCalled()
   })
 

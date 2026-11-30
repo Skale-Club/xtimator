@@ -74,7 +74,7 @@ export function PausedEstimateSheet() {
     let cancelled = false
     setView({ kind: 'loading' })
     setProgress(EMPTY)
-    void getAttemptOutcome(attemptId).then((outcome) => {
+    void getAttemptOutcome(attemptId, undefined, projectId ?? undefined).then((outcome) => {
       if (cancelled) return
       if (outcome.state === 'paused') {
         setMode(outcome.completedSteps.includes('transcribe') ? 'audio' : outcome.next === 'analyze' ? 'photos' : 'text')

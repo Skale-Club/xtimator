@@ -35,7 +35,7 @@ vi.mock('@/lib/i18n/use-translation', () => ({
 
 const getAttemptOutcome = vi.fn()
 vi.mock('@/lib/actions/attempt-outcome', () => ({
-  getAttemptOutcome: (id: string, requestId?: string) => getAttemptOutcome(id, requestId),
+  getAttemptOutcome: (id: string, requestId?: string, projectId?: string) => getAttemptOutcome(id, requestId, projectId),
 }))
 
 import {
@@ -131,14 +131,14 @@ describe('BackgroundGenerationWatcher', () => {
       .mockResolvedValue({ state: 'pending' })
     addBackgroundGeneration({ ...entry('a1'), requestId: 'request-1' })
     render(<BackgroundGenerationWatcher />)
-    expect(getAttemptOutcome).toHaveBeenCalledWith('a1', 'request-1')
+    expect(getAttemptOutcome).toHaveBeenCalledWith('a1', 'request-1', 'p1')
 
     await act(async () => {
       addBackgroundGeneration({ ...entry('a1'), requestId: 'request-2' })
       settleOld({ state: 'completed', estimateId: 'old-estimate' })
     })
     await tick()
-    expect(getAttemptOutcome).toHaveBeenCalledWith('a1', 'request-2')
+    expect(getAttemptOutcome).toHaveBeenCalledWith('a1', 'request-2', 'p1')
     expect(toastSuccess).not.toHaveBeenCalled()
     expect(listBackgroundGenerations(NOW)).toHaveLength(1)
   })

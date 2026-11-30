@@ -196,11 +196,17 @@ export async function resumeOrCreateDraftProjectAction(
  * a URL param. RLS still gates access via the authenticated supabase client.
  */
 export async function getProjectMinimalAction(
-  projectId: string
+  projectId: string,
+  expectedCompanyId?: string,
 ): Promise<{ data: ProjectDetail } | { error: string }> {
+  if (expectedCompanyId && (await getActiveCompanyId()) !== expectedCompanyId) return { error: 'Project not found' }
   const supabase = await createClient()
   const project = await getProjectById(supabase, projectId)
-  if (!project) return { error: 'Project not found' }
+  if (!project || (expectedCompanyId && (
+    project.company_id !== expectedCompanyId ||
+    ('archived_at' in project && project.archived_at) ||
+    ('deleted_at' in project && project.deleted_at)
+  ))) return { error: 'Project not found' }
   return { data: project }
 }
 

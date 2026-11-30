@@ -95,7 +95,7 @@ try {
   await waitForStandalone()
 
   void launch(process.platform === 'win32' ? process.execPath : resolve('node_modules/.bin/inngest-cli'),
-    [...(process.platform === 'win32' ? ['node_modules/inngest-cli/bin/inngest'] : []), 'dev', '--no-discovery', '-u', new URL('/api/inngest', upstream).href],
+    [...(process.platform === 'win32' ? ['node_modules/inngest-cli/bin/inngest'] : []), 'dev', '--host', '127.0.0.1', '--no-discovery', '-u', new URL('/api/inngest', upstream).href],
     { ...systemEnv, INNGEST_DEV: '1', DO_NOT_TRACK: '1' }, 'Inngest dev server').catch(fail)
 
   front = await startHttpsFront({ tls, publicOrigin: QA_APP_ORIGIN, upstreamOrigin: upstream.origin })

@@ -78,7 +78,7 @@ export function BackgroundGenerationWatcher() {
         if (inFlight.current.has(g.attemptId)) continue
         inFlight.current.add(g.attemptId)
         try {
-          const outcome = await getAttemptOutcome(g.attemptId, g.requestId)
+          const outcome = await getAttemptOutcome(g.attemptId, g.requestId, g.projectId)
           // Another tab (or an earlier tick) may have announced it meanwhile.
           if (!listBackgroundGenerations().some((e) => e.attemptId === g.attemptId && e.requestId === g.requestId)) continue
           const { t: tr, router: r, pathname: path } = latest.current

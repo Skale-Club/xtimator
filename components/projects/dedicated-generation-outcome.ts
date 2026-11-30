@@ -6,17 +6,18 @@ import { pollEstimateOutcome } from '@/lib/estimate/poll-outcome'
 
 /** Report the estimate linked to this attempt before opening the project editor. */
 export async function waitForDedicatedEstimate({
-  projectId, attemptId, signal, router, t, vagueMessage, timeoutMessage,
+  projectId, attemptId, requestId, signal, router, t, vagueMessage, timeoutMessage,
 }: {
   projectId: string
   attemptId: string
+  requestId: string
   signal: AbortSignal
   router: { push: (href: string) => void }
   t: (key: string) => string
   vagueMessage: string
   timeoutMessage: string
 }): Promise<boolean> {
-  const outcome = await pollEstimateOutcome({ projectId, attemptId, signal, previousEstimateId: null, requireAttemptResult: true })
+  const outcome = await pollEstimateOutcome({ projectId, attemptId, requestId, signal, previousEstimateId: null, requireAttemptResult: true })
   if (signal.aborted) return false
 
   switch (outcome.state) {

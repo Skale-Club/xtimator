@@ -42,7 +42,8 @@ import type { Photo } from '@/lib/queries/photo'
 import { pollEstimateOutcome, type EstimateOutcome, type StageProgress } from '@/lib/estimate/poll-outcome'
 import type { GeneratePhaseVisit } from '@/lib/estimate/generation-phases'
 import type { StepTiming } from '@/lib/estimate/progress-model'
-import { getStepMedians } from '@/lib/actions/attempt-outcome'
+import { getAttemptOutcome, getStepMedians } from '@/lib/actions/attempt-outcome'
+import { canResumeCapture, LEGACY_NEW_CAPTURE_KEY, newCaptureKey, pendingCaptureBinding, PENDING_CAPTURE_MAX_AGE_MS } from '@/lib/capture/pending-identity'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { skippedPhotosLine } from '@/lib/estimate/photos/skipped-photos-line'
 import { useAppLanguage, useLanguage } from '@/lib/i18n/language-context'
@@ -112,10 +113,6 @@ async function uploadProjectPhotoWithRetry(
 
 // Hard cap on photos attachable to a single capture (popup New Xtimate flow).
 const MAX_PHOTOS = 16
-
-// CAPT-03: a pending IDB capture older than this is treated as stale and
-// silently discarded rather than offered for resume.
-const PENDING_CAPTURE_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 // In-progress persistence: a webm take is flushed to IndexedDB every
 // INFLIGHT_TIMESLICE_MS, so a locked screen, a discarded tab or a crash loses
@@ -507,13 +504,16 @@ export function CaptureRecorder({
   // recording. Prefers draftKey (popup:<id> / edit:<id> / capture:<id> / 'new')
   // so a per-flow resume never bleeds across flows on the same project; falls
   // back to the always-present projectId, then a defensive 'default'.
-  const pendingCaptureKey = draftKey ?? projectId ?? 'default'
+  const usesLegacyNewKey = draftKey === LEGACY_NEW_CAPTURE_KEY
+  const pendingCaptureKey = usesLegacyNewKey ? newCaptureKey(projectId) : draftKey ?? projectId
+  const recoveryCaptureKey = usesLegacyNewKey ? LEGACY_NEW_CAPTURE_KEY : newCaptureKey(projectId)
   // A pending capture found on mount (< 24h old) — renders the inline
   // "Resume upload / Discard" card while idle. null once resolved/discarded/
   // resumed.
   const [pendingResume, setPendingResume] = useState<ResumableCapture | null>(null)
   const pendingAudioRef = useRef<Promise<PendingCapture> | null>(null)
   const pendingAudioWritesRef = useRef<Promise<unknown>>(Promise.resolve())
+  const pendingSourceKeyRef = useRef<string | null>(null)
   const audioScopeRef = useRef<{ typedScope: string; estimateLanguage: EstimateLanguage } | null>(null)
   const uploadedAudioPathRef = useRef<string | undefined>(undefined)
 
@@ -610,20 +610,22 @@ export function CaptureRecorder({
     // Refine mode never persists or resumes a recording (its resume would generate).
     if (refineModeRef.current) return
     let cancelled = false
-    void getPendingCapture(pendingCaptureKey).then(async (stored) => {
+    void getPendingCapture(pendingCaptureKey).then(async (scoped) => {
+      const stored = scoped ?? await getPendingCapture(recoveryCaptureKey)
       if (cancelled) return
       if (stored) {
-        // A finished take wins; any in-progress leftover for this key is moot.
-        void deleteInflightCapture(pendingCaptureKey)
-        if (Date.now() - stored.createdAt > PENDING_CAPTURE_MAX_AGE_MS) {
-          void deletePendingCapture(pendingCaptureKey)
-          return
+        if (canResumeCapture(stored, companyId, projectId)) {
+          void deleteInflightCapture(stored.key)
+          if (Date.now() - stored.createdAt > PENDING_CAPTURE_MAX_AGE_MS) {
+            void deletePendingCapture(stored.key, stored.dispatch?.requestId)
+            return
+          }
         }
         setPendingResume(stored)
         return
       }
       // No finished take: look for one that was interrupted mid-recording.
-      const inflight = await getInflightCapture(pendingCaptureKey)
+      const inflight = await getInflightCapture(pendingCaptureKey) ?? await getInflightCapture(recoveryCaptureKey)
       // A take started in this component meanwhile owns the in-progress record.
       if (cancelled || !inflight || inflightEnabledRef.current) return
       if (
@@ -631,21 +633,22 @@ export function CaptureRecorder({
         inflight.chunks.length === 0 ||
         inflight.durationMs < MIN_RECORDING_MS
       ) {
-        void deleteInflightCapture(pendingCaptureKey)
+        if (inflight.key === pendingCaptureKey) void deleteInflightCapture(pendingCaptureKey)
         return
       }
       setPendingResume({
-        key: pendingCaptureKey,
+        key: inflight.key,
         buffer: joinChunks(inflight.chunks),
         mimeType: inflight.mimeType,
         durationSeconds: finalizeDurationSeconds(inflight.durationMs),
         createdAt: inflight.updatedAt,
+        binding: inflight.binding,
         interrupted: true,
       })
     })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingCaptureKey])
+  }, [pendingCaptureKey, recoveryCaptureKey, companyId, projectId])
 
   // A capture keeps its attempt lineage and recording across retries. Only
   // a terminal journal failure warrants a new job with a fresh request ID.
@@ -656,6 +659,8 @@ export function CaptureRecorder({
   const dispatchInProgressRef = useRef(false)
   const acceptedStageRef = useRef<StageKey | null>(null)
   const confirmedFailureRef = useRef(false)
+  const recoverRequestRef = useRef(false)
+  const [checkStatusOnly, setCheckStatusOnly] = useState(false)
 
   const ensureAttempt = useCallback(() => {
     if (!attemptIdRef.current) attemptIdRef.current = crypto.randomUUID()
@@ -668,10 +673,24 @@ export function CaptureRecorder({
     const attemptId = attemptIdRef.current
     const requestId = requestIdRef.current
     if (!pending || !scope || !attemptId || !requestId) return
-    const dispatch = { ...scope, attemptId, requestId, storagePath: uploadedAudioPathRef.current }
+    const binding = { companyId, projectId }
+    const dispatch = {
+      ...scope, ...binding, attemptId, requestId, storagePath: uploadedAudioPathRef.current,
+      recordingId: recordingIdRef.current ?? undefined,
+    }
     pendingAudioWritesRef.current = pendingAudioWritesRef.current
-      .then(async () => savePendingCapture({ ...await pending, dispatch }))
+      .then(async () => savePendingCapture({ ...await pending, binding, dispatch }, true))
       .catch((err) => console.error('[capture] IDB persist failed (non-fatal):', err))
+  }, [companyId, projectId])
+
+  const clearPendingAudio = useCallback(() => {
+    const key = pendingSourceKeyRef.current
+    const requestId = requestIdRef.current
+    pendingAudioRef.current = null
+    pendingSourceKeyRef.current = null
+    if (key && requestId) {
+      pendingAudioWritesRef.current = pendingAudioWritesRef.current.then(() => deletePendingCapture(key, requestId))
+    }
   }, [])
 
   // Stop recording (memoized for use in callbacks). Valid from both
@@ -982,6 +1001,7 @@ export function CaptureRecorder({
   // (extractor requirement) forwarded in as a plain string.
   const handleEstimateOutcome = useCallback((outcome: EstimateOutcome, vagueMessage: string) => {
     if (outcome.state === 'completed') {
+      clearPendingAudio()
       if (outcome.photosSkipped) toast.info(skippedPhotosLine(t, outcome.photosSkipped), { duration: 15_000 })
       setStage('done')
       if (onComplete) {
@@ -992,6 +1012,7 @@ export function CaptureRecorder({
       return
     }
     if (outcome.state === 'awaiting_details') {
+      clearPendingAudio()
       // QUICK-psh-02: a compact panel (CaptureNeedsDetails) replaces the old
       // generic toast — reason/questions come from projects.needs_details
       // (absent → the panel falls back to the plain vagueMessage). The same
@@ -1029,15 +1050,18 @@ export function CaptureRecorder({
     }
     if (outcome.state === 'failed') {
       if (outcome.retrySameRequest) {
-        acceptedStageRef.current = null
+        setCheckStatusOnly(true)
       } else {
         confirmedFailureRef.current = true
+        setCheckStatusOnly(false)
       }
       // 260707-lyq (P4 Wave 2): journal-sourced failure — the server's REAL
       // error_message, surfaced within ~1 tick instead of the 6-minute
       // timeout. skipReport: true — the journal already has this failure
       // (the server wrote it), so failAt must not double-report it.
-      failAt(stepToStageKey(outcome.step), outcome.reason, {
+      failAt(stepToStageKey(outcome.step), outcome.retrySameRequest
+        ? t('This request is still unresolved. Check its status or contact support if it remains stuck.')
+        : outcome.reason, {
         skipReport: true,
         ...(outcome.creditBlocked ? { billingBlock: 'credits' as const } : {}),
       })
@@ -1049,8 +1073,9 @@ export function CaptureRecorder({
     // it instead of being told to go check.
     const entry = backgroundEntry()
     if (entry) addBackgroundGeneration(entry)
+    setCheckStatusOnly(true)
     failAt('generating', t('This is taking longer than usual. It keeps generating in the background and we will let you know when it is ready.'), { skipReport: true })
-  }, [onComplete, projectId, router, t, failAt, stepToStageKey, backgroundEntry])
+  }, [onComplete, projectId, router, t, failAt, stepToStageKey, backgroundEntry, clearPendingAudio])
 
   // Credits plan 2026-11-20: credits bought from the paused panel. The server
   // resumes once the grant reaches the paused run, so keep watching: a tick
@@ -1325,6 +1350,7 @@ export function CaptureRecorder({
       if (isAbortSignal(err)) return
       const entry = backgroundEntry()
       if (entry) addBackgroundGeneration(entry)
+      setCheckStatusOnly(true)
       failAt(activeStage, (err as Error).message ?? t('Estimate generation failed'), { skipReport: true })
     }
   }, [watchOutcome, handleEstimateOutcome, backgroundEntry, failAt, t])
@@ -1348,8 +1374,9 @@ export function CaptureRecorder({
       persistPendingAudio()
       if (inflightEnabledRef.current) {
         const pendingWrite = pendingAudioWritesRef.current
+        const sourceKey = pendingSourceKeyRef.current ?? pendingCaptureKey
         enqueueInflight(async () => {
-          if (await pendingWrite) await deleteInflightCapture(pendingCaptureKey)
+          if (await pendingWrite) await deleteInflightCapture(sourceKey)
         })
         inflightEnabledRef.current = false
       }
@@ -1363,6 +1390,18 @@ export function CaptureRecorder({
       if (acceptedStageRef.current) {
         await observeDispatch(acceptedStageRef.current, vagueMessage)
         return
+      }
+      if (recoverRequestRef.current && attemptIdRef.current && requestIdRef.current) {
+        const known = await getAttemptOutcome(attemptIdRef.current, requestIdRef.current, projectId)
+        if (controller.signal.aborted) return
+        if (known.state === 'unauthorized' || (known.state === 'pending' && known.recoveryUnknown)) {
+          failAt('saving', t('Could not check this recording. Please try again.'), { skipReport: true })
+          return
+        }
+        if (known.state !== 'pending' || known.dispatched || (known.lastStep && known.lastStep !== 'save_recording')) {
+          await observeDispatch('transcribing', vagueMessage)
+          return
+        }
       }
       if (!await waitForPhotoChanges()) {
         failAt('saving', t('Failed to remove photo'))
@@ -1388,6 +1427,7 @@ export function CaptureRecorder({
       await pendingAudioWritesRef.current
       if (controller.signal.aborted) return
       const recordingId = recordingIdRef.current ?? undefined
+      recoverRequestRef.current = true
       const started = await startRecordingPipeline({
         projectId,
         storagePath: recordingId ? undefined : uploadedAudioPathRef.current,
@@ -1400,7 +1440,10 @@ export function CaptureRecorder({
         dispatchNonce: dispatchNonceRef.current,
       })
       if ('error' in started) {
-        if (started.recordingId) recordingIdRef.current = started.recordingId
+        if (started.recordingId) {
+          recordingIdRef.current = started.recordingId
+          persistPendingAudio()
+        }
         if (controller.signal.aborted) return
         failAt('saving', started.error ?? t('Failed to save recording'), {
           billingBlock: isBillingBlockCode(started.code) ? started.code : undefined,
@@ -1409,8 +1452,7 @@ export function CaptureRecorder({
         return
       }
       recordingIdRef.current = started.data.recordingId
-      pendingAudioRef.current = null
-      pendingAudioWritesRef.current = deletePendingCapture(pendingCaptureKey)
+      persistPendingAudio()
       if (controller.signal.aborted) {
         const entry = backgroundEntry()
         if (entry) addBackgroundGeneration(entry)
@@ -1438,7 +1480,8 @@ export function CaptureRecorder({
   // setAudioBlob is also seeded so a subsequent manual Retry (CaptureFailure)
   // still has input to re-run.
   const handleResumeCapture = useCallback(() => {
-    if (!pendingResume) return
+    if (!pendingResume || !canResumeCapture(pendingResume, companyId, projectId) ||
+        isRecording || dispatchInProgressRef.current) return
     const stored = pendingResume
     setPendingResume(null)
     const reconstructed = new Blob([stored.buffer], { type: stored.mimeType })
@@ -1447,24 +1490,43 @@ export function CaptureRecorder({
     mimeTypeRef.current = stored.mimeType
     setAudioBlob(reconstructed)
     pendingAudioRef.current = Promise.resolve(stored)
+    pendingSourceKeyRef.current = stored.key
     if (stored.dispatch) {
-      const { attemptId, requestId, typedScope, estimateLanguage, storagePath } = stored.dispatch
+      const { attemptId, requestId, recordingId, typedScope, estimateLanguage, storagePath } = stored.dispatch
       attemptIdRef.current = attemptId
       requestIdRef.current = requestId
+      recordingIdRef.current = recordingId ?? null
       audioScopeRef.current = { typedScope, estimateLanguage }
       uploadedAudioPathRef.current = storagePath
+      recoverRequestRef.current = true
     }
     // Promote an interrupted recording through the same pending-write path
     // as a finished take, keeping its chunks until the pending write succeeds.
     inflightEnabledRef.current = !!stored.interrupted
     void runPipeline(reconstructed)
-  }, [pendingResume, runPipeline])
+  }, [pendingResume, runPipeline, companyId, projectId, isRecording])
 
   const handleDiscardCapture = useCallback(() => {
+    if (!pendingResume) return
+    const binding = pendingCaptureBinding(pendingResume)
+    if (binding && binding.companyId !== companyId) return
     setPendingResume(null)
-    void deletePendingCapture(pendingCaptureKey)
-    void deleteInflightCapture(pendingCaptureKey)
-  }, [pendingCaptureKey])
+    void deletePendingCapture(pendingResume.key, pendingResume.dispatch?.requestId)
+    void deleteInflightCapture(pendingResume.key)
+  }, [pendingResume, companyId])
+
+  const handleDownloadCapture = useCallback(() => {
+    if (!pendingResume) return
+    const binding = pendingCaptureBinding(pendingResume)
+    if (binding && binding.companyId !== companyId) return
+    const blob = new Blob([pendingResume.buffer], { type: pendingResume.mimeType })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = pendingResume.mimeType.startsWith('audio/mp4') ? 'recording.mp4' : 'recording.webm'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }, [pendingResume, companyId])
 
   const handleGenerateWith = useCallback(async (photos: Photo[]) => {
     if (audioBlob) return runPipeline(audioBlob)
@@ -1671,7 +1733,7 @@ export function CaptureRecorder({
           const buffer = await chunk.arrayBuffer()
           await appendInflightChunk(
             pendingCaptureKey,
-            { mimeType: inflightMime, startedAt: inflightStartedAtRef.current, durationMs },
+            { mimeType: inflightMime, startedAt: inflightStartedAtRef.current, durationMs, binding: { companyId, projectId } },
             buffer,
             reset
           )
@@ -1723,6 +1785,7 @@ export function CaptureRecorder({
           const mimeType = recorder.mimeType || mimeTypeRef.current
           const durationSeconds = finalizeDurationSeconds(elapsedMsRef.current)
           const createdAt = Date.now()
+          pendingSourceKeyRef.current = pendingCaptureKey
           pendingAudioRef.current = blob.arrayBuffer().then((buffer) => ({
             key: pendingCaptureKey, buffer, mimeType, durationSeconds, createdAt,
           }))
@@ -1754,7 +1817,7 @@ export function CaptureRecorder({
         toast.error(t('Failed to start recording. Please try again.'))
       }
     }
-  }, [tick, stopRecording, enqueueInflight, pendingCaptureKey, t])
+  }, [tick, stopRecording, enqueueInflight, pendingCaptureKey, t, companyId, projectId])
 
   const handleToggleRecording = useCallback(() => {
     if (isRecording) {
@@ -1835,12 +1898,13 @@ export function CaptureRecorder({
 
   const handleRetry = useCallback(() => {
     if (dispatchInProgressRef.current) return
-    setRetriesUsed(r => r + 1)
+    if (!checkStatusOnly) setRetriesUsed(r => r + 1)
     if (confirmedFailureRef.current) {
       confirmedFailureRef.current = false
       acceptedStageRef.current = null
       dispatchNonceRef.current += 1
       requestIdRef.current = null
+      recoverRequestRef.current = false
     }
     // 260927: this recorder watches the attempt again from here, so the
     // background watcher must not announce it a second time.
@@ -1851,7 +1915,7 @@ export function CaptureRecorder({
     } else {
       handleGenerate()
     }
-  }, [audioBlob, ensureAttempt, runPipeline, handleGenerate])
+  }, [audioBlob, ensureAttempt, runPipeline, handleGenerate, checkStatusOnly])
 
   // Color class for ring and timer (D-07)
   const ringColorClass =
@@ -1861,6 +1925,9 @@ export function CaptureRecorder({
   const progress = Math.min(elapsedMs / HARD_CAP_MS, 1)  // ring fill 0..1
 
   const isIdle = stage === 'idle'
+  const pendingCanResume = pendingResume ? canResumeCapture(pendingResume, companyId, projectId) : false
+  const pendingBinding = pendingResume ? pendingCaptureBinding(pendingResume) : undefined
+  const pendingInCompany = !pendingBinding || pendingBinding.companyId === companyId
   // NOTE: stage === 'done' intentionally NOT in showRecorderUI — it would
   // briefly flash the recorder UI back into view on the final tick before
   // onComplete() closes the dialog. The processing overlay keeps showing
@@ -1938,21 +2005,37 @@ export function CaptureRecorder({
               data-testid="capture-resume-card"
             >
               <span className="text-amber-900 dark:text-amber-200">
-                {pendingResume.interrupted
+                {!pendingCanResume
+                  ? pendingBinding
+                    ? t('This recording belongs to another project. Open the original project to resume it.')
+                    : t('This saved recording has no project information. Download it to keep a copy.')
+                  : pendingResume.interrupted
                   ? `${t('A recording was interrupted at')} ${formatClock(pendingResume.durationSeconds)}.`
-                  : <>{t('You have an unsent recording')} ({Math.max(1, Math.round(pendingResume.durationSeconds / 60))} {t('min')})</>}
+                  : <>{pendingResume.dispatch ? t('You have a saved recording') : t('You have an unsent recording')} ({Math.max(1, Math.round(pendingResume.durationSeconds / 60))} {t('min')})</>}
               </span>
-              <div className="flex gap-2 shrink-0">
-                <Button variant="ghost" size="sm" onClick={handleDiscardCapture} data-testid="capture-resume-discard">
-                  {t('Discard')}
-                </Button>
-                <Button size="sm" onClick={handleResumeCapture} data-testid="capture-resume-upload">
-                  {pendingResume.interrupted ? t('Use it') : t('Resume upload')}
-                </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                {pendingInCompany && (
+                  <Button variant="ghost" size="sm" onClick={handleDiscardCapture} disabled={isRecording} data-testid="capture-resume-discard">
+                    {t('Discard')}
+                  </Button>
+                )}
+                {pendingCanResume ? (
+                  <Button size="sm" onClick={handleResumeCapture} disabled={isRecording} data-testid="capture-resume-upload">
+                    {pendingResume.interrupted ? t('Use it') : t('Resume upload')}
+                  </Button>
+                ) : pendingInCompany && (
+                  pendingBinding ? (
+                    <Button asChild size="sm">
+                      <Link href={`/projects/${pendingBinding.projectId}?modal=new-project`}>{t('Open original project')}</Link>
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={handleDownloadCapture}>{t('Download recording')}</Button>
+                  )
+                )}
               </div>
             </div>
           )}
-          <RecorderBody
+          {(!pendingCanResume || !pendingResume?.dispatch) && <RecorderBody
             analyser={analyser}
             isRecording={isRecording}
             isPaused={isPaused}
@@ -1995,7 +2078,7 @@ export function CaptureRecorder({
             isHorizontal={isPopup && mode === undefined}
             onStartBlank={onStartBlank}
             needsDetails={inlineNeedsDetailsRef.current ? needsDetailsInfo : null}
-          />
+          />}
         </>
       ) : isPopup ? (
         // Popup variant. 260927: the checklist flows in the page instead of
@@ -2042,6 +2125,7 @@ export function CaptureRecorder({
           {failedAt && (
             <div className="flex flex-1 flex-col">
               <CaptureFailure
+                checkStatusOnly={checkStatusOnly}
                 errorMessage={errorMessage ?? t('Something went wrong')}
                 retriesUsed={retriesUsed}
                 onRetry={hasAnyInput ? handleRetry : undefined}
@@ -2086,6 +2170,7 @@ export function CaptureRecorder({
             )}
             {failedAt && (
               <CaptureFailure
+                checkStatusOnly={checkStatusOnly}
                 errorMessage={errorMessage ?? t('Something went wrong')}
                 retriesUsed={retriesUsed}
                 onRetry={hasAnyInput ? handleRetry : undefined}

@@ -24,7 +24,13 @@ import { notify } from '@/lib/notifications/dispatch'
 import { buildNotificationCopy } from '@/lib/notifications/copy'
 import { recordPipelineEvent } from '@/lib/observability/pipeline-events'
 import { runWithPipelineRequest } from '@/lib/observability/pipeline-request'
-import { POST_PERSIST_FAILURE } from '@/lib/estimate/attempt-journal'
+import {
+  POST_PERSIST_FAILURE,
+  readPersistedCaptureResult,
+  writePersistedCaptureResult,
+  type CaptureResultScope,
+  type PersistedCaptureResult,
+} from '@/lib/estimate/attempt-journal'
 import { notifyOps } from '@/lib/observability/ops-alert'
 import { sendEstimatePush } from '@/lib/notifications/estimate-push'
 import {
@@ -101,6 +107,27 @@ async function findPersistedResult(payload: EstimateGeneratePayload, attemptId: 
   }
 }
 
+const RESULT_WRITE_ERROR = 'AggregateError'
+const RESULT_WRITE_BRAND = 'xtimator-finalized-capture-result-v1'
+
+function confirmedGraphResult(error: unknown, scope: CaptureResultScope): (PersistedCaptureResult & { errorMessage: string }) | undefined {
+  if (!error || typeof error !== 'object') return
+  const { name, message, cause } = error as { name?: unknown; message?: unknown; cause?: { name?: unknown; message?: unknown } | null }
+  if (name !== RESULT_WRITE_ERROR || cause?.name !== 'RangeError' || cause.message !== RESULT_WRITE_BRAND || typeof message !== 'string') return
+  try {
+    const { attemptId, requestId, companyId, projectId, estimateId, photosSkipped, errorMessage } = JSON.parse(message)
+    if (attemptId === scope.attemptId && requestId === scope.requestId && companyId === scope.companyId && projectId === scope.projectId &&
+      (estimateId === null || (typeof estimateId === 'string' && estimateId))) {
+      return {
+        estimateId, errorMessage: typeof errorMessage === 'string' ? errorMessage : 'Post-generation work failed.',
+        ...(typeof photosSkipped === 'number' && photosSkipped > 0 ? { photosSkipped } : {}),
+      }
+    }
+  } catch {
+    // A malformed failure carried no result descriptor.
+  }
+}
+
 export const generateEstimateJob = inngest.createFunction(
   {
     id: 'generate-estimate',
@@ -122,8 +149,8 @@ export const generateEstimateJob = inngest.createFunction(
     triggers: [{ event: EVENT_ESTIMATE_GENERATE }],
     // Phase 77 NOTIF-04: on final retry exhaustion fire ai_job.failed.
     onFailure: async ({ event, error }) => {
-      const original = (event as { data?: { event?: { data?: EstimateGeneratePayload; ts?: number } } })
-        .data?.event
+      const failure = (event as { data?: { event?: { data?: EstimateGeneratePayload; ts?: number }; error?: unknown } }).data
+      const original = failure?.event
       const payload = original?.data
       if (!payload) return
       const denied = await assertCompanyWritable(payload.companyId)
@@ -131,7 +158,28 @@ export const generateEstimateJob = inngest.createFunction(
       const userId = await loadOwnerUserId(payload.companyId)
 
       const failureAttemptId = await resolveFailureAttemptId(payload, original?.ts)
-      const persisted = await findPersistedResult(payload, failureAttemptId)
+      const scope = { companyId: payload.companyId, projectId: payload.projectId, requestId: payload.requestId, attemptId: failureAttemptId }
+      // Inngest deserializes AggregateError to Error in the handler argument.
+      // The raw signed failure event retains the type and our cause brand.
+      const descriptor = confirmedGraphResult(failure?.error ?? error, scope)
+      const errorMessage = descriptor?.errorMessage ?? (error instanceof Error ? error.message : String(error))
+      let persisted: PersistedCaptureResult | null = null
+      if (payload.requestId) {
+        try {
+          const svc = requireServiceClient()
+          const saved = await readPersistedCaptureResult(svc, scope, descriptor)
+          if (saved && saved.state !== 'attributed') {
+            persisted = saved
+            await writePersistedCaptureResult(svc, scope, persisted, POST_PERSIST_FAILURE)
+          }
+        } catch (err) {
+          console.warn('[generate-estimate] Could not reconcile the finalized generation result:', err)
+        }
+      }
+      if (!persisted) {
+        const legacy = await findPersistedResult(payload, failureAttemptId)
+        if (legacy) persisted = { estimateId: legacy.estimate_id }
+      }
 
       // Phase 92 (EVENT-02/D-05): terminal failed generate_estimate event.
       await recordPipelineEvent({
@@ -144,13 +192,17 @@ export const generateEstimateJob = inngest.createFunction(
         projectId: payload.projectId,
         userId,
         provider: null,
-        ...(persisted ? { errorCode: POST_PERSIST_FAILURE } : {}),
-        errorMessage: error instanceof Error ? error.message : String(error),
+        ...(persisted ? {
+          errorCode: POST_PERSIST_FAILURE,
+          estimateId: persisted.estimateId,
+          metadata: { persistedResult: true, ...(persisted.photosSkipped ? { photosSkipped: persisted.photosSkipped } : {}) },
+        } : {}),
+        errorMessage,
       })
       if (!persisted) {
         const ctx = {
           jobType: 'Estimate generation',
-          errorMessage: error instanceof Error ? error.message : String(error),
+          errorMessage,
         }
         const copy = buildNotificationCopy('ai_job.failed', ctx)
         void notify({
@@ -185,7 +237,7 @@ export const generateEstimateJob = inngest.createFunction(
       void notifyOps({
         kind: 'estimate_generation_failed',
         title: persisted ? 'Estimate saved with unfinished post-generation work' : 'Estimate generation failed after retries',
-        message: `company=${payload.companyId} project=${payload.projectId} err=${error instanceof Error ? error.message : String(error)}`,
+        message: `company=${payload.companyId} project=${payload.projectId} err=${errorMessage}`,
         severity: 'error',
         dedupeKey: `gen_fail:${payload.companyId}`,
         suppressWindowSec: 600,
@@ -372,26 +424,45 @@ export const generateEstimateJob = inngest.createFunction(
 
       // OBS-03 / Pitfall 3: flush Langfuse spans before the step.run returns.
       // In serverless, the process may suspend before the buffer drains naturally.
-      await langfuseProcessor?.forceFlush()
+      try {
+        await langfuseProcessor?.forceFlush()
+      } catch (err) {
+        console.warn('[generate-estimate] Could not flush generation telemetry:', err)
+      }
 
       return invokeResult
     })
 
     const needsDetails = (result as { needsDetails?: boolean } | null)?.needsDetails === true
     const estimateId = needsDetails ? null : ((result as { estimateId?: string | null } | null)?.estimateId ?? null)
+    const outcomeScope = { companyId, projectId, attemptId, requestId }
+    const outcome = { estimateId, photosSkipped }
+    const runAfterGraph = async (work: () => Promise<unknown>) => {
+      try {
+        await work()
+      } catch (cause) {
+        if (!requestId || (!estimateId && !needsDetails)) throw cause
+        const errorMessage = cause instanceof Error ? cause.message : String(cause)
+        throw new AggregateError([], JSON.stringify({ ...outcomeScope, ...outcome, errorMessage }), {
+          cause: new RangeError(RESULT_WRITE_BRAND, { cause }),
+        })
+      }
+    }
     if (estimateId || needsDetails) {
-      // Remember what the graph committed before accounting. Accounting still
-      // gets its own retries and the normal success event is written after it.
+      if (requestId) {
+        // Record early evidence when available. A metadata write failure must
+        // not prevent the existing usage and debit steps from running.
+        await step.run('persist-generation-outcome', async () => {
+          try {
+            await writePersistedCaptureResult(requireServiceClient(), outcomeScope, outcome, 'finalized')
+          } catch (err) {
+            console.warn('[generate-estimate] Could not mark the generation as finalized:', err)
+          }
+        })
+      }
       await step.run('journal-persisted-result', () => recordPipelineEvent({
-        attemptId,
-        requestId,
-        inputType,
-        step: 'generate_estimate',
-        status: 'started',
-        companyId,
-        projectId,
-        userId: ownerUserId,
-        estimateId,
+        attemptId, requestId, inputType, step: 'generate_estimate', status: 'started',
+        companyId, projectId, userId: ownerUserId, estimateId,
         metadata: { persistedResult: true, ...(photosSkipped > 0 ? { photosSkipped } : {}) },
       }))
     }
@@ -399,10 +470,10 @@ export const generateEstimateJob = inngest.createFunction(
     // Step 2: Record usage ONLY on AI success — separate step so a DB write
     // failure can retry independently. usage_events partial UNIQUE index on
     // (company_id, idempotency_key) makes this idempotent at the DB layer.
-    await step.run('record-usage', async () => {
+    await runAfterGraph(() => step.run('record-usage', async () => {
       const supabase = requireServiceClient()
       await recordUsage(supabase, companyId, 'estimate_generated', 1, requestId)
-    })
+    }))
 
     // Phase 175 (bonus fix) — notifyQuotaThresholds() has had NO production
     // caller since Phase 77 (dead code — confirmed by repo-wide grep). This is
@@ -458,7 +529,7 @@ export const generateEstimateJob = inngest.createFunction(
     // (~450ms worst case) ONLY on the cost-miss path (the fire-and-forget cost insert
     // may not have committed yet) — acceptable for a background, never-blocking step.
     // All-null costs → realCostUsd: null (recordCreditDebit no-ops; null vs guessed 0).
-    await step.run('record-credit-debit', async () => {
+    await runAfterGraph(() => step.run('record-credit-debit', async () => {
       const svc = requireServiceClient()
       let realCostUsd: number | null = null
       for (let i = 0; i < 3; i++) {
@@ -497,7 +568,12 @@ export const generateEstimateJob = inngest.createFunction(
         realCostUsd,
         attemptId,
       })
-    })
+    }))
+
+    if (requestId && (estimateId || needsDetails)) {
+      await runAfterGraph(() => step.run('complete-generation-outcome', () =>
+        writePersistedCaptureResult(requireServiceClient(), outcomeScope, outcome, 'completed')))
+    }
 
     // Phase 92 (EVENT-02/D-03): terminal succeeded generate_estimate event.
     // provider left null (Open-Question 2 — not trivially in scope here, nullable).

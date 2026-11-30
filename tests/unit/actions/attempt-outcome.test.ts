@@ -93,7 +93,8 @@ function makeServiceClientMock(opts: {
         let selected = rows
         const query = {
           eq: vi.fn((key: string, value: string) => {
-            if (key === 'company_id') selected = rows.filter((row) => row.company_id === value)
+            if (key === 'company_id') selected = selected.filter((row) => row.company_id === value)
+            if (key === 'project_id') selected = selected.filter((row) => row.project_id === value)
             return query
           }),
           order: vi.fn(async () => ({ data: selected })),
@@ -330,7 +331,11 @@ describe('getAttemptOutcome — journal rule precedence (260707-lyq)', () => {
     expect(await getAttemptOutcome('attempt-1', 'retry')).toMatchObject({ state: 'pending', lastStep: 'transcribe' })
     expect(await getAttemptOutcome('attempt-1')).toMatchObject({ state: 'pending', lastStep: 'transcribe' })
     expect(await getAttemptOutcome('attempt-1', 'not-started')).toMatchObject({ state: 'pending', lastStep: null })
-    expect(estimateFilters.size).toBe(0)
+    expect(estimateFilters.get('ai_meta->>captureAttemptId')).toBe('attempt-1')
+    expect(estimateFilters.get('ai_meta->>generationRequestId')).toBe('retry')
+    expect(estimateFilters.get('project_id')).toBe('project-1')
+    expect(estimateFilters.has('id')).toBe(false)
+    estimateFilters.clear()
 
     rows.push({ ...baseRow, step: 'generate_estimate', status: 'succeeded', estimate_id: 'new-estimate',
       metadata: { requestId: 'retry' } })
@@ -348,6 +353,20 @@ describe('getAttemptOutcome — journal rule precedence (260707-lyq)', () => {
     ], estimateExists: true }) as never)
 
     expect(await getAttemptOutcome('attempt-1', 'same-id')).toMatchObject({ state: 'pending', lastStep: 'transcribe' })
+  })
+
+  it('isolates journal and estimate reads when the same IDs are used on two projects', async () => {
+    const rows = [
+      { ...baseRow, step: 'transcribe', status: 'started', metadata: { requestId: 'same-id' } },
+      { ...baseRow, project_id: 'project-2', step: 'generate_estimate', status: 'succeeded',
+        estimate_id: 'wrong-project-estimate', metadata: { requestId: 'same-id' } },
+    ]
+    const estimateFilters = new Map()
+    mockRequireServiceClient.mockReturnValue(makeServiceClientMock({ rows, estimateExists: true, estimateFilters }) as never)
+
+    expect(await getAttemptOutcome('attempt-1', 'same-id', 'project-1')).toMatchObject({ state: 'pending' })
+    expect(estimateFilters.get('project_id')).toBe('project-1')
+    expect(estimateFilters.has('id')).toBe(false)
   })
 
   it('only returns needs-details questions written for the current request in a shared attempt', async () => {

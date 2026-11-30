@@ -34,6 +34,7 @@ import {
 import { normalizeCurrencyCode } from '@/lib/money/currency'
 import { getWhatsAppSystemPrompt } from '@/lib/platform-config'
 import { persistEstimateVersion } from '@/lib/services/persist-estimate-version'
+import { getPipelineRequestId } from '@/lib/observability/pipeline-request'
 import { generatePublicSlugToken } from '@/lib/estimate/public-url'
 import {
   computeValidUntil,
@@ -665,13 +666,18 @@ export async function generateEstimateForProject(
           ...(researchDiagnostics ? { diagnostics: researchDiagnostics } : {}),
         }
       : undefined
-  const aiMeta = buildAiMeta(
+  const modelMeta = buildAiMeta(
     aiNotes,
     structure.band === 'ok'
       ? null
       : { score: structure.score, band: structure.band, findings: structure.findings.map((f) => f.message) },
     pricingRecord,
   )
+  const captureAttemptId = options.costContext?.attemptId
+  const generationRequestId = captureAttemptId ? getPipelineRequestId(captureAttemptId) : undefined
+  const aiMeta = captureAttemptId && generationRequestId
+    ? { ...(modelMeta ?? { v: 1 as const }), captureAttemptId, generationRequestId }
+    : modelMeta
 
   // Persist estimate
   const estimateRow = {

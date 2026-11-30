@@ -227,9 +227,7 @@ export async function pollEstimateOutcome(opts: {
 
     try {
       if (attemptId) {
-        const attemptOutcome = requestId
-          ? await getAttemptOutcome(attemptId, requestId)
-          : await getAttemptOutcome(attemptId)
+        const attemptOutcome = await getAttemptOutcome(attemptId, requestId, projectId)
         if (attemptOutcome.state === 'completed') {
           return {
             state: 'completed',

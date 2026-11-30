@@ -786,13 +786,29 @@ export async function startRecordingPipeline(input: {
   if ('error' in ctx) return { error: ctx.error ?? 'Not authenticated' }
   const { supabase, company } = ctx
   if (!(await captureProjectExists(supabase, input.projectId, company.id))) return { error: 'Project not found' }
+  if (input.storagePath && !input.storagePath.startsWith(`${company.id}/${input.projectId}/`)) {
+    return { error: 'Invalid recording path.' }
+  }
 
   // Same limits as the API routes, applied ONCE for this capture, before any
   // recording row is created (the dispatch below skips them: no double count).
-  // The estimate limits apply to a fresh capture only, like the credit gate.
-  const limited =
-    (await aiDispatchLimited('transcribe', ctx.userId, company.id)) ??
-    (!input.recordingId ? await aiDispatchLimited('estimate', ctx.userId, company.id) : null)
+  const transcribeLimited = await aiDispatchLimited('transcribe', ctx.userId, company.id)
+  let recordingId = input.recordingId
+  if (!transcribeLimited && !recordingId && input.storagePath) {
+    // An interrupted response can omit the ID of an already accepted audio
+    // row. Look it up using the same capture identity that saved it after the
+    // fresh credit gate, and require the exact uploaded source.
+    const { data, error } = await supabase.from('recordings').select('id')
+      .eq('id', captureRecordingId('audio', company.id, input.projectId, input.attemptId))
+      .eq('company_id', company.id)
+      .eq('project_id', input.projectId)
+      .eq('storage_path', input.storagePath)
+      .maybeSingle()
+    if (error) return { error: "We couldn't check this recording right now. Please try again." }
+    recordingId = data?.id
+  }
+  // Estimate limits and entry credits apply to new recordings only.
+  const limited = transcribeLimited ?? (!recordingId ? await aiDispatchLimited('estimate', ctx.userId, company.id) : null)
   if (limited) {
     void recordPipelineEvent({
       attemptId: input.attemptId,
@@ -814,7 +830,7 @@ export async function startRecordingPipeline(input: {
     // so it is gated on the whole estimate's entry gate, once. A Retry of an
     // accepted capture (recordingId present) is not gated again: its audio may
     // already be charged, and refusing now would leave it with no estimate.
-    if (!input.recordingId) {
+    if (!recordingId) {
       creditsAllowed = await estimateCreditGateAllows(supabase, company.id)
     }
   } catch (err) {
@@ -851,8 +867,6 @@ export async function startRecordingPipeline(input: {
     const code = await creditBlockState(company.id, 'estimate')
     return { error: BILLING_BLOCK_MESSAGES[code], code }
   }
-
-  let recordingId = input.recordingId
 
   if (!recordingId) {
     if (!input.storagePath || !input.durationSeconds) {

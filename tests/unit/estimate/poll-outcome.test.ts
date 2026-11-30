@@ -155,7 +155,7 @@ describe('260707-lyq (P4 Wave 2): pollEstimateOutcome — journal-first', () => 
     })
 
     expect(outcome).toEqual({ state: 'completed', estimateId: 'est-journal' })
-    expect(mockGetAttemptOutcome).toHaveBeenCalledWith('attempt-1')
+    expect(mockGetAttemptOutcome).toHaveBeenCalledWith('attempt-1', undefined, 'proj-1')
   })
 
   it('journal needs_details -> outcome awaiting_details (maps onto the existing variant)', async () => {
@@ -227,7 +227,7 @@ describe('260707-lyq (P4 Wave 2): pollEstimateOutcome — journal-first', () => 
     })
 
     expect(outcome).toEqual({ state: 'completed', estimateId: 'est-from-this-attempt' })
-    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1'], ['attempt-1']])
+    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1', undefined, 'proj-1'], ['attempt-1', undefined, 'proj-1']])
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
 
@@ -245,7 +245,7 @@ describe('260707-lyq (P4 Wave 2): pollEstimateOutcome — journal-first', () => 
     })
 
     expect(outcome).toEqual({ state: 'failed', step: 'transcribe', reason: 'Stale queue', retrySameRequest: true })
-    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1', 'request-2'], ['attempt-1', 'request-2']])
+    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1', 'request-2', 'proj-1'], ['attempt-1', 'request-2', 'proj-1']])
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
 

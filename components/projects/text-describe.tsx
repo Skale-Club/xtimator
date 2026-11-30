@@ -36,6 +36,7 @@ export function TextDescribe({ project, projectId }: TextDescribeProps) {
     const controller = new AbortController()
     abortRef.current = controller
     const attemptId = crypto.randomUUID()
+    const requestId = crypto.randomUUID()
 
     setIsGenerating(true)
     try {
@@ -52,7 +53,7 @@ export function TextDescribe({ project, projectId }: TextDescribeProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Phase 92 (EVENT-03 / D-07): explicit manual_text inputType for lineage.
-        body: JSON.stringify({ projectId, attemptId, inputType: 'manual_text' }),
+        body: JSON.stringify({ projectId, attemptId, requestId, inputType: 'manual_text' }),
         signal: controller.signal,
       })
 
@@ -64,7 +65,7 @@ export function TextDescribe({ project, projectId }: TextDescribeProps) {
       }
 
       const completed = await waitForDedicatedEstimate({
-        projectId, attemptId, signal: controller.signal, router, t,
+        projectId, attemptId, requestId, signal: controller.signal, router, t,
         vagueMessage: t('Description too vague — please add more detail with specific tasks, materials, and quantities'),
         timeoutMessage: t('Processing service is temporarily unavailable — your description is saved.'),
       })
