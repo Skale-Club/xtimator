@@ -37,7 +37,8 @@ describe('Team and Staff consolidation', () => {
   it('scopes live PDF attribution to the creating user and company', () => {
     const resolver = read('lib/pdf/render-estimate-pdf.ts')
     const identity = read('lib/estimate/signing-identity.ts')
-    expect(resolver).toMatch(/await loadSigningPreparedBy\(\s*requireServiceClient\(\),\s*estimate\.company_id,\s*estimate\.created_by_user_id,/)
+    expect(resolver).toMatch(/const creatorId\s*=\s*estimate\.created_by_user_id\b/)
+    expect(resolver).toMatch(/await loadSigningPreparedBy\(\s*requireServiceClient\(\),\s*estimate\.company_id,\s*creatorId\s*,/)
     expect(identity).toContain(".from('company_members')")
     expect(identity).toContain(".select('display_name')")
     expect(identity).toContain(".eq('user_id', creatorId)")

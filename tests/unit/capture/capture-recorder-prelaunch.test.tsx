@@ -55,7 +55,7 @@ const boundary = vi.hoisted(() => ({
   removeCapturePhoto: vi.fn<() => Promise<{ data: boolean } | { error: string }>>(),
   compressImage: vi.fn(async () => new Blob(['synthetic photo'])),
   pollEstimateOutcome: vi.fn<(options: { attemptId: string; requestId: string }) => Promise<EstimateOutcome>>(),
-  fetch: vi.fn(async () => new Response('{}', { status: 202 })),
+  fetch: vi.fn(async (_url: string, _options: RequestInit) => new Response('{}', { status: 202 })),
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
@@ -206,6 +206,47 @@ describe('Capture recorder prelaunch regressions', () => {
     expect(boundary.pollEstimateOutcome).toHaveBeenCalledTimes(1)
     expect(boundary.createTextRecording).not.toHaveBeenCalled()
     expect(boundary.fetch).not.toHaveBeenCalled()
+  })
+
+  it('saves typed scope with a photo through one generation dispatch', async () => {
+    boundary.uploadProjectPhoto.mockResolvedValueOnce({ data: { id: 'photo-1' } as Photo })
+    const { container } = renderRecorder()
+
+    // With only the attachment present, the Generate button confirms that
+    // the image has uploaded and is available to the capture.
+    fireEvent.change(container.querySelector('input[type=file]')!, {
+      target: { files: [new File(['image'], 'walkthrough.png', { type: 'image/png' })] },
+    })
+    await screen.findByTestId('generate-estimate-btn')
+    fireEvent.change(screen.getByTestId('capture-description'), { target: { value: '  Paint the house.  ' } })
+    fireEvent.click(screen.getByTestId('generate-estimate-btn'))
+
+    await waitFor(() => expect(boundary.pollEstimateOutcome).toHaveBeenCalledTimes(1))
+    const [{ attemptId, requestId }] = boundary.pollEstimateOutcome.mock.calls[0]
+    expect(boundary.createTextRecording).toHaveBeenCalledExactlyOnceWith(
+      'project-1', 'Paint the house.', attemptId, { autoGenerateEstimate: true, requestId, estimateLanguage: 'en' },
+    )
+    expect(boundary.fetch).not.toHaveBeenCalled()
+  })
+
+  it('dispatches photo-only generation through the photo analysis route', async () => {
+    boundary.uploadProjectPhoto.mockResolvedValueOnce({ data: { id: 'photo-1' } as Photo })
+    const { container } = renderRecorder(undefined, 'es')
+    fireEvent.change(container.querySelector('input[type=file]')!, {
+      target: { files: [new File(['image'], 'walkthrough.png', { type: 'image/png' })] },
+    })
+    fireEvent.click(await screen.findByTestId('generate-estimate-btn'))
+
+    await waitFor(() => expect(boundary.pollEstimateOutcome).toHaveBeenCalledTimes(1))
+    expect(boundary.fetch).toHaveBeenCalledTimes(1)
+    const [url, request] = boundary.fetch.mock.calls[0]
+    const [{ attemptId, requestId }] = boundary.pollEstimateOutcome.mock.calls[0]
+    expect(url).toBe('/api/analyze-photos')
+    expect(request.method).toBe('POST')
+    expect(JSON.parse(String(request.body))).toEqual({
+      projectId: 'project-1', autoGenerateEstimate: true, estimateLanguage: 'es', attemptId, requestId,
+    })
+    expect(boundary.createTextRecording).not.toHaveBeenCalled()
   })
 
   it('cleans up a removed photo after its upload resolves without making it eligible for photo-only generation', async () => {
