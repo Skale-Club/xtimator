@@ -27,11 +27,11 @@ function svcWith(metadata: Record<string, unknown> | null) {
   return {
     from: (table: string) => {
       if (table === 'pipeline_events') {
-        return { select: () => ({ eq: () => ({ order: async () => ({ data: rows }) }) }) }
+        const query = { eq: () => query, order: async () => ({ data: rows }) }
+        return { select: () => query }
       }
-      return {
-        select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'est-1' } }) }) }) }),
-      }
+      const query = { eq: () => query, maybeSingle: async () => ({ data: { id: 'est-1' } }) }
+      return { select: () => query }
     },
   }
 }

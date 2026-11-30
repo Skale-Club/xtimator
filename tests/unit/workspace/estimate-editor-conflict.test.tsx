@@ -72,6 +72,13 @@ vi.mock('@/lib/actions/project', () => ({
   renameProjectAction: vi.fn(),
 }))
 
+vi.mock('@/lib/deploy/stale-build', () => ({
+  isReloadingForNewBuild: () => false,
+  newerBuildIsLive: async () => false,
+  recoverFromStaleBuild: async () => false,
+  takeDraft: () => null,
+}))
+
 // The document surface is 2000+ lines and irrelevant to save/conflict wiring
 // -- replace with a minimal stub exposing `dispatch` via a single button so
 // tests can drive reducer actions (mirrors real edits: every dispatch bumps
@@ -92,7 +99,9 @@ vi.mock('@/components/workspace/estimate/estimate-document', () => ({
 }))
 
 vi.mock('@/components/workspace/estimate/estimate-floating-actions', () => ({
-  EstimateFloatingActions: () => null,
+  EstimateFloatingActions: ({ onSend, status }: { onSend: () => void; status: string }) => (
+    <button type="button" onClick={onSend} disabled={status === 'saving'}>Share</button>
+  ),
 }))
 vi.mock('@/components/workspace/estimate/presentation-settings-panel', () => ({
   PresentationSettingsPanel: () => null,
@@ -169,8 +178,8 @@ function buildEstimate(overrides: Record<string, unknown> = {}): EstimateWithSec
   return { ...base, ...overrides } as unknown as EstimateWithSections
 }
 
-function renderEditor() {
-  const estimate = buildEstimate()
+function renderEditor(overrides?: Record<string, unknown>, onSend?: () => void) {
+  const estimate = buildEstimate(overrides)
   const company: DocumentCompany = {
     name: 'Acme Co',
     owner_name: null,
@@ -206,6 +215,7 @@ function renderEditor() {
       projectType={null}
       client={client}
       priceBookItems={[]}
+      onSend={onSend}
     />
   )
 }
@@ -527,5 +537,99 @@ describe('EstimateEditor — conflict/not-current UX (SAVE-05) + dirty-epoch (SA
       await vi.advanceTimersByTimeAsync(3000)
     })
     expect(mockSaveEstimate).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('EstimateEditor — Share preflight', () => {
+  it.each([
+    ['conflict', { error: 'Changed elsewhere', conflict: true }],
+    ['validation error', { error: 'Invalid price' }],
+    ['server-discovered lock', { error: 'estimate_locked' }],
+  ])('keeps Share closed after a %s', async (_label, result) => {
+    mockSaveEstimate.mockResolvedValue(result)
+    const onSend = vi.fn()
+    renderEditor({}, onSend)
+
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(lastSlotCall().isDirty).toBe(true)
+
+    // The conflict and read-only paths must still protect the unsaved draft
+    // after a second click, once the server rejection has been reflected in the UI.
+    if ('conflict' in result || result.error === 'estimate_locked') {
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+      expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+      expect(onSend).not.toHaveBeenCalled()
+    }
+  })
+
+  it('keeps the local draft and Share closed when the save request rejects', async () => {
+    mockSaveEstimate.mockRejectedValue(new Error('Offline'))
+    const onSend = vi.fn()
+    renderEditor({}, onSend)
+
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(lastSlotCall().isDirty).toBe(true)
+    expect(mockToastError).toHaveBeenCalledWith('Could not save your changes. Try again.', expect.anything())
+  })
+
+  it('shares the editable draft after the clicked save succeeds', async () => {
+    mockSaveEstimate.mockResolvedValue(successResult())
+    const onSend = vi.fn()
+    renderEditor({}, onSend)
+
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+    expect(lastSlotCall().isDirty).toBe(false)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ review: expect.anything() }))
+  })
+
+  it('leaves Share closed for an edit made during the save and lets the owner retry after autosave', async () => {
+    vi.useFakeTimers()
+    let finishSave: (result: ReturnType<typeof successResult>) => void = () => {}
+    mockSaveEstimate.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve }))
+    mockSaveEstimate.mockResolvedValue(successResult({ updated_at: '2026-01-03T00:00:00.000Z' }))
+    const onSend = vi.fn()
+    renderEditor({}, onSend)
+
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => vi.advanceTimersByTimeAsync(3000))
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
+
+    await act(async () => finishSave(successResult()))
+    expect(lastSlotCall().isDirty).toBe(true)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledWith('Save your latest changes before sharing.')
+
+    await act(async () => vi.advanceTimersByTimeAsync(3000))
+    expect(lastSlotCall().isDirty).toBe(false)
+    expect(onSend).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(2)
+    expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { client_response: 'accepted' },
+    { hasSignature: true },
+  ])('shares a clean read-only estimate without saving (%o)', async (overrides) => {
+    const onSend = vi.fn()
+    renderEditor(overrides, onSend)
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+
+    expect(onSend).toHaveBeenCalledExactlyOnceWith()
+    expect(mockSaveEstimate).not.toHaveBeenCalled()
   })
 })

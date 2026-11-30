@@ -20,6 +20,7 @@ vi.mock('@/lib/supabase/service', () => ({
 }))
 
 import { recordPipelineEvent } from '@/lib/observability/pipeline-events'
+import { runWithPipelineRequest } from '@/lib/observability/pipeline-request'
 import { requireServiceClient } from '@/lib/supabase/service'
 
 const mockRequireServiceClient = vi.mocked(requireServiceClient)
@@ -126,5 +127,18 @@ describe('EVENT-01/02/03: recordPipelineEvent', () => {
     await recordPipelineEvent(baseInput)
 
     expect(captured.insertRow?.retry_count).toBe(2)
+  })
+
+  it('preserves phase metadata and attaches the request only to journal events in its attempt', async () => {
+    mockRequireServiceClient.mockReturnValue(makeServiceMock())
+    await runWithPipelineRequest('attempt-1', 'request-2', async () => {
+      await recordPipelineEvent({ ...baseInput, metadata: { phase: 'drafting' } })
+      expect(captured.insertRow?.metadata).toEqual({ phase: 'drafting', requestId: 'request-2' })
+
+      await recordPipelineEvent({ ...baseInput, attemptId: 'other-attempt' })
+      expect(captured.insertRow?.metadata).toBeNull()
+    })
+    await recordPipelineEvent(baseInput)
+    expect(captured.insertRow?.metadata).toBeNull()
   })
 })

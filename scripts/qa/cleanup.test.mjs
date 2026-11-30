@@ -211,6 +211,16 @@ test('recovers the generated project cover under the same exact owned storage pr
     && bucket === 'photos' && paths.length === 1 && paths[0] === `${fixture.directory}/${fixture.photo.name}`))
 })
 
+test('recovers an idempotent capture photo under the same exact owned storage prefix', async () => {
+  const fixture = createFixture(1)
+  fixture.photo.name = `00000000-0000-5000-8000-000000000001-${'a'.repeat(64)}.webp`
+  const { store, writes } = fakeStore([fixture])
+  const result = await recoverQaCampaign({ env: ENV, openStore: () => store })
+  assert.equal(result.deletedFiles, 2)
+  assert.ok(writes.some(([operation, bucket, paths]) => operation === 'removeObjects'
+    && bucket === 'photos' && paths.length === 1 && paths[0] === `${fixture.directory}/${fixture.photo.name}`))
+})
+
 test('recovers an account left by a partial seed before company creation', async () => {
   const fixture = createFixture(1)
   const { store, writes, storageReads } = fakeStore([{ account: fixture.account }])
@@ -234,6 +244,8 @@ for (const [description, corrupt, error] of [
   ['unrecognized file', fixture => { fixture.audio.name = '../unmarked.webm' }, /unrecognized.*audio/],
   ['unrecognized cover file', fixture => { fixture.photo.name = 'cover-unmarked.webp' }, /unrecognized.*photos/],
   ['cover path traversal', fixture => { fixture.photo.name = `../cover-${fixture.photo.id}.webp` }, /unrecognized.*photos/],
+  ['capture photo with a short digest', fixture => { fixture.photo.name = `00000000-0000-5000-8000-000000000001-${'a'.repeat(63)}.webp` }, /unrecognized.*photos/],
+  ['capture photo with an unexpected UUID version', fixture => { fixture.photo.name = `00000000-0000-4000-8000-000000000001-${'a'.repeat(64)}.webp` }, /unrecognized.*photos/],
   ['storage subdirectory', fixture => { fixture.photo.id = null }, /unrecognized.*photos/],
 ]) {
   test(`${description} aborts recovery before any fixture is touched`, async () => {

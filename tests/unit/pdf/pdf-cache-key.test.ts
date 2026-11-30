@@ -6,6 +6,12 @@ const photos = [
   { id: 'p1', sort_order: 0, caption: null, position: null },
   { id: 'p2', sort_order: 1, caption: 'Roof', position: null },
 ]
+const identity = {
+  projectName: 'Deck rebuild',
+  projectType: null,
+  client: null,
+  preparedBy: 'Estimator',
+}
 
 describe('pdf cache key', () => {
   const original = process.env.GIT_SHA
@@ -15,7 +21,7 @@ describe('pdf cache key', () => {
   })
 
   it('is stable for identical inputs', () => {
-    expect(pdfRenderKeySuffix(company, photos)).toBe(pdfRenderKeySuffix({ ...company }, [...photos]))
+    expect(pdfRenderKeySuffix(company, photos, identity)).toBe(pdfRenderKeySuffix({ ...company }, [...photos], { ...identity }))
   })
 
   it('changes when branding changes', () => {
@@ -32,8 +38,8 @@ describe('pdf cache key', () => {
 
   it('changes with the build id', () => {
     process.env.GIT_SHA = 'aaaaaaa'
-    const a = pdfRenderKeySuffix(company, photos)
+    const a = pdfRenderKeySuffix(company, photos, identity)
     process.env.GIT_SHA = 'bbbbbbb'
-    expect(pdfRenderKeySuffix(company, photos)).not.toBe(a)
+    expect(pdfRenderKeySuffix(company, photos, identity)).not.toBe(a)
   })
 })

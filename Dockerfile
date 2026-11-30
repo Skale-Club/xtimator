@@ -133,6 +133,13 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 USER nextjs
 
+# Check the native image runtime in the final artifact before publishing it.
+RUN node --report-exclude-env --input-type=module -e 'import sharp from "sharp"; \
+  const { info } = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).resize(1, 1).webp().toBuffer({ resolveWithObject: true }); \
+  const native = process.report.getReport().sharedObjects.some(file => file.startsWith("/app/node_modules/@img/sharp-") && file.endsWith(".node")); \
+  if (!native || info.format !== "webp" || info.width !== 1 || info.height !== 1) throw new Error("Standalone native Sharp resize failed"); \
+  console.log("Verified standalone native Sharp WebP resize");'
+
 EXPOSE 3000
 
 # Security Review S13: container healthcheck so orchestrators can route around

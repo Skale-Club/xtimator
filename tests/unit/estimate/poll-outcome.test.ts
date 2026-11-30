@@ -231,6 +231,24 @@ describe('260707-lyq (P4 Wave 2): pollEstimateOutcome — journal-first', () => 
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
 
+  it('keeps polling the exact request and forwards its safe watchdog retry mode', async () => {
+    fallbackEstimateId = 'est-from-another-request'
+    mockGetAttemptOutcome.mockResolvedValueOnce({
+      state: 'pending', lastStep: null, lastStatus: null, completedSteps: [], activeStepStartedAt: null,
+    }).mockResolvedValueOnce({
+      state: 'failed', step: 'transcribe', reason: 'Stale queue', retrySameRequest: true,
+    })
+
+    const outcome = await pollEstimateOutcome({
+      projectId: 'proj-1', previousEstimateId: null, signal: new AbortController().signal,
+      attemptId: 'attempt-1', requestId: 'request-2', intervalMs: 1,
+    })
+
+    expect(outcome).toEqual({ state: 'failed', step: 'transcribe', reason: 'Stale queue', retrySameRequest: true })
+    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1', 'request-2'], ['attempt-1', 'request-2']])
+    expect(mockCreateClient).not.toHaveBeenCalled()
+  })
+
   it('journal unauthorized is treated as pending -> falls through without failing the UI', async () => {
     mockGetAttemptOutcome.mockResolvedValue({ state: 'unauthorized' })
     fallbackEstimateId = 'est-fallback-2'

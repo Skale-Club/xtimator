@@ -21,6 +21,7 @@ import {
 import type { BillingBlockCode } from '@/lib/billing/block-codes'
 import { getEntitlementsForTier } from '@/lib/entitlements-server'
 import { rateLimit } from '@/lib/ratelimit'
+import { deterministicUuid } from '@/lib/ids/deterministic-uuid'
 
 // 260707-lyq (P4): Billing v2 credit gate shared by every server-owned dispatch
 // path in this module (startRecordingPipeline, createTextRecording's optional
@@ -97,6 +98,41 @@ async function getAuthContext() {
   return { supabase, company, userId: typeof claims.sub === 'string' ? claims.sub : undefined }
 }
 
+type RecordingClient = Awaited<ReturnType<typeof createClient>>
+
+async function captureProjectExists(supabase: RecordingClient, projectId: string, companyId: string) {
+  const { data } = await supabase.from('projects').select('id').eq('id', projectId).eq('company_id', companyId).maybeSingle()
+  return !!data
+}
+
+/** A repeated capture submission keeps its first saved source and activity. */
+async function saveRecordingRow(supabase: RecordingClient, row: {
+  company_id: string
+  project_id: string
+  storage_path: string | null
+  duration_seconds: number
+  transcript?: string
+}, id?: string) {
+  if (!id) {
+    const { data, error } = await supabase.from('recordings').insert(row).select().single()
+    return { data, error, inserted: !!data }
+  }
+
+  const saved = await supabase.from('recordings')
+    .upsert({ ...row, id }, { onConflict: 'id', ignoreDuplicates: true })
+    .select()
+    .maybeSingle()
+  if (saved.data || saved.error) return { ...saved, inserted: !!saved.data }
+
+  const existing = await supabase.from('recordings').select()
+    .eq('id', id).eq('company_id', row.company_id).eq('project_id', row.project_id).single()
+  return { ...existing, inserted: false }
+}
+
+function captureRecordingId(kind: 'audio' | 'scope', companyId: string, projectId: string, captureId: string) {
+  return deterministicUuid(`capture-recording:${JSON.stringify([kind, companyId, projectId, captureId])}`)
+}
+
 // Text-only recording — no audio file, transcript is the typed description
 export async function createTextRecording(
   projectId: string,
@@ -110,6 +146,7 @@ export async function createTextRecording(
 ) {
   // Phase 92 (EVENT-02/D-08): server fallback so an event is never dropped.
   const eventAttemptId = attemptId ?? randomUUID()
+  const requestId = options?.autoGenerateEstimate ? options.requestId ?? randomUUID() : undefined
   const t0 = Date.now()
   const ctx = await getAuthContext()
   if ('error' in ctx) {
@@ -129,6 +166,9 @@ export async function createTextRecording(
     return { error: ctx.error }
   }
   const { supabase, company } = ctx
+  if (requestId && !(await captureProjectExists(supabase, projectId, company.id))) {
+    return { error: 'Project not found' }
+  }
 
   // SEED-055 Phase D: creating anything is gated even when the description is
   // only being saved (no auto-generate) - a paywalled company is read-only and
@@ -149,17 +189,13 @@ export async function createTextRecording(
     return { error: billingDenied.error, code: billingDenied.code }
   }
 
-  const { data: recording, error: insertError } = await supabase
-    .from('recordings')
-    .insert({
+  const { data: recording, error: insertError, inserted } = await saveRecordingRow(supabase, {
       project_id: projectId,
       company_id: company.id,
       storage_path: null, // text-only: no audio file
       transcript: description,
       duration_seconds: 0,
-    })
-    .select()
-    .single()
+    }, requestId && captureRecordingId('scope', company.id, projectId, eventAttemptId))
 
   if (insertError || !recording) {
     // Phase 92 (EVENT-02): terminal failed save_recording event (best-effort).
@@ -178,17 +214,20 @@ export async function createTextRecording(
   }
 
   // Log activity (skip status update — text-only has no audio to track)
-  await supabase.from('estimate_activity').insert({
-    project_id: projectId,
-    company_id: company.id,
-    event_type: 'description_added',
-    metadata: { source: 'text_input' },
-  })
+  if (inserted) {
+    await supabase.from('estimate_activity').insert({
+      project_id: projectId,
+      company_id: company.id,
+      event_type: 'description_added',
+      metadata: { source: 'text_input' },
+    })
+  }
 
   // Phase 92 (EVENT-02): single terminal succeeded save_recording event (D-03
   // collapse — synchronous step, no started row). Additive; never blocks return.
-  void recordPipelineEvent({
+  const savedEvent = recordPipelineEvent({
     attemptId: eventAttemptId,
+    requestId,
     inputType: 'manual_text',
     step: 'save_recording',
     status: 'succeeded',
@@ -198,13 +237,14 @@ export async function createTextRecording(
     durationMs: Date.now() - t0,
     provider: null,
   })
+  if (requestId) await savedEvent
 
   revalidatePath(`/projects/${projectId}`)
 
   // 260707-hhp (P1): optional server-side chain into generate-estimate — closes
   // the client gap between saving a typed description and dispatching generation.
   // Lazy-imported + try/caught in the same style as transcribeRecording's dispatch.
-  if (options?.autoGenerateEstimate) {
+  if (options?.autoGenerateEstimate && requestId) {
     // Same per-user limits as POST /api/generate-estimate (this branch
     // dispatches the same paid generation). The description is already saved.
     const limited = await aiDispatchLimited('estimate', ctx.userId, company.id)
@@ -264,15 +304,14 @@ export async function createTextRecording(
 
     const { inngest } = await import('@/lib/inngest/client')
     const { EVENT_ESTIMATE_GENERATE } = await import('@/lib/inngest/events')
-    const reqId = options.requestId ?? randomUUID()
     try {
       const { ids } = await inngest.send({
         name: EVENT_ESTIMATE_GENERATE,
-        id: `estimate-${projectId}-${reqId}`,
+        id: `estimate-${projectId}-${requestId}`,
         data: {
           companyId: company.id,
           projectId,
-          requestId: reqId,
+          requestId,
           language: options.estimateLanguage,
           attemptId: eventAttemptId,
           inputType: 'manual_text' as const,
@@ -324,6 +363,16 @@ export async function createRecording(
   storagePath: string,
   durationSeconds: number,
   attemptId?: string
+) {
+  return createRecordingInternal(projectId, storagePath, durationSeconds, attemptId)
+}
+
+async function createRecordingInternal(
+  projectId: string,
+  storagePath: string,
+  durationSeconds: number,
+  attemptId: string | undefined,
+  requestId?: string,
 ) {
   // Phase 92 (EVENT-02/D-08): server fallback so an event is never dropped.
   const eventAttemptId = attemptId ?? randomUUID()
@@ -416,16 +465,12 @@ export async function createRecording(
     }
   }
 
-  const { data: recording, error: insertError } = await supabase
-    .from('recordings')
-    .insert({
+  const { data: recording, error: insertError, inserted } = await saveRecordingRow(supabase, {
       project_id: projectId,
       company_id: company.id,
       storage_path: storagePath,
       duration_seconds: durationSeconds,
-    })
-    .select()
-    .single()
+    }, requestId && captureRecordingId('audio', company.id, projectId, eventAttemptId))
 
   if (insertError || !recording) {
     // Phase 92 (EVENT-02): terminal failed save_recording event (best-effort).
@@ -444,31 +489,30 @@ export async function createRecording(
   }
 
   // Check if first recording for project — update status to 'recording' per D-20
-  const { count } = await supabase
-    .from('recordings')
-    .select('*', { count: 'exact', head: true })
-    .eq('project_id', projectId)
+  if (inserted) {
+    const { count } = await supabase
+      .from('recordings')
+      .select('*', { count: 'exact', head: true })
+      .eq('project_id', projectId)
 
-  if (count === 1) {
-    await supabase
-      .from('projects')
-      .update({ status: 'recording' })
-      .eq('id', projectId)
+    if (count === 1) {
+      await supabase.from('projects').update({ status: 'recording' }).eq('id', projectId)
+    }
+
+    await supabase.from('estimate_activity').insert({
+      project_id: projectId,
+      company_id: company.id,
+      event_type: 'recording_added',
+      metadata: { duration_seconds: durationSeconds },
+    })
   }
-
-  // Log activity
-  await supabase.from('estimate_activity').insert({
-    project_id: projectId,
-    company_id: company.id,
-    event_type: 'recording_added',
-    metadata: { duration_seconds: durationSeconds },
-  })
 
   // Phase 92 (EVENT-02): single terminal succeeded save_recording event (D-03
   // collapse — synchronous step, no started row). This is an ADDITIONAL insert
   // into pipeline_events — the recording_added write above stays untouched (D-10).
-  void recordPipelineEvent({
+  const savedEvent = recordPipelineEvent({
     attemptId: eventAttemptId,
+    requestId,
     inputType: 'recording',
     step: 'save_recording',
     status: 'succeeded',
@@ -478,6 +522,7 @@ export async function createRecording(
     durationMs: Date.now() - t0,
     provider: null,
   })
+  if (requestId) await savedEvent
 
   revalidatePath(`/projects/${projectId}`)
   return { data: recording }
@@ -530,6 +575,8 @@ async function transcribeRecordingInternal(
         requestId?: string
         estimateLanguage?: 'en' | 'pt' | 'es'
         dispatchNonce?: number
+        projectId?: string
+        typedScope?: string
       }
     | undefined,
   enforceLimits: boolean
@@ -587,7 +634,8 @@ async function transcribeRecordingInternal(
     .eq('id', recordingId)
     .single()
 
-  if (!recording) {
+  if (!recording || recording.company_id !== ctx.company.id ||
+    (options?.projectId && recording.project_id !== options.projectId)) {
     void recordPipelineEvent({
       attemptId: eventAttemptId,
       inputType: 'recording',
@@ -616,13 +664,27 @@ async function transcribeRecordingInternal(
     return { error: 'This recording has no audio file to transcribe.' }
   }
 
-  if (options?.autoGenerateEstimate && !options.dispatchNonce) {
+  if (enforceLimits && options?.autoGenerateEstimate && !options.dispatchNonce) {
     // Credit recalibration 2026-11-19: a capture that ends in an estimate is
     // gated ONCE, here, on the whole estimate's entry gate; once accepted, the
     // chained steps (transcription, photos, generation) always finish. A Retry
     // (dispatchNonce) of an accepted capture is not gated again.
     const denied = await billingCreateDenied(recording.company_id as string, 'estimate')
     if (denied) return { error: denied.error, code: denied.code }
+  }
+
+  const projectId = recording.project_id as string
+  if (options?.typedScope) {
+    // Generation already reads the project's saved transcript rows. Save the
+    // scope separately so the audio row can still be transcribed or reused.
+    const scope = await saveRecordingRow(supabase, {
+      project_id: projectId,
+      company_id: ctx.company.id,
+      storage_path: null,
+      duration_seconds: 0,
+      transcript: options.typedScope,
+    }, captureRecordingId('scope', ctx.company.id, projectId, recordingId))
+    if (scope.error || !scope.data) return { error: 'Failed to save description. Please try again.' }
   }
 
   // Dispatch via Inngest. Importing inngest client + events here is safe —
@@ -636,11 +698,22 @@ async function transcribeRecordingInternal(
   // server-action 500 that the client's runPipeline does NOT catch — the UI
   // hung on 'transcribing' forever. Now degrades to a friendly retryable error.
   try {
-    // 260707-lyq (P4): nonce'd event id — 0/undefined keeps the legacy
-    // `transcribe-${recordingId}` format (existing dedup behavior for the
-    // FIRST dispatch); a real Retry passes a nonce so the id changes and
-    // Inngest treats it as a genuinely new event instead of a duplicate.
-    const eventId = `transcribe-${recordingId}${options?.dispatchNonce ? `-r${options.dispatchNonce}` : ''}`
+    // Capture retries use the dispatch ID. Standalone transcription callers
+    // keep their existing recording and optional nonce event IDs.
+    const eventId = options?.projectId && options.requestId
+      ? `transcribe-${recordingId}-${options.requestId}`
+      : `transcribe-${recordingId}${options?.dispatchNonce ? `-r${options.dispatchNonce}` : ''}`
+    if (options?.projectId && options.requestId) {
+      await recordPipelineEvent({
+        attemptId: eventAttemptId,
+        requestId: options.requestId,
+        inputType: 'recording',
+        step: 'transcribe',
+        status: 'started',
+        companyId: ctx.company.id,
+        projectId,
+      })
+    }
     const { ids } = await inngest.send({
       name: EVENT_TRANSCRIBE_AUDIO,
       id: eventId,
@@ -648,7 +721,7 @@ async function transcribeRecordingInternal(
         companyId: recording.company_id as string,
         recordingId,
         storagePath: recording.storage_path as string,
-        attemptId,
+        attemptId: eventAttemptId,
         notifyUserId: ctx.userId,
         ...(options?.dispatchNonce !== undefined && { dispatchNonce: options.dispatchNonce }),
         ...(options?.autoGenerateEstimate && {
@@ -680,14 +753,10 @@ async function transcribeRecordingInternal(
 }
 
 /**
- * 260707-hhp (P1): single client→server round trip after audio upload. Creates the
- * recording row AND dispatches the transcribe→generate chain in one call, so the
- * browser can die immediately afterwards without orphaning the generation.
- * Retry path: pass `recordingId` to skip creation and re-dispatch only. As of
- * 260707-lyq (P4), pass `dispatchNonce` too so the re-dispatch is a GENUINE new
- * run — the transcribe event id folds in `-r${dispatchNonce}` and the
- * function-level idempotency config was removed (see transcribe-audio.ts), so a
- * bare re-dispatch of the same `recordingId` no longer silently no-ops.
+ * Save the capture sources and enqueue one transcribe-to-generate chain after
+ * audio upload. Repeating the request keeps the saved rows and the event ID.
+ * An explicitly failed run can be retried with a new request ID and the same
+ * attempt ID and recording ID.
  */
 export async function startRecordingPipeline(input: {
   projectId: string
@@ -696,10 +765,11 @@ export async function startRecordingPipeline(input: {
   recordingId?: string       // Retry: reuse the existing row
   attemptId: string
   requestId: string
+  typedScope?: string
   estimateLanguage?: 'en' | 'pt' | 'es'
-  dispatchNonce?: number     // Retry: bump so the re-dispatch gets a new event id
+  dispatchNonce?: number     // Retry ordinal for transcription telemetry
 }): Promise<
-  { data: { recordingId: string; transcribeJobId: string } } | { error: string; code?: BillingBlockCode }
+  { data: { recordingId: string; transcribeJobId: string } } | { error: string; code?: BillingBlockCode; recordingId?: string }
 > {
   // 260707-lyq (P4): Billing v2 credit gate — insufficient credits BLOCK this
   // entire server-owned dispatch path, before a recording is created OR a
@@ -715,6 +785,7 @@ export async function startRecordingPipeline(input: {
   // assigns a real message).
   if ('error' in ctx) return { error: ctx.error ?? 'Not authenticated' }
   const { supabase, company } = ctx
+  if (!(await captureProjectExists(supabase, input.projectId, company.id))) return { error: 'Project not found' }
 
   // Same limits as the API routes, applied ONCE for this capture, before any
   // recording row is created (the dispatch below skips them: no double count).
@@ -787,11 +858,12 @@ export async function startRecordingPipeline(input: {
     if (!input.storagePath || !input.durationSeconds) {
       return { error: 'Missing recording data.' }
     }
-    const created = await createRecording(
+    const created = await createRecordingInternal(
       input.projectId,
       input.storagePath,
       input.durationSeconds,
-      input.attemptId
+      input.attemptId,
+      input.requestId,
     )
     // Reconstructed (not forwarded as-is): TS widens the multi-branch inferred
     // return type of createRecording's sibling error strings to include
@@ -812,11 +884,13 @@ export async function startRecordingPipeline(input: {
       requestId: input.requestId,
       estimateLanguage: input.estimateLanguage,
       dispatchNonce: input.dispatchNonce,
+      projectId: input.projectId,
+      typedScope: typeof input.typedScope === 'string' ? input.typedScope.trim() : undefined,
     },
     false,
   )
   if ('error' in dispatched) {
-    return { error: dispatched.error ?? 'Transcription service is temporarily unavailable — your recording is saved. Please retry.' }
+    return { recordingId, error: dispatched.error ?? 'Transcription service is temporarily unavailable — your recording is saved. Please retry.' }
   }
 
   return { data: { recordingId, transcribeJobId: dispatched.data.jobId } }

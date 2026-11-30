@@ -43,6 +43,7 @@ import { getSignedUrl as presignS3 } from '@aws-sdk/s3-request-presigner'
 import { serverStorageBackend } from './server'
 import { s3ConfigFromEnv } from './s3-config'
 import { getFileExtension } from '@/lib/utils/media-format'
+import { isPositiveUploadSize, maxUploadBytes } from './upload-limits'
 import type { UploadTicket } from './upload-ticket-types'
 
 // Phase 189 Plan 03: the `UploadTicket` union itself now lives in
@@ -68,6 +69,8 @@ export interface MintUploadTicketArgs {
   contentType: string
   /** Auth-derived by the route. NEVER read from the request body. */
   companyId: string
+  /** Required for R2. The request size in bytes, bound to the PUT signature. */
+  size?: number
   /** Supabase-mode only: the RLS-bound request client used to mint the signed upload URL. */
   supabase: SupabaseClient
   /**
@@ -185,8 +188,7 @@ export function assertKeyInTenant(key: string, companyId: string, projectId: str
 /** Presigned PUT URLs are valid for 15 minutes. The browser retry ladder is
  * 3 attempts with 1s + 2s backoff on top of a mobile-network upload of a
  * multi-minute recording — 900s covers the worst realistic case with room.
- * It is a *write* URL for one exact key with a pinned content type, so its
- * blast radius is one object the caller was already authorized to create. */
+ * It authorizes one key with an exact content type and byte length. */
 const TICKET_EXPIRES_IN_SECONDS = 900
 
 class MissingR2ConfigError extends Error {
@@ -229,6 +231,7 @@ async function mintR2Ticket(
   bucket: string,
   key: string,
   contentType: string,
+  size: number,
 ): Promise<UploadTicket> {
   const cfg = s3ConfigFromEnv()
   if (!cfg) {
@@ -245,22 +248,19 @@ async function mintR2Ticket(
       secretAccessKey: cfg.secretAccessKey,
     },
     forcePathStyle: cfg.forcePathStyle ?? true,
+    // The Blob is sent later. Signing a checksum for the empty command body
+    // would make the browser's upload fail validation.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
   })
 
   const url = await presignS3(
     client,
-    new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }),
+    new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size }),
     {
       expiresIn: TICKET_EXPIRES_IN_SECONDS,
-      // @aws-sdk/s3-request-presigner treats `content-type` as unsignable by
-      // default (S3RequestPresigner.prepareRequest always calls
-      // `unsignableHeaders.add('content-type')`) — presigned PUT URLs
-      // normally don't pin it. UPLOAD-03 requires exactly the opposite: the
-      // signature must be defeated by a browser sending a different
-      // Content-Type. `signableHeaders` overrides the unsignable exclusion
-      // for this one header, which is what puts `content-type` into
-      // `X-Amz-SignedHeaders` and ties it into the signature.
-      signableHeaders: new Set(['content-type']),
+      // Pin both headers, including the content type that the presigner
+      // excludes by default. The browser computes Content-Length from the Blob.
+      signableHeaders: new Set(['content-type', 'content-length']),
     },
   )
 
@@ -336,7 +336,11 @@ export async function mintUploadTicket(args: MintUploadTicketArgs): Promise<Uplo
   const backend = serverStorageBackend()
 
   if (backend === 'r2') {
-    return mintR2Ticket(args.bucket, key, normalizedContentType)
+    const limit = maxUploadBytes(args.bucket)
+    if (!isPositiveUploadSize(args.size) || limit === null || args.size > limit) {
+      throw new Error('mintUploadTicket: R2 requires a positive upload size within the bucket limit')
+    }
+    return mintR2Ticket(args.bucket, key, normalizedContentType, args.size)
   }
   return mintSupabaseTicket(args.supabase, args.bucket, key, normalizedContentType)
 }

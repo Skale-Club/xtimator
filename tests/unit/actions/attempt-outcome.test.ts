@@ -80,45 +80,43 @@ function makeAuthedSupabase() {
 function makeServiceClientMock(opts: {
   rows: JournalRowFixture[]
   estimateExists?: boolean
+  estimateFilters?: Map<string, unknown>
   // QUICK-psh-02: projects.needs_details row content for the enrichment read.
   // `undefined` (default) means "not asserted" (the projects branch still
   // resolves { data: null } so an unrelated test path never throws).
-  projectNeedsDetails?: { reason: string; questions: string[]; attempt_id: string; created_at: string } | null
+  projectNeedsDetails?: { reason: string; questions: string[]; attempt_id: string; request_id?: string; created_at: string } | null
 }) {
-  const { rows, estimateExists = false, projectNeedsDetails = null } = opts
+  const { rows, estimateExists = false, projectNeedsDetails = null, estimateFilters = new Map() } = opts
   return {
     from: vi.fn().mockImplementation((table: string) => {
       if (table === 'pipeline_events') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: rows }),
-            }),
+        let selected = rows
+        const query = {
+          eq: vi.fn((key: string, value: string) => {
+            if (key === 'company_id') selected = rows.filter((row) => row.company_id === value)
+            return query
           }),
+          order: vi.fn(async () => ({ data: selected })),
         }
+        return { select: vi.fn().mockReturnValue(query) }
       }
       if (table === 'estimates') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: estimateExists ? { id: 'existing-estimate' } : null,
-                }),
-              }),
-            }),
+        const query = {
+          eq: vi.fn((key: string, value: unknown) => {
+            estimateFilters.set(key, value)
+            return query
           }),
+          maybeSingle: vi.fn(async () => ({ data: estimateExists ? { id: estimateFilters.get('id') } : null })),
         }
+        return { select: vi.fn().mockReturnValue(query) }
       }
       if (table === 'projects') {
+        const query = {
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { needs_details: projectNeedsDetails } }),
+        }
         return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              maybeSingle: vi.fn().mockResolvedValue({
-                data: { needs_details: projectNeedsDetails },
-              }),
-            }),
-          }),
+          select: vi.fn().mockReturnValue(query),
         }
       }
       return {}
@@ -301,6 +299,93 @@ describe('getAttemptOutcome — journal rule precedence (260707-lyq)', () => {
     })
   })
 
+  const baseRow = {
+    company_id: 'company-1', project_id: 'project-1', estimate_id: null,
+    error_code: null, error_message: null,
+  }
+
+  it('follows a legacy Retry that started after the original failure', async () => {
+    mockRequireServiceClient.mockReturnValue(makeServiceClientMock({ rows: [
+      { ...baseRow, step: 'transcribe', status: 'failed', error_code: 'provider_unavailable',
+        error_message: 'Previous outage', created_at: '2026-11-30T13:00:00Z' },
+      { ...baseRow, step: 'transcribe', status: 'started', created_at: '2026-11-30T13:01:00Z' },
+    ] }) as never)
+
+    expect(await getAttemptOutcome('attempt-1')).toMatchObject({
+      state: 'pending', lastStep: 'transcribe', activeStepStartedAt: '2026-11-30T13:01:00Z',
+    })
+  })
+
+  it('follows the latest request even if an earlier request journals a late success', async () => {
+    const rows: JournalRowFixture[] = [
+      { ...baseRow, step: 'transcribe', status: 'started', metadata: { requestId: 'original' } },
+      { ...baseRow, step: 'transcribe', status: 'failed', metadata: { requestId: 'original' } },
+      { ...baseRow, step: 'transcribe', status: 'started', metadata: { requestId: 'retry' } },
+      { ...baseRow, step: 'generate_estimate', status: 'succeeded', estimate_id: 'old-estimate',
+        metadata: { requestId: 'original' } },
+    ]
+    const estimateFilters = new Map()
+    mockRequireServiceClient.mockReturnValue(makeServiceClientMock({ rows, estimateExists: true, estimateFilters }) as never)
+
+    expect(await getAttemptOutcome('attempt-1', 'retry')).toMatchObject({ state: 'pending', lastStep: 'transcribe' })
+    expect(await getAttemptOutcome('attempt-1')).toMatchObject({ state: 'pending', lastStep: 'transcribe' })
+    expect(await getAttemptOutcome('attempt-1', 'not-started')).toMatchObject({ state: 'pending', lastStep: null })
+    expect(estimateFilters.size).toBe(0)
+
+    rows.push({ ...baseRow, step: 'generate_estimate', status: 'succeeded', estimate_id: 'new-estimate',
+      metadata: { requestId: 'retry' } })
+    expect(await getAttemptOutcome('attempt-1', 'retry')).toEqual({ state: 'completed', estimateId: 'new-estimate' })
+    expect(Object.fromEntries(estimateFilters)).toEqual({
+      id: 'new-estimate', company_id: 'company-1', project_id: 'project-1', is_current: true,
+    })
+  })
+
+  it('isolates foreign results even when another company used the same attempt and request IDs', async () => {
+    mockRequireServiceClient.mockReturnValue(makeServiceClientMock({ rows: [
+      { ...baseRow, step: 'transcribe', status: 'started', metadata: { requestId: 'same-id' } },
+      { ...baseRow, company_id: 'company-2', step: 'generate_estimate', status: 'succeeded',
+        estimate_id: 'foreign-estimate', metadata: { requestId: 'same-id' } },
+    ], estimateExists: true }) as never)
+
+    expect(await getAttemptOutcome('attempt-1', 'same-id')).toMatchObject({ state: 'pending', lastStep: 'transcribe' })
+  })
+
+  it('only returns needs-details questions written for the current request in a shared attempt', async () => {
+    const rows = [{ ...baseRow, step: 'generate_estimate', status: 'succeeded', metadata: { requestId: 'retry' } }]
+    const needsDetails = {
+      reason: 'missing_specifics', questions: ['How many square feet?'],
+      attempt_id: 'attempt-1', request_id: 'original', created_at: '2026-11-30T13:01:00Z',
+    }
+    mockRequireServiceClient.mockReturnValue(makeServiceClientMock({ rows, projectNeedsDetails: needsDetails }) as never)
+    expect(await getAttemptOutcome('attempt-1', 'retry')).toEqual({ state: 'needs_details' })
+
+    needsDetails.request_id = 'retry'
+    expect(await getAttemptOutcome('attempt-1', 'retry')).toEqual({
+      state: 'needs_details', reason: 'missing_specifics', questions: ['How many square feet?'],
+    })
+  })
+
+  it('preserves credit pauses after retry and ignores a watchdog row after newer progress', async () => {
+    const stalledSince = '2026-11-30T13:00:00Z'
+    const rows: JournalRowFixture[] = [
+      { ...baseRow, step: 'transcribe', status: 'failed', metadata: { requestId: 'original' } },
+      { ...baseRow, step: 'generate_estimate', status: 'started', created_at: stalledSince,
+        metadata: { requestId: 'retry' } },
+      { ...baseRow, step: 'generate_estimate', status: 'failed', error_code: 'watchdog_timeout',
+        created_at: '2026-11-30T13:15:00Z', metadata: { requestId: 'retry', stalledSince } },
+    ]
+    mockRequireServiceClient.mockReturnValue(makeServiceClientMock({ rows }) as never)
+    expect(await getAttemptOutcome('attempt-1', 'retry')).toMatchObject({ state: 'failed', retrySameRequest: true })
+
+    rows.push({ ...baseRow, step: 'generate_estimate', status: 'started', error_code: 'awaiting_credits',
+      created_at: '2026-11-30T13:16:00Z', metadata: { requestId: 'retry', next: 'analyze' } })
+    rows.push({ ...baseRow, step: 'transcribe', status: 'succeeded',
+      created_at: '2026-11-30T13:17:00Z', metadata: { requestId: 'retry' } })
+    expect(await getAttemptOutcome('attempt-1', 'retry')).toMatchObject({
+      state: 'paused', next: 'analyze', completedSteps: ['transcribe'],
+    })
+  })
+
   it('client_reported failed rows are IGNORED — a later real success wins (4a26ffb7 case: false client report + later success)', async () => {
     mockRequireServiceClient.mockReturnValue(
       makeServiceClientMock({
@@ -379,7 +464,7 @@ describe('getAttemptOutcome — journal rule precedence (260707-lyq)', () => {
     })
   })
 
-  it('unauthorized: attempt belongs to a different company → unauthorized (never leaks)', async () => {
+  it('returns no progress for an attempt belonging to a different company', async () => {
     mockRequireServiceClient.mockReturnValue(
       makeServiceClientMock({
         rows: [
@@ -397,7 +482,7 @@ describe('getAttemptOutcome — journal rule precedence (260707-lyq)', () => {
 
     const result = await getAttemptOutcome('attempt-cross-tenant')
 
-    expect(result).toEqual({ state: 'unauthorized' })
+    expect(result).toMatchObject({ state: 'pending', lastStep: null, lastEventAt: null })
   })
 
   it('unauthorized: unauthenticated caller → unauthorized', async () => {

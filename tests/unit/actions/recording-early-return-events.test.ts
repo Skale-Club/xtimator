@@ -203,16 +203,19 @@ function makeTextRecordingSupabaseMock() {
     },
     from: vi.fn().mockImplementation((table: string) => {
       if (table === 'recordings') {
+        const saved = () => ({ data: { id: 'rec-text-1', project_id: 'project-1', transcript: 'a description' }, error: null })
         return {
           insert: vi.fn().mockReturnValue({
             select: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({
-                data: { id: 'rec-text-1', project_id: 'project-1', transcript: 'a description' },
-                error: null,
-              }),
+              single: vi.fn().mockResolvedValue(saved()),
             }),
           }),
+          upsert: vi.fn().mockReturnValue({ select: () => ({ maybeSingle: async () => saved() }) }),
         }
+      }
+      if (table === 'projects') {
+        const query = { eq: () => query, maybeSingle: async () => ({ data: { id: 'project-1' } }) }
+        return { select: () => query }
       }
       if (table === 'estimate_activity') {
         return { insert: vi.fn().mockResolvedValue({ error: null }) }

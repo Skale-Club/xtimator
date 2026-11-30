@@ -23,6 +23,8 @@ import { chargeableGenerationCostUsd } from '@/lib/billing/markup-ops'
 import { notify } from '@/lib/notifications/dispatch'
 import { buildNotificationCopy } from '@/lib/notifications/copy'
 import { recordPipelineEvent } from '@/lib/observability/pipeline-events'
+import { runWithPipelineRequest } from '@/lib/observability/pipeline-request'
+import { POST_PERSIST_FAILURE } from '@/lib/estimate/attempt-journal'
 import { notifyOps } from '@/lib/observability/ops-alert'
 import { sendEstimatePush } from '@/lib/notifications/estimate-push'
 import {
@@ -80,6 +82,25 @@ export async function resolveFailureAttemptId(
   return randomUUID()
 }
 
+async function findPersistedResult(payload: EstimateGeneratePayload, attemptId: string) {
+  try {
+    const svc = requireServiceClient()
+    const { data } = await svc.from('pipeline_events').select('estimate_id')
+      .eq('company_id', payload.companyId)
+      .eq('project_id', payload.projectId)
+      .eq('attempt_id', attemptId)
+      .eq('step', 'generate_estimate')
+      .eq('metadata->>requestId', payload.requestId)
+      .eq('metadata->>persistedResult', 'true')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    return data as { estimate_id: string | null } | null
+  } catch {
+    return null
+  }
+}
+
 export const generateEstimateJob = inngest.createFunction(
   {
     id: 'generate-estimate',
@@ -110,10 +131,12 @@ export const generateEstimateJob = inngest.createFunction(
       const userId = await loadOwnerUserId(payload.companyId)
 
       const failureAttemptId = await resolveFailureAttemptId(payload, original?.ts)
+      const persisted = await findPersistedResult(payload, failureAttemptId)
 
       // Phase 92 (EVENT-02/D-05): terminal failed generate_estimate event.
-      void recordPipelineEvent({
+      await recordPipelineEvent({
         attemptId: failureAttemptId,
+        requestId: payload.requestId,
         inputType: payload.inputType ?? 'manual_text',
         step: 'generate_estimate',
         status: 'failed',
@@ -121,32 +144,35 @@ export const generateEstimateJob = inngest.createFunction(
         projectId: payload.projectId,
         userId,
         provider: null,
+        ...(persisted ? { errorCode: POST_PERSIST_FAILURE } : {}),
         errorMessage: error instanceof Error ? error.message : String(error),
       })
-      const ctx = {
-        jobType: 'Estimate generation',
-        errorMessage: error instanceof Error ? error.message : String(error),
+      if (!persisted) {
+        const ctx = {
+          jobType: 'Estimate generation',
+          errorMessage: error instanceof Error ? error.message : String(error),
+        }
+        const copy = buildNotificationCopy('ai_job.failed', ctx)
+        void notify({
+          companyId: payload.companyId,
+          userId,
+          eventType: 'ai_job.failed',
+          title: copy.title,
+          body: copy.body,
+          copyContext: ctx,
+          linkUrl: `/projects/${payload.projectId}`,
+          resourceType: 'project',
+          resourceId: payload.projectId,
+          metadata: { dedupe_key: `ai-fail-estimate-${payload.requestId}` },
+        })
       }
-      const copy = buildNotificationCopy('ai_job.failed', ctx)
-      void notify({
-        companyId: payload.companyId,
-        userId,
-        eventType: 'ai_job.failed',
-        title: copy.title,
-        body: copy.body,
-        copyContext: ctx,
-        linkUrl: `/projects/${payload.projectId}`,
-        resourceType: 'project',
-        resourceId: payload.projectId,
-        metadata: { dedupe_key: `ai-fail-estimate-${payload.requestId}` },
-      })
 
       // quick-260705-c1y-03: additive ops alert (never-throw fire-and-forget)
       // alongside the tenant notify above — routes terminal generation failures
       // to the operator's Telegram once configured. Does not gate or alter notify().
       // 260928: tell the person who started it, on their phone, even with the
       // app closed. Web captures only (MCP callers have their own channel).
-      if (payload.channel !== 'mcp') {
+      if (!persisted && payload.channel !== 'mcp') {
         await sendEstimatePush({
           kind: 'failed',
           userId: payload.notifyUserId ?? payload.createdByUserId,
@@ -158,7 +184,7 @@ export const generateEstimateJob = inngest.createFunction(
 
       void notifyOps({
         kind: 'estimate_generation_failed',
-        title: 'Estimate generation failed after retries',
+        title: persisted ? 'Estimate saved with unfinished post-generation work' : 'Estimate generation failed after retries',
         message: `company=${payload.companyId} project=${payload.projectId} err=${error instanceof Error ? error.message : String(error)}`,
         severity: 'error',
         dedupeKey: `gen_fail:${payload.companyId}`,
@@ -203,6 +229,7 @@ export const generateEstimateJob = inngest.createFunction(
       const ownerId = await loadOwnerUserId(companyId)
       await recordPipelineEvent({
         attemptId: id,
+        requestId,
         inputType,
         step: 'generate_estimate',
         status: 'started',
@@ -242,7 +269,7 @@ export const generateEstimateJob = inngest.createFunction(
         return 0
       }
     })
-    const pauseCtx = { companyId, projectId, attemptId, inputType, ownerUserId: ownerUserId ?? null }
+    const pauseCtx = { companyId, projectId, attemptId, requestId, inputType, ownerUserId: ownerUserId ?? null }
     if (pendingPhotos > 0) {
       const gate = await continueOrPauseForCredits(step as unknown as StepLike, { ...pauseCtx, next: 'analyze' })
       if (gate === 'expired') return { paused: true, expired: true }
@@ -297,7 +324,7 @@ export const generateEstimateJob = inngest.createFunction(
         tags: [traceChannel, 'estimate-engine'],
       })
 
-      const invokeResult = await graph.invoke(
+      const invokeResult = await runWithPipelineRequest(attemptId, requestId, () => graph.invoke(
         {
           companyId,
           projectId,
@@ -341,7 +368,7 @@ export const generateEstimateJob = inngest.createFunction(
           },
           tags: [traceChannel, 'estimate-engine'],
         }
-      )
+      ))
 
       // OBS-03 / Pitfall 3: flush Langfuse spans before the step.run returns.
       // In serverless, the process may suspend before the buffer drains naturally.
@@ -349,6 +376,25 @@ export const generateEstimateJob = inngest.createFunction(
 
       return invokeResult
     })
+
+    const needsDetails = (result as { needsDetails?: boolean } | null)?.needsDetails === true
+    const estimateId = needsDetails ? null : ((result as { estimateId?: string | null } | null)?.estimateId ?? null)
+    if (estimateId || needsDetails) {
+      // Remember what the graph committed before accounting. Accounting still
+      // gets its own retries and the normal success event is written after it.
+      await step.run('journal-persisted-result', () => recordPipelineEvent({
+        attemptId,
+        requestId,
+        inputType,
+        step: 'generate_estimate',
+        status: 'started',
+        companyId,
+        projectId,
+        userId: ownerUserId,
+        estimateId,
+        metadata: { persistedResult: true, ...(photosSkipped > 0 ? { photosSkipped } : {}) },
+      }))
+    }
 
     // Step 2: Record usage ONLY on AI success — separate step so a DB write
     // failure can retry independently. usage_events partial UNIQUE index on
@@ -453,20 +499,11 @@ export const generateEstimateJob = inngest.createFunction(
       })
     })
 
-    // Phase 92 (EVENT-02/D-03): resolve the new estimate id from the AI result
-    // (trivially in scope — GenerateEstimateResult.estimateId; no extra query).
-    // A run that ended in needs-details deleted its estimate (finalize returns
-    // needsDetails: true), so any id left in the result is stale: never journal it.
-    const needsDetails =
-      (result as { needsDetails?: boolean } | null)?.needsDetails === true
-    const estimateId = needsDetails
-      ? null
-      : ((result as { estimateId?: string | null } | null)?.estimateId ?? null)
-
     // Phase 92 (EVENT-02/D-03): terminal succeeded generate_estimate event.
     // provider left null (Open-Question 2 — not trivially in scope here, nullable).
-    void recordPipelineEvent({
+    await recordPipelineEvent({
       attemptId,
+      requestId,
       inputType,
       step: 'generate_estimate',
       status: 'succeeded',
@@ -486,6 +523,7 @@ export const generateEstimateJob = inngest.createFunction(
     // from the generate succeeded path — the deterministic consequence of success.
     void recordPipelineEvent({
       attemptId,
+      requestId,
       inputType,
       step: 'preview_redirect',
       status: 'succeeded',

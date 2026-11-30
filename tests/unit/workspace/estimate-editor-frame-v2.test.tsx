@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EstimateEditor } from '@/components/workspace/estimate/estimate-editor'
 import {
   EstimateVersionProvider,
@@ -9,6 +9,8 @@ import {
 import { EditorFrameProvider } from '@/components/workspace/editor-frame/context'
 import type { EstimateWithSections } from '@/lib/queries/estimate'
 import type { DocumentCompany, CompanyDefaults } from '@/components/workspace/estimate/estimate-document'
+import type { EstimateAction } from '@/components/workspace/estimate/use-estimate-reducer'
+import { saveEstimate } from '@/lib/actions/estimate'
 
 // Editor frame v2: the editor portals its actions into the workspace's dock
 // mount and publishes what the top bar shows through the version slot.
@@ -50,10 +52,18 @@ vi.mock('@/components/projects/new-project-dialog', () => ({
   editEstimateHref: () => '/edit',
 }))
 vi.mock('@/components/workspace/estimate/estimate-document', () => ({
-  EstimateDocument: () => <div data-testid="edit-document" />,
+  EstimateDocument: ({ dispatch }: { dispatch: (action: EstimateAction) => void }) => (
+    <button type="button" data-testid="edit-document" onClick={() => dispatch({ type: 'UPDATE_FIELD', field: 'summary', value: 'Width edit' })}>
+      Edit in width view
+    </button>
+  ),
 }))
 vi.mock('@/components/workspace/estimate/paginated-preview', () => ({
-  PaginatedPreview: () => <div data-testid="paginated-preview" />,
+  PaginatedPreview: ({ dispatch }: { dispatch?: (action: EstimateAction) => void }) => (
+    <button type="button" data-testid="paginated-preview" onClick={() => dispatch?.({ type: 'UPDATE_FIELD', field: 'summary', value: 'Page edit' })}>
+      Edit in page view
+    </button>
+  ),
 }))
 vi.mock('@/components/workspace/estimate/use-paginated-preview', () => ({
   usePaginatedPreview: () => ({ pages: null }),
@@ -162,7 +172,11 @@ function SlotProbe() {
   )
 }
 
-function Harness({ frame, estimate }: { frame: 'v1' | 'v2'; estimate: EstimateWithSections }) {
+function Harness({ frame, estimate, onSend }: {
+  frame: 'v1' | 'v2'
+  estimate: EstimateWithSections
+  onSend?: () => void
+}) {
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null)
   return (
     <EstimateVersionProvider>
@@ -186,7 +200,7 @@ function Harness({ frame, estimate }: { frame: 'v1' | 'v2'; estimate: EstimateWi
           projectType={null}
           client={null}
           priceBookItems={[]}
-          onSend={() => {}}
+          onSend={onSend}
         />
         <div ref={setDockEl} data-testid="dock-mount" />
       </EditorFrameProvider>
@@ -197,6 +211,7 @@ function Harness({ frame, estimate }: { frame: 'v1' | 'v2'; estimate: EstimateWi
 const ACCEPTED = { client_response: 'accepted', responded_at: '2026-01-02T00:00:00.000Z' }
 
 beforeEach(async () => {
+  vi.mocked(saveEstimate).mockReset()
   const actions = await import('@/lib/actions/change-order')
   vi.mocked(actions.getContractSummaryAction).mockResolvedValue({
     data: {
@@ -222,6 +237,19 @@ describe('EstimateEditor in the v2 frame', () => {
     expect(mount.querySelector('[data-testid="editor-dock"]')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Share/ })).toBeTruthy()
     expect(screen.queryByTestId('legacy-pill')).toBeNull()
+  })
+
+  it.each(['width', 'page'] as const)('blocks the Share action after a conflicting edit in %s view', async (view) => {
+    vi.mocked(saveEstimate).mockResolvedValue({ error: 'Changed elsewhere', conflict: true })
+    const onSend = vi.fn()
+    render(<Harness frame="v2" estimate={buildEstimate()} onSend={onSend} />)
+
+    if (view === 'page') fireEvent.click(screen.getByRole('button', { name: 'Page view' }))
+    fireEvent.click(screen.getByRole('button', { name: `Edit in ${view} view` }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+
+    expect(saveEstimate).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
   })
 
   it('publishes the top bar fields and settles (no render loop)', () => {
@@ -324,12 +352,15 @@ describe('EstimateEditor in the v2 frame', () => {
       await waitFor(() => expect(screen.getByTestId('slot').getAttribute('data-co-count')).toBe('2'))
     })
 
-    it('has a "New change order" primary, with Share moved to Send', () => {
-      render(<Harness frame="v2" estimate={buildEstimate(ACCEPTED)} />)
+    it('has a "New change order" primary and shares the accepted estimate through Send', async () => {
+      const onSend = vi.fn()
+      render(<Harness frame="v2" estimate={buildEstimate(ACCEPTED)} onSend={onSend} />)
       const mount = screen.getByTestId('dock-mount')
       expect(mount.querySelector('[data-testid="new-change-order-btn"]')).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
       expect(screen.queryByRole('button', { name: 'Share' })).toBeNull()
+      expect(onSend).toHaveBeenCalledExactlyOnceWith()
+      expect(saveEstimate).not.toHaveBeenCalled()
     })
 
     it('the dock primary creates a change order for the current estimate', async () => {

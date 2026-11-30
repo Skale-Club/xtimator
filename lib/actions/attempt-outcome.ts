@@ -18,9 +18,8 @@
  *   - failed: any event with status='failed' AND error_code NOT IN
  *     ('client_reported') — includes watchdog_timeout.
  *   - pending: otherwise — lastStep/lastStatus carried for stage progression.
- * Precedence: completed/needs_details are evaluated BEFORE failed — a genuine
- * terminal success wins over a stale failed row (e.g. the 18:40 false
- * client-report on attempt 4a26ffb7, which later succeeded for real).
+ * Apply these rules to the current request within the capture attempt. A Retry
+ * retains the attempt ID but its progress and terminal result are independent.
  *
  * Never throws (matches recordPipelineEvent's D-06 best-effort discipline): a
  * read failure degrades to 'pending' so the client's own fallback + timeout
@@ -38,6 +37,13 @@ import {
   type GeneratePhaseVisit,
 } from '@/lib/estimate/generation-phases'
 import { computeJournalMedians, type MedianJournalRow } from '@/lib/estimate/journal-medians'
+import {
+  activeCreditPause,
+  currentAttemptRows,
+  hasPersistedResult,
+  journalRequestId,
+  latestAttemptFailure,
+} from '@/lib/estimate/attempt-journal'
 
 export type AttemptOutcome =
   // photosSkipped: how many photos could not be read and so were left out of the
@@ -51,7 +57,7 @@ export type AttemptOutcome =
   | { state: 'needs_details'; reason?: string; questions?: string[] }
   // creditBlocked: the journal row's error_code was 'insufficient_credits' (SEED-055
   // Phase D) - the UI hides the manual fallback and points at billing instead.
-  | { state: 'failed'; step: string; reason: string; creditBlocked?: true }
+  | { state: 'failed'; step: string; reason: string; creditBlocked?: true; retrySameRequest?: true }
   // Credits plan 2026-11-20: the run paused between steps because the credits
   // ran out (lib/inngest/credit-pause.ts); it resumes by itself after a
   // top-up. `next` is the step it stopped before, `completedSteps` what is
@@ -139,8 +145,10 @@ interface JournalRow {
  */
 async function enrichNeedsDetails(
   svc: ReturnType<typeof requireServiceClient>,
+  companyId: string,
   projectId: string | null,
-  attemptId: string
+  attemptId: string,
+  requestId?: string,
 ): Promise<AttemptOutcome> {
   if (!projectId) return { state: 'needs_details' }
   try {
@@ -148,14 +156,15 @@ async function enrichNeedsDetails(
       .from('projects')
       .select('needs_details')
       .eq('id', projectId)
+      .eq('company_id', companyId)
       .maybeSingle()
     const nd = (
-      data as { needs_details?: { reason?: string; questions?: string[]; attempt_id?: string } | null } | null
+      data as { needs_details?: { reason?: string; questions?: string[]; attempt_id?: string; request_id?: string } | null } | null
     )?.needs_details
     // Only surface the enrichment when it was written FOR this exact attempt —
     // a stale needs_details from a prior discarded attempt on the same project
     // must never bleed into a newer one's outcome.
-    if (nd && nd.attempt_id === attemptId) {
+    if (nd && nd.attempt_id === attemptId && (!requestId || nd.request_id === requestId)) {
       return { state: 'needs_details', reason: nd.reason, questions: nd.questions }
     }
     return { state: 'needs_details' }
@@ -165,7 +174,7 @@ async function enrichNeedsDetails(
   }
 }
 
-export async function getAttemptOutcome(attemptId: string): Promise<AttemptOutcome> {
+export async function getAttemptOutcome(attemptId: string, requestId?: string): Promise<AttemptOutcome> {
   try {
     // Minimal auth duplication (mirrors lib/actions/recording.ts getAuthContext) —
     // this is a read-only action, so it skips assertWritable() (no demo-mode
@@ -179,39 +188,38 @@ export async function getAttemptOutcome(attemptId: string): Promise<AttemptOutco
     if (!activeCompanyId) return { state: 'unauthorized' }
 
     const svc = requireServiceClient()
-    const { data } = await svc
+    let query = svc
       .from('pipeline_events')
       .select(
         'step,status,error_code,error_message,estimate_id,company_id,project_id,created_at,metadata'
       )
       .eq('attempt_id', attemptId)
-      .order('created_at', { ascending: true })
+      .eq('company_id', activeCompanyId)
+    if (requestId) query = query.eq('metadata->>requestId', requestId)
+    const { data } = await query.order('created_at', { ascending: true })
 
-    const rows = (data ?? []) as JournalRow[]
+    const rows = currentAttemptRows((data ?? []) as JournalRow[], requestId)
     if (rows.length === 0) {
       return { ...EMPTY_PENDING }
     }
 
-    // Company scope: at least one row must match the caller's active company
-    // (rows with a null company_id — e.g. a pre-auth early return — are
-    // tolerated and never block a match on their own). No match → this
-    // attempt belongs to a different tenant; never leak its outcome.
-    const matchesCompany = rows.some((r) => r.company_id === activeCompanyId)
-    if (!matchesCompany) return { state: 'unauthorized' }
-
-    // Precedence: completed/needs_details (terminal success shapes) BEFORE
-    // failed — see module doc.
-    const succeeded = rows.find(
-      (r) => r.step === 'generate_estimate' && r.status === 'succeeded'
-    )
+    const failed = latestAttemptFailure(rows)
+    // A bookkeeping failure can occur after the graph has durably saved the
+    // exact estimate or committed needs-details. Surface that result instead
+    // of offering a second paid generation for the same capture.
+    const succeeded = rows.findLast((r) => r.step === 'generate_estimate' && r.status === 'succeeded') ??
+      (failed?.step === 'generate_estimate' ? rows.findLast(hasPersistedResult) : undefined)
     if (succeeded) {
       if (succeeded.estimate_id) {
-        const { data: estimateRow } = await svc
+        let estimate = svc
           .from('estimates')
           .select('id')
           .eq('id', succeeded.estimate_id)
+          .eq('company_id', activeCompanyId)
           .eq('is_current', true)
-          .maybeSingle()
+        if (succeeded.project_id) estimate = estimate.eq('project_id', succeeded.project_id)
+        const { data: estimateRow, error } = await estimate.maybeSingle()
+        if (error) return { ...EMPTY_PENDING }
         if (estimateRow) {
           const skipped = (succeeded.metadata as { photosSkipped?: unknown } | null)?.photosSkipped
           return {
@@ -225,12 +233,9 @@ export async function getAttemptOutcome(attemptId: string): Promise<AttemptOutco
       // 8a0c13e8 race) — the attempt did not durably produce a usable estimate.
       // QUICK-psh-02: enrich with the classification + questions persisted at
       // the vague terminal, when available for THIS attempt.
-      return await enrichNeedsDetails(svc, succeeded.project_id, attemptId)
+      return await enrichNeedsDetails(svc, activeCompanyId, succeeded.project_id, attemptId, journalRequestId(succeeded))
     }
 
-    const failed = rows.find(
-      (r) => r.status === 'failed' && r.error_code !== 'client_reported'
-    )
     if (failed) {
       return {
         state: 'failed',
@@ -239,15 +244,18 @@ export async function getAttemptOutcome(attemptId: string): Promise<AttemptOutco
         ...(failed.error_code === 'insufficient_credits' || failed.error_code === 'credit_pause_expired'
           ? { creditBlocked: true as const }
           : {}),
+        ...(failed.error_code === 'watchdog_timeout' ? { retrySameRequest: true as const } : {}),
       }
     }
 
-    const last = rows[rows.length - 1]
+    const last = rows.findLast((row) => row.status !== 'failed')
+    if (!last) return { ...EMPTY_PENDING }
 
-    // Credits plan 2026-11-20: the latest row is a pause for credits (a resume
-    // appends a plain `started` row after it, so only a live pause matches).
-    if (last.status === 'started' && last.error_code === 'awaiting_credits') {
-      const meta = (last.metadata ?? {}) as { next?: unknown; expiresAt?: unknown }
+    // A resume appends a new generation row. A late success from transcription
+    // or photo analysis does not end a generation pause.
+    const pause = activeCreditPause(rows)
+    if (pause) {
+      const meta = (pause.metadata ?? {}) as { next?: unknown; expiresAt?: unknown }
       const done: string[] = []
       for (const r of rows) if (r.status === 'succeeded' && !done.includes(r.step)) done.push(r.step)
       return {

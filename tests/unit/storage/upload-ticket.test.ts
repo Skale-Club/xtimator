@@ -13,6 +13,7 @@
  * baseline, matching tests/unit/storage/server-provider.test.ts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { MAX_UPLOAD_BYTES } from '@/lib/storage/upload-limits'
 
 const FAKE_ENV = {
   S3_ENDPOINT: 'https://fake-account.r2.cloudflarestorage.com',
@@ -77,6 +78,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
@@ -364,7 +366,7 @@ describe('mintUploadTicket — common validation (backend-agnostic)', () => {
 })
 
 describe('mintUploadTicket — R2 mode (s3-presigned-put)', () => {
-  it('returns a presigned PUT ticket with the content type pinned into the signature', async () => {
+  it('signs the content type and byte length while returning only the browser-settable header', async () => {
     serverStorageBackendMock.mockReturnValue('r2')
     stubS3Env()
     const { mintUploadTicket } = await import('@/lib/storage/upload-ticket')
@@ -375,6 +377,7 @@ describe('mintUploadTicket — R2 mode (s3-presigned-put)', () => {
       projectId: PROJECT_ID,
       companyId: COMPANY_ID,
       contentType: 'audio/webm;codecs=opus',
+      size: 64_000,
       supabase: client,
       key: `${COMPANY_ID}/${PROJECT_ID}/${FIXED_ID}.webm`,
     })
@@ -390,8 +393,58 @@ describe('mintUploadTicket — R2 mode (s3-presigned-put)', () => {
     const url = new URL(ticket.url)
     expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy()
     expect(url.searchParams.get('X-Amz-Expires')).toBe('900')
-    const signedHeaders = url.searchParams.get('X-Amz-SignedHeaders') ?? ''
-    expect(signedHeaders).toContain('content-type')
+    expect([...url.searchParams.keys()].filter((name) => name.startsWith('x-amz-checksum-'))).toEqual([])
+    expect(url.searchParams.get('X-Amz-SignedHeaders')?.split(';')).toEqual(
+      expect.arrayContaining(['content-type', 'content-length']),
+    )
+  })
+
+  it('signs a different value if only the Content-Length changes', async () => {
+    serverStorageBackendMock.mockReturnValue('r2')
+    stubS3Env()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    const { mintUploadTicket } = await import('@/lib/storage/upload-ticket')
+    const { client } = fakeSupabaseClient({})
+    const args = {
+      bucket: 'audio' as const,
+      projectId: PROJECT_ID,
+      companyId: COMPANY_ID,
+      contentType: 'audio/webm',
+      size: MAX_UPLOAD_BYTES.audio,
+      supabase: client,
+      key: `${COMPANY_ID}/${PROJECT_ID}/${FIXED_ID}.webm`,
+    }
+    const ticket = await mintUploadTicket(args)
+    const replay = await mintUploadTicket(args)
+    const shorter = await mintUploadTicket({ ...args, size: args.size - 1 })
+    if (ticket.strategy !== 's3-presigned-put' || replay.strategy !== 's3-presigned-put' || shorter.strategy !== 's3-presigned-put') {
+      throw new Error('Expected only presigned PUT tickets')
+    }
+
+    expect(replay.url).toBe(ticket.url)
+    const originalUrl = new URL(ticket.url)
+    const shorterUrl = new URL(shorter.url)
+    expect(shorterUrl.searchParams.get('X-Amz-Signature')).not.toBe(originalUrl.searchParams.get('X-Amz-Signature'))
+    originalUrl.searchParams.delete('X-Amz-Signature')
+    shorterUrl.searchParams.delete('X-Amz-Signature')
+    expect(shorterUrl.href).toBe(originalUrl.href)
+  })
+
+  it.each([undefined, 0, -1, 1.5, MAX_UPLOAD_BYTES.audio + 1])('refuses an invalid or missing byte count %s', async (size) => {
+    serverStorageBackendMock.mockReturnValue('r2')
+    stubS3Env()
+    const { mintUploadTicket } = await import('@/lib/storage/upload-ticket')
+    const { client } = fakeSupabaseClient({})
+
+    await expect(mintUploadTicket({
+      bucket: 'audio',
+      projectId: PROJECT_ID,
+      companyId: COMPANY_ID,
+      contentType: 'audio/webm',
+      size,
+      supabase: client,
+    })).rejects.toThrow('R2 requires a positive upload size within the bucket limit')
   })
 
   it('never embeds the secret access key anywhere in the returned ticket', async () => {
@@ -405,6 +458,7 @@ describe('mintUploadTicket — R2 mode (s3-presigned-put)', () => {
       projectId: PROJECT_ID,
       companyId: COMPANY_ID,
       contentType: 'audio/webm',
+      size: 64_000,
       supabase: client,
     })
 
@@ -423,6 +477,7 @@ describe('mintUploadTicket — R2 mode (s3-presigned-put)', () => {
       projectId: PROJECT_ID,
       companyId: COMPANY_ID,
       contentType: 'audio/webm',
+      size: 64_000,
       supabase: client,
     })
     if (ticket.strategy !== 's3-presigned-put') throw new Error('unreachable')
@@ -443,6 +498,7 @@ describe('mintUploadTicket — R2 mode (s3-presigned-put)', () => {
         projectId: PROJECT_ID,
         companyId: COMPANY_ID,
         contentType: 'audio/webm',
+        size: 64_000,
         supabase: client,
       }),
     ).rejects.toThrow(/s3ConfigFromEnv/)

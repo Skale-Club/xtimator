@@ -358,6 +358,9 @@ export function EstimateEditor({
   }, [])
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const saveInFlightRef = useRef(false)
+  const [shareRequest, setShareRequest] = useState<{ estimateId: string; editEpoch: number } | null>(null)
+  const handledShareRequestRef = useRef<typeof shareRequest>(null)
   const [currentVersionId, setCurrentVersionId] = useState(estimate.id)
   const [localProjectName, setLocalProjectName] = useState(projectName)
   // Phase 162-04 (DOCUX-01) — Presentation Settings Panel open/close state,
@@ -649,7 +652,10 @@ export function EstimateEditor({
   // `baselineUpdatedAt` is for "Keep my changes" only: the version just read from
   // the server. Every other save compares against the version the editor holds.
   const runSave = useCallback(async (opts?: { baselineUpdatedAt?: string }): Promise<boolean> => {
-    if (isContentReadOnly || translatingRef.current) return false
+    // A manual flush can beat the autosave timer. Keep both paths from
+    // submitting the same baseline while a save is already in flight.
+    if (isContentReadOnly || translatingRef.current || saveInFlightRef.current) return false
+    saveInFlightRef.current = true
     // SAVE-04: capture the edit epoch BEFORE the request goes out. If an edit
     // lands while this await is in flight, the reducer bumps editEpoch again
     // — MARK_SAVED below will then see a mismatch and correctly leave the
@@ -671,6 +677,8 @@ export function EstimateEditor({
       if (await recoverFromStaleBuild(draftKey, stateRef.current.updated_at, stateRef.current)) return false
       noteSaveFailure(tRef.current('Could not save your changes. Try again.'))
       return false
+    } finally {
+      saveInFlightRef.current = false
     }
     if (result.error) {
       setSaveStatus('error')
@@ -995,18 +1003,38 @@ export function EstimateEditor({
   }, [runSave, t])
 
   const handleSend = useCallback(async () => {
-    if (!isContentReadOnly && state.isDirty) await runSave()
+    if (conflictPending || translatingRef.current) return
+    const { id, editEpoch, isDirty } = stateRef.current
+    if (isDirty) {
+      if (isContentReadOnly) {
+        await presentationQueueRef.current
+      } else if (!(await runSave())) {
+        return
+      }
+    }
+    setShareRequest({ estimateId: id, editEpoch })
+  }, [conflictPending, isContentReadOnly, runSave])
+
+  useEffect(() => {
+    if (!shareRequest || handledShareRequestRef.current === shareRequest) return
+    handledShareRequestRef.current = shareRequest
+    // Wait for MARK_SAVED and any intervening edits to reach the reducer.
+    // A successful response can still belong to an older edit epoch.
+    if (state.id !== shareRequest.estimateId) return
+    if (state.isDirty || state.editEpoch !== shareRequest.editEpoch) {
+      toast.error(tRef.current('Save your latest changes before sharing.'))
+      return
+    }
     if (isContentReadOnly) {
       onSend?.()
       return
     }
-    const questions = reviewQuestions
     onSend?.({
       review: {
         unpriced: review.unpriced,
         priceChecks: review.priceChecks,
         pendingQuestions: review.pendingQuestions,
-        hadQuestions: questions.length > 0,
+        hadQuestions: reviewQuestions.length > 0,
         hasClient: !!client?.name?.trim(),
       },
       // Close the sheet (the card does it) and land on the first row to fix.
@@ -1015,7 +1043,7 @@ export function EstimateEditor({
         router.push(editEstimateHref(window.location.search, projectId), { scroll: false }),
       onAddClient: () => setSettingsOpen(true),
     })
-  }, [isContentReadOnly, state.isDirty, reviewQuestions, runSave, onSend, review, client, router, projectId])
+  }, [shareRequest, state.id, state.isDirty, state.editEpoch, isContentReadOnly, reviewQuestions, onSend, review, client, router, projectId])
 
   // Owner records the client's answer in-app. The server action returns the
   // DB-restamped updated_at; SET_CLIENT_RESPONSE adopts it so the next save

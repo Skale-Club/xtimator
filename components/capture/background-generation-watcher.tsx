@@ -78,9 +78,9 @@ export function BackgroundGenerationWatcher() {
         if (inFlight.current.has(g.attemptId)) continue
         inFlight.current.add(g.attemptId)
         try {
-          const outcome = await getAttemptOutcome(g.attemptId)
+          const outcome = await getAttemptOutcome(g.attemptId, g.requestId)
           // Another tab (or an earlier tick) may have announced it meanwhile.
-          if (!listBackgroundGenerations().some((e) => e.attemptId === g.attemptId)) continue
+          if (!listBackgroundGenerations().some((e) => e.attemptId === g.attemptId && e.requestId === g.requestId)) continue
           const { t: tr, router: r, pathname: path } = latest.current
           const projectUrl = `/projects/${g.projectId}`
           const onProject = path === projectUrl || path?.startsWith(`${projectUrl}/`)
@@ -111,7 +111,7 @@ export function BackgroundGenerationWatcher() {
               action: { label: tr('Open'), onClick: () => r.push(projectUrl) },
             })
             notifyBrowser(tr('The estimate needs more details'), g.projectName, projectUrl, g.attemptId)
-          } else if (outcome.state === 'failed') {
+          } else if (outcome.state === 'failed' && !outcome.retrySameRequest) {
             removeBackgroundGeneration(g.attemptId)
             if (onProject) r.refresh()
             toast.error(tr('Estimate generation failed'), {

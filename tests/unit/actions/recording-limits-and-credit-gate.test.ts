@@ -47,9 +47,11 @@ const MINUTE_MESSAGE = 'Too many attempts. Try again in a minute.'
 const LATER_MESSAGE = 'Too many attempts. Please try again later.'
 
 let recordingInserts = 0
+const captureRows = new Map<string, { id: string; storage_path: string | null; transcript?: string }>()
 
-function makeSupabase() {
+function makeSupabase(options: { projectExists?: boolean; recordingProject?: string } = {}) {
   recordingInserts = 0
+  captureRows.clear()
   return {
     auth: { getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'user-1' } } }) },
     from: vi.fn().mockImplementation((table: string) => {
@@ -63,14 +65,27 @@ function makeSupabase() {
               }),
             }
           }),
+          upsert: vi.fn((record: { id: string; storage_path: string | null; transcript?: string }) => {
+            const duplicate = captureRows.has(record.id)
+            if (!duplicate) {
+              captureRows.set(record.id, record)
+              recordingInserts++
+            }
+            return { select: () => ({ maybeSingle: async () => ({ data: duplicate ? null : record, error: null }) }) }
+          }),
           select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockImplementation(() => {
+            eq: vi.fn().mockImplementation((key: string, id: string) => {
               const result = {
+                eq: vi.fn().mockReturnThis(),
                 // createRecording's head count
                 then: (resolve: (v: unknown) => unknown) => resolve({ count: 1, error: null }),
                 // transcribe's row lookup
                 single: vi.fn().mockResolvedValue({
-                  data: { storage_path: 'company-1/a.webm', company_id: 'company-1', project_id: 'project-1' },
+                  data: {
+                    storage_path: 'company-1/a.webm', company_id: 'company-1',
+                    project_id: options.recordingProject ?? 'project-1',
+                    ...(key === 'id' ? captureRows.get(id) : undefined),
+                  },
                   error: null,
                 }),
               }
@@ -87,7 +102,14 @@ function makeSupabase() {
         }
       }
       if (table === 'projects') {
-        return { update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }) }
+        const query = {
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: options.projectExists === false ? null : { id: 'project-1' } }),
+        }
+        return {
+          select: vi.fn().mockReturnValue(query),
+          update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
+        }
       }
       return { insert: vi.fn().mockResolvedValue({ error: null }) }
     }),
@@ -128,6 +150,17 @@ describe('createTextRecording auto-generate', () => {
   it('does not limit a plain save (no AI work)', async () => {
     await createTextRecording('project-1', 'a description', 'attempt-1')
     expect(mockRateLimit).not.toHaveBeenCalled()
+  })
+
+  it('replays a lost dispatch response with the same text row and estimate event ID', async () => {
+    mockSend.mockRejectedValueOnce(new Error('response lost'))
+    await createTextRecording('project-1', 'a description', 'attempt-1', opts)
+    const replay = await createTextRecording('project-1', 'a description', 'attempt-1', opts)
+
+    expect(replay).toMatchObject({ data: { transcript: 'a description' }, jobId: 'job-1' })
+    expect(recordingInserts).toBe(1)
+    expect(mockSend).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: 'estimate-project-1-req-1' }))
+    expect(mockSend.mock.calls[1]).toEqual(mockSend.mock.calls[0])
   })
 
   it.each(['userEstimatePerHour', 'userEstimatePerDay'])('blocked by %s: plain message, nothing dispatched', async (name) => {
@@ -208,6 +241,39 @@ describe('startRecordingPipeline', () => {
     const result = await startRecordingPipeline({ ...fresh, recordingId: 'rec-1', dispatchNonce: 1 })
     expect('error' in result).toBe(false)
     expect(limitCalls()).toEqual(['transcribePerMinute'])
+  })
+
+  it('saves audio and typed scope once and replays the same queued event after a lost response', async () => {
+    const withScope = { ...fresh, typedScope: '  Replace the trim and paint  ' }
+    mockSend.mockImplementationOnce(async () => {
+      expect([...captureRows.values()].map(({ storage_path, transcript }) => ({ storage_path, transcript }))).toEqual([
+        { storage_path: fresh.storagePath, transcript: undefined },
+        { storage_path: null, transcript: 'Replace the trim and paint' },
+      ])
+      throw new Error('response lost')
+    })
+    const original = await startRecordingPipeline(withScope)
+    expect(original).toMatchObject({ error: expect.any(String), recordingId: expect.any(String) })
+
+    const replay = await startRecordingPipeline(withScope)
+    expect(replay).toMatchObject({ data: { recordingId: 'recordingId' in original && original.recordingId } })
+    expect(recordingInserts).toBe(2)
+    const published = mockSend.mock.calls.map(([event]) => event)
+    expect(published).toHaveLength(2)
+    expect(published[0]).toMatchObject({
+      name: 'audio/transcribe.requested',
+      data: { attemptId: fresh.attemptId, requestId: fresh.requestId, autoGenerateEstimate: true },
+    })
+    expect(published[1]).toEqual(published[0])
+  })
+
+  it('rejects a recording from another project before saving scope or dispatching', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabase({ recordingProject: 'other-project' }) as never)
+    const result = await startRecordingPipeline({ ...fresh, recordingId: 'rec-1', typedScope: 'unrelated scope' })
+
+    expect(result).toMatchObject({ error: 'Recording not found' })
+    expect(recordingInserts).toBe(0)
+    expect(mockSend).not.toHaveBeenCalled()
   })
 
   it('blocked: plain message, no recording row created, nothing dispatched', async () => {

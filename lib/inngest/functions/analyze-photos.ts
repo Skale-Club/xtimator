@@ -213,7 +213,7 @@ export async function analyzePhotoById(args: {
 export const analyzePhotosJob = inngest.createFunction(
   {
     id: 'analyze-photos',
-    idempotency: 'event.data.requestId',
+    idempotency: 'event.data.companyId + "-" + event.data.projectId + "-" + event.data.requestId',
     retries: 2,
     triggers: [{ event: EVENT_ANALYZE_PHOTOS }],
     // Phase 77 NOTIF-04: ai_job.failed on retry exhaustion.
@@ -226,8 +226,9 @@ export const analyzePhotosJob = inngest.createFunction(
       const userId = await loadOwnerUserId(payload.companyId)
 
       // Phase 92 (EVENT-02/D-05): terminal failed analyze event via onFailure.
-      void recordPipelineEvent({
+      await recordPipelineEvent({
         attemptId: payload.attemptId ?? randomUUID(),
+        requestId: payload.requestId,
         inputType: payload.inputType ?? 'photo',
         step: 'analyze',
         status: 'failed',
@@ -282,6 +283,7 @@ export const analyzePhotosJob = inngest.createFunction(
     const ownerUserId = await loadOwnerUserId(companyId)
     void recordPipelineEvent({
       attemptId,
+      requestId,
       inputType,
       step: 'analyze',
       status: 'started',
@@ -467,8 +469,9 @@ export const analyzePhotosJob = inngest.createFunction(
     // journal (poll-outcome). failedCount > 0 here means a PARTIAL success —
     // the job only reaches this event (instead of throwing) when at least one
     // photo succeeded.
-    void recordPipelineEvent({
+    await recordPipelineEvent({
       attemptId,
+      requestId,
       inputType,
       step: 'analyze',
       status: 'succeeded',

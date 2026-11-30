@@ -28,6 +28,14 @@ export interface PendingCapture {
   durationSeconds: number
   /** Date.now() at save — callers decide staleness (e.g. discard if > 24h). */
   createdAt: number
+  /** Optional for captures persisted by older clients. */
+  dispatch?: {
+    attemptId: string
+    requestId: string
+    typedScope: string
+    estimateLanguage: 'en' | 'pt' | 'es'
+    storagePath?: string
+  }
 }
 
 let cachedAvailable: boolean | null = null

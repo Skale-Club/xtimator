@@ -25,6 +25,8 @@ import type { CaptureProgressMode } from './progress-model'
 
 export interface BackgroundGeneration {
   attemptId: string
+  /** The particular dispatch watched within the attempt. */
+  requestId?: string
   projectId: string
   /** Which checklist rows apply (audio transcribes, photos analyze, text does neither). */
   mode?: CaptureProgressMode

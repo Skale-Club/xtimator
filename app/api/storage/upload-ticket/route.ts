@@ -9,7 +9,7 @@ import {
   mintUploadTicket,
   type UploadTicketBucket,
 } from '@/lib/storage/upload-ticket'
-import { maxUploadBytes } from '@/lib/storage/upload-limits'
+import { isPositiveUploadSize, maxUploadBytes } from '@/lib/storage/upload-limits'
 
 /**
  * Phase 189 Plan 02 — UPLOAD-02: `POST /api/storage/upload-ticket`.
@@ -21,7 +21,7 @@ import { maxUploadBytes } from '@/lib/storage/upload-limits'
  * single-key write authority is ever handed out.
  *
  * `companyId` comes from `getActiveCompanyId()` and from NOWHERE else. The
- * request body may carry `bucket`, `projectId`, `contentType`, and an
+ * request body carries `bucket`, `projectId`, `contentType`, `size`, and an
  * optional prior `key` — none of those fields' values are trusted for
  * tenant identity, even if the body also includes a `companyId` field (it is
  * read by nobody in this file).
@@ -114,16 +114,12 @@ export async function POST(request: Request) {
     return jsonNoStore({ error: 'key must be a string' }, 400)
   }
 
-  // Declared byte size (optional: installed PWAs that predate this field keep working).
-  // Present -> must be a non-negative integer within the bucket's limit, else 413.
-  if (size !== undefined) {
-    if (typeof size !== 'number' || !Number.isInteger(size) || size < 0) {
-      return jsonNoStore({ error: 'size must be a non-negative integer' }, 400)
-    }
-    const limit = maxUploadBytes(bucket)
-    if (limit !== null && size > limit) {
-      return jsonNoStore({ error: 'File too large' }, 413)
-    }
+  if (!isPositiveUploadSize(size)) {
+    return jsonNoStore({ error: 'size must be a positive integer' }, 400)
+  }
+  const limit = maxUploadBytes(bucket)
+  if (limit !== null && size > limit) {
+    return jsonNoStore({ error: 'File too large' }, 413)
   }
 
   // Gate 2: auth.
@@ -166,6 +162,7 @@ export async function POST(request: Request) {
       companyId,
       supabase,
       key,
+      size,
     })
     return jsonNoStore(ticket, 200)
   } catch (error) {

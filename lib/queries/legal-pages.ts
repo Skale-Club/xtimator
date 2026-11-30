@@ -2,6 +2,7 @@ import 'server-only'
 import { createServiceClient } from '@/lib/supabase/service'
 import {
   FALLBACK_LEGAL_PAGES,
+  LEGAL_CONTACT_EMAIL,
   LEGAL_EFFECTIVE_DATE,
   type LegalPageId,
 } from '@/lib/legal/fallback-content'
@@ -48,7 +49,13 @@ export async function getLegalPage(id: LegalPageId): Promise<LegalPage> {
         .select('*')
         .eq('id', id)
         .maybeSingle()
-      if (!error && data) return data as LegalPage
+      if (!error && data) {
+        const page = data as LegalPage
+        // Older seeded rows still carry this literal placeholder. Preserve the
+        // owner's wording while resolving its contact through the existing site
+        // contact, including before the reviewed data cleanup is applied.
+        return { ...page, content: page.content.replace(/\[your contact email\]/gi, LEGAL_CONTACT_EMAIL) }
+      }
     }
   } catch (err) {
     console.warn('[getLegalPage] read failed, serving the static fallback:', err)

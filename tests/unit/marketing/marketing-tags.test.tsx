@@ -92,6 +92,7 @@ describe('CookieConsent banner', () => {
   it('shows with no stored choice and hides after Accept, pushing consent update and the event', async () => {
     render(<CookieConsent />)
     expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')).toBe('/privacy-policy')
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(layer()[0]).toEqual([

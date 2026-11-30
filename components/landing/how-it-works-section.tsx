@@ -1,9 +1,12 @@
 'use client'
 
-import Image from 'next/image'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
+import { LandingImage } from '@/components/landing/landing-image'
 import { Ticker } from '@/components/landing/ticker'
+
+// Grid widths account for the section gutters and the two column gaps.
+const STEP_IMAGE_SIZES = '(min-width: 1152px) 331px, (min-width: 1024px) calc((100vw - 160px) / 3), (min-width: 720px) calc((100vw - 112px) / 3), 280px'
 
 type ImagePosition = { scale: number; x: number; y: number }
 type Step = { eyebrow: string; title: string; description: string; imageUrl?: string | null; imagePosition?: ImagePosition | null }
@@ -220,15 +223,12 @@ function StepCard({
         {showPhotos && <CameraBackground />}
         <BackgroundShadowOverlay />
         {imageUrl ? (
-          <Image
+          <LandingImage
             src={imageUrl}
             alt={title}
             draggable={false}
             fill
-            // Skip /_next/image — the self-hosted optimizer intermittently fails
-            // (no sharp), which made these step images vanish.
-            unoptimized
-            sizes="(max-width: 719px) 80vw, 280px"
+            sizes={STEP_IMAGE_SIZES}
             className="relative z-10 h-full w-full object-contain object-top"
             style={hasTransform ? {
               transform: `translate(${imageOffsetX}%, ${imageOffsetY}%) scale(${imageScale})`,

@@ -17,7 +17,7 @@ import { startRecordingPipeline, createTextRecording, reportClientPipelineFailur
 import { createBlankEstimate } from '@/lib/actions/estimate'
 import { showBillingBlockToast } from '@/lib/billing/block-toast'
 import { isBillingBlockCode, type BillingBlockCode } from '@/lib/billing/block-codes'
-import { uploadProjectPhoto, deletePhoto } from '@/lib/actions/photo'
+import { uploadProjectPhoto, deletePhoto, removeCapturePhoto } from '@/lib/actions/photo'
 import { createClient } from '@/lib/supabase/client'
 import { createStorage } from '@/lib/storage'
 import { uploadViaTicket } from '@/lib/storage/browser-upload'
@@ -39,7 +39,7 @@ import { LoadingDots } from '@/components/ui/loading-dots'
 import { WaveformVisualizer } from '@/components/workspace/audio/waveform-visualizer'
 import type { ProjectDetail } from '@/lib/queries/project'
 import type { Photo } from '@/lib/queries/photo'
-import { pollEstimateOutcome, getCurrentEstimateId, type EstimateOutcome, type StageProgress } from '@/lib/estimate/poll-outcome'
+import { pollEstimateOutcome, type EstimateOutcome, type StageProgress } from '@/lib/estimate/poll-outcome'
 import type { GeneratePhaseVisit } from '@/lib/estimate/generation-phases'
 import type { StepTiming } from '@/lib/estimate/progress-model'
 import { getStepMedians } from '@/lib/actions/attempt-outcome'
@@ -95,13 +95,15 @@ async function uploadProjectPhotoWithRetry(
   projectId: string,
   formData: FormData,
   sortOrder: number,
+  uploadId?: string,
   attempts = 3,
   baseDelayMs = 1000
 ): ReturnType<typeof uploadProjectPhoto> {
   let last: Awaited<ReturnType<typeof uploadProjectPhoto>> | undefined
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const result = await uploadProjectPhoto(projectId, formData, sortOrder)
+    const result = await uploadProjectPhoto(projectId, formData, sortOrder, uploadId)
     if (!('error' in result)) return result
+    if ('code' in result && result.code === 'capture_canceled') return result
     last = result
     if (attempt < attempts) await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (attempt - 1)))
   }
@@ -236,7 +238,44 @@ interface PhotoItem {
   status: PhotoItemStatus
   previewUrl: string         // object URL for instant thumbnail
   photo?: Photo              // present once status === 'done'
+  uploadId?: string          // identifies a started capture upload, even before receipt
   blob?: Blob                // refine mode: the compressed image, sent with the refine request (never uploaded)
+}
+
+interface PendingPhoto {
+  removed: boolean
+  work: Promise<void>
+}
+
+type PhotoRemoval = { uploadId: string } | { photoId: string }
+
+const photoRemovalQueues = new Map<string, {
+  pending: Map<string, Promise<boolean>>
+  queued: Map<string, PhotoRemoval>
+}>()
+
+function getPhotoRemovalQueue(key: string) {
+  let queue = photoRemovalQueues.get(key)
+  if (!queue) {
+    queue = { pending: new Map(), queued: new Map() }
+    try {
+      const stored: [string, Partial<{ uploadId: string; photoId: string }>][] = JSON.parse(localStorage.getItem(key) ?? '[]')
+      for (const [id, removal] of stored) {
+        if (typeof id !== 'string') continue
+        if (typeof removal?.uploadId === 'string') queue.queued.set(id, { uploadId: removal.uploadId })
+        else if (typeof removal?.photoId === 'string') queue.queued.set(id, { photoId: removal.photoId })
+      }
+    } catch { /* the in-memory queue also works without localStorage */ }
+    photoRemovalQueues.set(key, queue)
+  }
+  return queue
+}
+
+function persistPhotoRemovals(key: string, queued: Map<string, PhotoRemoval>) {
+  try {
+    if (queued.size) localStorage.setItem(key, JSON.stringify([...queued]))
+    else localStorage.removeItem(key)
+  } catch { /* the in-memory queue retains the removal */ }
 }
 
 type Stage = 'idle' | 'saving' | 'transcribing' | 'analyzing' | 'generating' | 'done'
@@ -343,12 +382,7 @@ interface CaptureRecorderProps {
 
 export function CaptureRecorder({
   project,
-  // Phase 189 Plan 03 (UPLOAD-01): companyId is no longer read on this
-  // component's upload path — the server derives the storage key from the
-  // authenticated caller's active company, not from a client-supplied prop.
-  // Kept in CaptureRecorderProps (parent still passes it; removing the prop
-  // would ripple into callers and is not this phase's business), but no
-  // longer destructured here since nothing in this file reads it now.
+  companyId,
   projectId,
   variant = 'fullscreen',
   mode,
@@ -478,6 +512,10 @@ export function CaptureRecorder({
   // "Resume upload / Discard" card while idle. null once resolved/discarded/
   // resumed.
   const [pendingResume, setPendingResume] = useState<ResumableCapture | null>(null)
+  const pendingAudioRef = useRef<Promise<PendingCapture> | null>(null)
+  const pendingAudioWritesRef = useRef<Promise<unknown>>(Promise.resolve())
+  const audioScopeRef = useRef<{ typedScope: string; estimateLanguage: EstimateLanguage } | null>(null)
+  const uploadedAudioPathRef = useRef<string | undefined>(undefined)
 
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
@@ -513,10 +551,14 @@ export function CaptureRecorder({
   // recorder.onstop fires (root cause of the duration=0 production bug).
   const elapsedMsRef = useRef(0)
 
-  // Mirror photoItems into a ref so the unmount cleanup + remove handler read
-  // the latest items without re-subscribing / re-creating callbacks.
+  // Update the ref and the thumbnail strip together, including during uploads.
   const photoItemsRef = useRef<PhotoItem[]>([])
-  useEffect(() => { photoItemsRef.current = photoItems }, [photoItems])
+  const updatePhotoItems = useCallback((update: (items: PhotoItem[]) => PhotoItem[]) => {
+    photoItemsRef.current = update(photoItemsRef.current)
+    setPhotoItems(photoItemsRef.current)
+  }, [])
+  const pendingPhotosRef = useRef(new Map<string, PendingPhoto>())
+  const photoRemovalKey = `xtimator:capture-photo-removals:${companyId}:${projectId}`
 
   // Mirror audioBlob/uploadedPhotos into refs so failAt's client-telemetry read
   // (260707-grq) doesn't turn it into a value reactive on component state —
@@ -559,42 +601,6 @@ export function CaptureRecorder({
       /* best-effort */
     }
   }, [stage, draftKey])
-
-  // Rehydrate photos already attached to this (resumed draft) project so they
-  // reappear in the strip after the popup was closed and reopened. Signed URLs
-  // back the thumbnails — not blob: object URLs — so the unmount revoke is a
-  // harmless no-op for them.
-  useEffect(() => {
-    if (!restorePhotos) return
-    let cancelled = false
-    void (async () => {
-      const supabase = createClient()
-      const { data } = await supabase
-        .from('photos')
-        .select('*')
-        .eq('project_id', projectId)
-        .order('sort_order', { ascending: true })
-      const photos = (data ?? []) as Photo[]
-      if (cancelled || photos.length === 0) return
-      const storage = createStorage(supabase)
-      const items = await Promise.all(
-        photos.map(async (photo): Promise<PhotoItem | null> => {
-          try {
-            const previewUrl = await storage.getSignedUrl('photos', photo.storage_path, 3600)
-            return { id: photo.id, status: 'done', previewUrl, photo }
-          } catch {
-            return null
-          }
-        })
-      )
-      if (cancelled) return
-      const valid = items.filter((i): i is PhotoItem => i !== null)
-      if (valid.length === 0) return
-      setPhotoItems(valid)
-      setUploadedPhotos(photos)
-    })()
-    return () => { cancelled = true }
-  }, [restorePhotos, projectId])
 
   // CAPT-03: mount-time resume scan — a remount (crash, tab close, popup
   // reopen) with a pending capture for this project/flow surfaces a "Resume
@@ -641,50 +647,32 @@ export function CaptureRecorder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingCaptureKey])
 
-  // REC-03/REC-04 attempt lineage — REWRITTEN 260707-lyq (P4 Wave 2): attemptId
-  // is the stable lineage id (minted ONCE, never reset — even across Retry) so
-  // the journal (pipeline_events) can be read as one continuous attempt history.
-  // requestId/dispatchNonce are the OPPOSITE: re-minted on every Retry (see
-  // onRetry below) so a Retry is a GENUINE re-run — a fresh requestId yields a
-  // fresh generate-estimate event id (estimate-${projectId}-${requestId}), and a
-  // bumped dispatchNonce folds into the transcribe event id
-  // (transcribe-${recordingId}-r${dispatchNonce}) so Inngest creates a brand
-  // new run instead of deduping against the original dispatch. (Previously
-  // requestId was reused across Retry for Inngest-level dedup — that made the
-  // Retry button a no-op once transcribe-audio.ts's function-level idempotency
-  // was removed in 260707-lyq Wave 1; see lib/actions/recording.ts.)
-  // recordingIdRef still holds the recording row id so a Retry reuses the same
-  // row (skip re-upload) — only the DISPATCH gets a new id, not the audio file.
+  // A capture keeps its attempt lineage and recording across retries. Only
+  // a terminal journal failure warrants a new job with a fresh request ID.
   const attemptIdRef = useRef<string | null>(null)
   const requestIdRef = useRef<string | null>(null)
   const recordingIdRef = useRef<string | null>(null)
-  // 260707-lyq (P4 Wave 2): retry ordinal, folded into the re-dispatched
-  // transcribe event id (see lib/actions/recording.ts's dispatchNonce param).
-  // Bumped on every Retry click; text/photos retries don't need it (their
-  // event ids derive from requestId alone — see onRetry below).
   const dispatchNonceRef = useRef(0)
-  // 260707-hhp (P1 client half): dispatch-and-watch outcome baseline. `undefined`
-  // means "not yet captured this attempt" (a distinct sentinel from a real `null`,
-  // which means "no current estimate exists yet"). Captured ONCE per attempt
-  // (before the first dispatch) and deliberately NOT re-read on Retry — a
-  // half-finished first try's estimate must still count as NEW.
-  const previousEstimateIdRef = useRef<string | null | undefined>(undefined)
+  const dispatchInProgressRef = useRef(false)
+  const acceptedStageRef = useRef<StageKey | null>(null)
+  const confirmedFailureRef = useRef(false)
 
-  // Mint the attempt lineage once; a Retry nulls requestIdRef first (see
-  // onRetry below) so this re-mints ONLY requestId — attemptIdRef is never
-  // reset, preserving the lineage across retries.
   const ensureAttempt = useCallback(() => {
     if (!attemptIdRef.current) attemptIdRef.current = crypto.randomUUID()
     if (!requestIdRef.current) requestIdRef.current = crypto.randomUUID()
   }, [])
 
-  // Capture the pre-dispatch outcome baseline once per attempt (see ref comment
-  // above). Called at the top of each path's dispatch, after ensureAttempt().
-  const captureOutcomeBaseline = useCallback(async () => {
-    if (previousEstimateIdRef.current === undefined) {
-      previousEstimateIdRef.current = await getCurrentEstimateId(projectId)
-    }
-  }, [projectId])
+  const persistPendingAudio = useCallback(() => {
+    const pending = pendingAudioRef.current
+    const scope = audioScopeRef.current
+    const attemptId = attemptIdRef.current
+    const requestId = requestIdRef.current
+    if (!pending || !scope || !attemptId || !requestId) return
+    const dispatch = { ...scope, attemptId, requestId, storagePath: uploadedAudioPathRef.current }
+    pendingAudioWritesRef.current = pendingAudioWritesRef.current
+      .then(async () => savePendingCapture({ ...await pending, dispatch }))
+      .catch((err) => console.error('[capture] IDB persist failed (non-fatal):', err))
+  }, [])
 
   // Stop recording (memoized for use in callbacks). Valid from both
   // 'recording' and 'paused' MediaRecorder states — state !== 'inactive'
@@ -710,14 +698,13 @@ export function CaptureRecorder({
       audioContextRef.current = null
     }
     setAnalyser(null)
-    setIsRecording(false)
-    setIsPaused(false)
-    // Flip stage synchronously so React never paints an interim frame with
-    // stage='idle' && isRecording=false (which would re-show the recorder UI).
-    // runPipeline() will also call setStage('saving') from the async onstop
-    // handler — that's idempotent. The functional guard preserves the current
-    // stage if a retry / fullscreen path has already advanced past 'idle'.
-    setStage((s) => s === 'idle' ? 'saving' : s)
+    // A refinement keeps the finished voice note in the composer. Only
+    // estimate generation enters the saving stage.
+    if (!refineModeRef.current) {
+      setIsRecording(false)
+      setIsPaused(false)
+      setStage((s) => s === 'idle' ? 'saving' : s)
+    }
   }, [])
 
   // Pause recording — 260707-ru5. Accumulates the just-finished segment,
@@ -847,12 +834,13 @@ export function CaptureRecorder({
     if (!attemptId) return null
     return {
       attemptId,
+      requestId: requestIdRef.current ?? undefined,
       projectId,
-      mode: mode ?? (audioBlob ? 'audio' : uploadedPhotos.length > 0 ? 'photos' : 'text'),
+      mode: mode ?? (audioScopeRef.current || audioBlobRef.current ? 'audio' : uploadedPhotosRef.current.length > 0 ? 'photos' : 'text'),
       projectName: isPlaceholderName(project.name) ? undefined : project.name,
       since: new Date().toISOString(),
     }
-  }, [projectId, project.name, mode, audioBlob, uploadedPhotos.length])
+  }, [projectId, project.name, mode])
   const handOffToBackground = useCallback(() => {
     if (!watchingRef.current) return
     const entry = backgroundEntry()
@@ -970,9 +958,11 @@ export function CaptureRecorder({
     try {
       return await pollEstimateOutcome({
         projectId,
-        previousEstimateId: previousEstimateIdRef.current ?? null,
+        previousEstimateId: null,
         signal: abortControllerRef.current.signal,
         attemptId: attemptIdRef.current ?? undefined,
+        requestId: requestIdRef.current ?? undefined,
+        requireAttemptResult: true,
         onStageProgress: handleStageProgress,
       })
     } finally {
@@ -1021,7 +1011,10 @@ export function CaptureRecorder({
       recordingIdRef.current = null
       attemptIdRef.current = null
       requestIdRef.current = null
-      previousEstimateIdRef.current = undefined
+      dispatchNonceRef.current = 0
+      acceptedStageRef.current = null
+      audioScopeRef.current = null
+      uploadedAudioPathRef.current = undefined
       setAttemptProgress(EMPTY_ATTEMPT_PROGRESS)
       return
     }
@@ -1035,6 +1028,11 @@ export function CaptureRecorder({
       return
     }
     if (outcome.state === 'failed') {
+      if (outcome.retrySameRequest) {
+        acceptedStageRef.current = null
+      } else {
+        confirmedFailureRef.current = true
+      }
       // 260707-lyq (P4 Wave 2): journal-sourced failure — the server's REAL
       // error_message, surfaced within ~1 tick instead of the 6-minute
       // timeout. skipReport: true — the journal already has this failure
@@ -1051,7 +1049,7 @@ export function CaptureRecorder({
     // it instead of being told to go check.
     const entry = backgroundEntry()
     if (entry) addBackgroundGeneration(entry)
-    failAt('generating', t('This is taking longer than usual. It keeps generating in the background and we will let you know when it is ready.'))
+    failAt('generating', t('This is taking longer than usual. It keeps generating in the background and we will let you know when it is ready.'), { skipReport: true })
   }, [onComplete, projectId, router, t, failAt, stepToStageKey, backgroundEntry])
 
   // Credits plan 2026-11-20: credits bought from the paused panel. The server
@@ -1139,187 +1137,293 @@ export function CaptureRecorder({
     }
     const accepted = images.slice(0, take)
 
-    // sort_order base: number of already-done photos. Each accepted file gets
-    // base + its index among the accepted set, matching the prior semantics.
-    const sortBase = photoItemsRef.current.filter(i => i.status === 'done').length
+    const sortBase = photoItemsRef.current.filter((item) => item.status !== 'error').length
 
-    await Promise.all(accepted.map(async (file, index) => {
-      // Pre-launch audit fix: HEIC/HEIF (iPhone default camera format) can't
-      // be decoded by <canvas> in most browsers — reject with a clear
-      // message rather than silently uploading raw HEIC bytes mislabeled
-      // as image/jpeg (which broke thumbnails and AI photo analysis).
-      if (await isLikelyHeic(file)) {
-        toast.error(
-          t('HEIC photos aren\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".')
-        )
-        return
-      }
-
-      let blob: Blob
-      try {
-        blob = await compressImage(file, 2000, 0.85)
-      } catch {
-        toast.error(t('Failed to process photo'))
-        return
-      }
+    await Promise.all(accepted.map((file, index) => {
       const photoId = crypto.randomUUID()
-      const previewUrl = URL.createObjectURL(blob)
-
-      // Refine mode: the photo travels WITH the refine request. It is not
-      // uploaded as a project photo (no storage object, no photos row).
-      if (refineModeRef.current) {
-        setPhotoItems(prev => [...prev, { id: photoId, status: 'done', previewUrl, blob }])
-        return
+      const previewUrl = URL.createObjectURL(file)
+      // Reserve a slot immediately, so even compression is visible and removable.
+      updatePhotoItems((items) => [...items, { id: photoId, status: 'uploading', previewUrl }])
+      const pending: PendingPhoto = { removed: false, work: Promise.resolve(undefined) }
+      const flip = (changes: Partial<PhotoItem>) => {
+        if (!pending.removed) {
+          updatePhotoItems((items) => items.map((item) => item.id === photoId ? { ...item, ...changes } : item))
+        }
       }
-
-      // Show the placeholder immediately (before awaiting upload).
-      setPhotoItems(prev => [...prev, { id: photoId, status: 'uploading', previewUrl }])
-
-      const flip = (status: PhotoItemStatus, photo?: Photo) =>
-        setPhotoItems(prev => prev.map(it => it.id === photoId ? { ...it, status, photo } : it))
-
-      // CAPT-01: retry (3 tries, exponential backoff) — self-heals a transient
-      // network flap or 5xx instead of failing the whole photo on the first
-      // blip. The server re-encodes to WebP and creates the DB record.
-      const fd = new FormData()
-      fd.set('file', blob, `${photoId}.jpg`)
-      const result = await uploadProjectPhotoWithRetry(projectId, fd, sortBase + index)
-      if ('error' in result) {
-        console.error('[capture] photo upload failed:', result.error)
-        flip('error')
-        return
+      const rejectImage = (message: string) => {
+        if (pending.removed) return
+        URL.revokeObjectURL(previewUrl)
+        updatePhotoItems((items) => items.filter((item) => item.id !== photoId))
+        toast.error(message)
       }
-      const photo = result.data as Photo
-      flip('done', photo)
-      setUploadedPhotos(prev => [...prev, photo])
+      pending.work = (async () => {
+        let blob: Blob
+        try {
+          if (await isLikelyHeic(file)) {
+            rejectImage(
+              t('HEIC photos aren\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".')
+            )
+            return
+          }
+          if (pending.removed) return
+          blob = await compressImage(file, 2000, 0.85)
+        } catch {
+          rejectImage(t('Failed to process photo'))
+          return
+        }
+        if (pending.removed) return
+
+        // Refine attachments stay local until the preview request.
+        if (refineModeRef.current) {
+          flip({ status: 'done', blob })
+          return
+        }
+
+        const fd = new FormData()
+        fd.set('file', blob, `${photoId}.jpg`)
+        flip({ uploadId: photoId })
+        try {
+          const result = await uploadProjectPhotoWithRetry(projectId, fd, sortBase + index, photoId)
+          if ('error' in result) throw new Error(result.error)
+          const photo = result.data as Photo
+          if (!pending.removed) {
+            flip({ status: 'done', photo })
+            setUploadedPhotos((photos) => [...photos, photo])
+          }
+        } catch (err) {
+          console.error('[capture] photo upload failed:', err)
+          flip({ status: 'error' })
+        }
+      })().finally(() => pendingPhotosRef.current.delete(photoId))
+      pendingPhotosRef.current.set(photoId, pending)
+      return pending.work
     }))
 
     if (photoInputRef.current) photoInputRef.current.value = ''
-  }, [projectId, t])
+  }, [projectId, t, updatePhotoItems])
 
   const handlePhotoFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => addPhotoFiles(e.target.files),
     [addPhotoFiles],
   )
 
-  // Remove a photo from the strip; revoke its preview URL and best-effort
-  // delete the server-side row/file once it was successfully created.
-  const handleRemovePhoto = useCallback(async (itemId: string) => {
-    const item = photoItemsRef.current.find(i => i.id === itemId)
-    if (!item) return
-    URL.revokeObjectURL(item.previewUrl)
-    setPhotoItems(prev => prev.filter(i => i.id !== itemId))
-    if (item.photo) {
-      const photoId = item.photo.id
-      setUploadedPhotos(prev => prev.filter(p => p.id !== photoId))
-      try { await deletePhoto(photoId) } catch { /* best-effort */ }
-    }
-    if (photoInputRef.current) photoInputRef.current.value = ''
-  }, [])
-
-  // 260707-hhp (P1 client half): dispatch-and-watch audio pipeline. ONE server
-  // round trip (startRecordingPipeline — Plan 01) creates the recording row +
-  // dispatches the transcribe→generate chain; the client then only WATCHES for
-  // the outcome via pollEstimateOutcome. 260707-lyq (P4 Wave 2): the poll is now
-  // journal-first (attemptId) — the old pollJob fast-failure race helper is
-  // REMOVED entirely; the journal surfaces a real failure within ~1 tick,
-  // making that race redundant.
-  const runPipeline = useCallback(async (blob: Blob) => {
-    abortControllerRef.current = new AbortController()
-    setStage('saving')
-    setFailedAt(undefined)
-    setErrorMessage(undefined)
-    setBillingBlock(null)
-    // QUICK-psh-02: a fresh dispatch must not show a stale needs-details panel
-    // from a prior discarded attempt.
-    setNeedsDetailsInfo(null)
-    // 260707-o7a: fresh dispatch — clear the progress snapshot (a Retry must
-    // not show the previous run's segments) + kick the one-per-session
-    // medians fetch (non-blocking).
-    setAttemptProgress(EMPTY_ATTEMPT_PROGRESS)
-    ensureStepMedians()
-
-    // Pre-flight (hardening before the server): a zero-byte blob or sub-second take can
-    // never produce a transcript — surface it instantly instead of uploading and letting
-    // the server's B10 validation reject it.
-    if (blob.size === 0 || elapsedMsRef.current < MIN_RECORDING_MS) {
-      toast.error(t('Recording too short — please record at least a few seconds describing the job.'))
-      setAudioBlob(null)
-      setStage('idle')
-      return
-    }
-
-    // REC-03/REC-04: mint the attempt lineage once (reused on Retry).
-    ensureAttempt()
-    // Baseline captured BEFORE dispatch, once per attempt — reused (not re-read) on Retry.
-    await captureOutcomeBaseline()
-
-    // On a Retry, reuse the recording row created on the first run — skip the
-    // upload + let startRecordingPipeline re-dispatch only (transcribe event id
-    // transcribe-${recordingId} is idempotent; no re-upload, no double charge).
-    let storagePath: string | undefined
-    if (!recordingIdRef.current) {
+  const deleteRemovedPhoto = useCallback((id: string, removal: PhotoRemoval) => {
+    const queue = getPhotoRemovalQueue(photoRemovalKey)
+    const pending = queue.pending.get(id)
+    if (pending) return pending
+    queue.queued.set(id, removal)
+    persistPhotoRemovals(photoRemovalKey, queue.queued)
+    const work = (async () => {
       try {
-        // Phase 189 Plan 03 (UPLOAD-01/UPLOAD-04): server-issued ticket
-        // replaces the client-constructed storagePath. uploadViaTicket
-        // composes uploadWithRetry unchanged (3 tries, exponential backoff
-        // 1s/2s/4s, retry only on network/5xx — never on 4xx/quota). Error
-        // surface is unchanged: failAt fires exactly as before once retries
-        // exhaust.
-        const uploaded = await uploadViaTicket(
-          { bucket: 'audio', projectId, blob, contentType: mimeTypeRef.current || 'audio/webm' },
-          { signal: abortControllerRef.current?.signal },
-        )
-        storagePath = uploaded.path // server-issued key — NOT locally constructed
-      } catch (err) {
-        console.error('[capture] audio upload failed:', err)
-        failAt('saving', err instanceof Error ? err.message : t('Failed to upload audio file'))
+        const result = 'uploadId' in removal
+          ? await removeCapturePhoto(projectId, removal.uploadId)
+          : await deletePhoto(removal.photoId, projectId)
+        if (!('error' in result)) {
+          queue.queued.delete(id)
+          persistPhotoRemovals(photoRemovalKey, queue.queued)
+          return true
+        }
+      } catch {
+        // Keep the removal queued so it can be retried before dispatch.
+      }
+      return false
+    })().finally(() => {
+      queue.pending.delete(id)
+      if (!queue.pending.size && !queue.queued.size) photoRemovalQueues.delete(photoRemovalKey)
+    })
+    queue.pending.set(id, work)
+    return work
+  }, [projectId, photoRemovalKey])
+
+  const handleRemovePhoto = useCallback((itemId: string) => {
+    const item = photoItemsRef.current.find((photo) => photo.id === itemId)
+    if (!item) return
+    const pending = pendingPhotosRef.current.get(itemId)
+    if (pending) pending.removed = true
+    URL.revokeObjectURL(item.previewUrl)
+    updatePhotoItems((items) => items.filter((photo) => photo.id !== itemId))
+    if (item.photo) setUploadedPhotos((photos) => photos.filter((photo) => photo.id !== item.photo?.id))
+    if (photoInputRef.current) photoInputRef.current.value = ''
+    const removal = item.uploadId ? deleteRemovedPhoto(itemId, { uploadId: item.uploadId })
+      : item.photo ? deleteRemovedPhoto(itemId, { photoId: item.photo.id })
+        : null
+    if (!removal) return
+    void removal.then((success) => {
+      if (!success) toast.error(t('Failed to remove photo'))
+    })
+  }, [deleteRemovedPhoto, t, updatePhotoItems])
+
+  const flushPhotoRemovals = useCallback(async () => {
+    const queue = getPhotoRemovalQueue(photoRemovalKey)
+    if (!queue.queued.size) {
+      if (!queue.pending.size) photoRemovalQueues.delete(photoRemovalKey)
+      return true
+    }
+    const results = await Promise.all(
+      [...queue.queued].map(([id, removal]) => deleteRemovedPhoto(id, removal)),
+    )
+    return results.every(Boolean)
+  }, [deleteRemovedPhoto, photoRemovalKey])
+
+  // Workers read project photos from storage. Wait for this capture's changes
+  // to settle before dispatch so a removed upload cannot enter that read.
+  const waitForPhotoChanges = useCallback(async () => {
+    const [, removals] = await Promise.all([
+      Promise.all([...pendingPhotosRef.current.values()].filter(({ removed }) => !removed).map(({ work }) => work)),
+      flushPhotoRemovals(),
+    ])
+    return removals
+  }, [flushPhotoRemovals])
+
+  // Reconcile the browser's queued removals before showing restored attachments.
+  const photoRemovalError = t('Failed to remove photo')
+  useEffect(() => {
+    if (!restorePhotos) return
+    let cancelled = false
+    void (async () => {
+      const removed = await flushPhotoRemovals()
+      if (cancelled) return
+      if (!removed) {
+        toast.error(photoRemovalError)
         return
       }
-    }
+      const supabase = createClient()
+      const { data } = await supabase
+        .from('photos')
+        .select('*')
+        .eq('project_id', projectId)
+        .order('sort_order', { ascending: true })
+      const photos = (data ?? []) as Photo[]
+      if (cancelled || photos.length === 0) return
+      const storage = createStorage(supabase)
+      const items = await Promise.all(
+        photos.map(async (photo): Promise<PhotoItem | null> => {
+          try {
+            const previewUrl = await storage.getSignedUrl('photos', photo.storage_path, 3600)
+            return { id: photo.id, status: 'done', previewUrl, photo }
+          } catch {
+            return null
+          }
+        })
+      )
+      if (cancelled) return
+      const valid = items.filter((i): i is PhotoItem => i !== null)
+      if (valid.length === 0) return
+      updatePhotoItems((previous) => [...valid.filter(({ id }) => !previous.some((item) => item.photo?.id === id)), ...previous])
+      setUploadedPhotos((previous) => [...photos.filter(({ id }) => !previous.some((photo) => photo.id === id)), ...previous])
+    })()
+    return () => { cancelled = true }
+  }, [restorePhotos, projectId, updatePhotoItems, flushPhotoRemovals, photoRemovalError])
 
-    const started = await startRecordingPipeline({
-      projectId,
-      storagePath,
-      // Reads the wall-clock ref (not the elapsedMs state closure, which is
-      // stale by the time recorder.onstop fires; 260707-grq).
-      durationSeconds: storagePath ? finalizeDurationSeconds(elapsedMsRef.current) : undefined,
-      recordingId: recordingIdRef.current ?? undefined,
-      attemptId: attemptIdRef.current!,
-      requestId: requestIdRef.current!,
-      estimateLanguage,
-      // 260707-lyq (P4 Wave 2): 0 on the FIRST dispatch (legacy event-id
-      // format); Retry bumps this ref before calling runPipeline again.
-      dispatchNonce: dispatchNonceRef.current,
-    })
-    if ('error' in started) {
-      failAt('saving', started.error ?? t('Failed to save recording'), {
-        billingBlock: isBillingBlockCode(started.code) ? started.code : undefined,
-      })
-      return
-    }
-    recordingIdRef.current = started.data.recordingId
-    // CAPT-03: dispatch confirmed (the server has the recording row + the
-    // transcribe→generate chain dispatched) — the IDB-persisted blob has
-    // served its purpose. Fire-and-forget: blob-store never throws, and a
-    // slow delete must not delay the stage transition below. Do NOT delete
-    // on a transient upload/dispatch failure above (return before this line)
-    // — that's exactly the resume case this feature protects.
-    void deletePendingCapture(pendingCaptureKey)
-
-    setStage('transcribing')
+  const observeDispatch = useCallback(async (activeStage: StageKey, vagueMessage: string) => {
+    acceptedStageRef.current = activeStage
+    setStage(activeStage)
     try {
       const outcome = await watchOutcome()
-
-      handleEstimateOutcome(
-        outcome,
-        t('Description too vague — please record again with specific tasks, materials, and quantities')
-      )
+      handleEstimateOutcome(outcome, vagueMessage)
     } catch (err) {
-      if (isAbortSignal(err)) return  // unmount; not a user-facing failure
-      failAt('generating', (err as Error).message ?? t('Estimate generation failed'))
+      if (isAbortSignal(err)) return
+      const entry = backgroundEntry()
+      if (entry) addBackgroundGeneration(entry)
+      failAt(activeStage, (err as Error).message ?? t('Estimate generation failed'), { skipReport: true })
     }
-  }, [projectId, estimateLanguage, ensureAttempt, captureOutcomeBaseline, watchOutcome, ensureStepMedians, t, failAt, handleEstimateOutcome, pendingCaptureKey])
+  }, [watchOutcome, handleEstimateOutcome, backgroundEntry, failAt, t])
+
+  // Save and dispatch audio plus its typed scope in one server call.
+  const runPipeline = useCallback(async (blob: Blob) => {
+    if (dispatchInProgressRef.current) return
+    dispatchInProgressRef.current = true
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    try {
+      setStage('saving')
+      setFailedAt(undefined)
+      setErrorMessage(undefined)
+      setBillingBlock(null)
+      setNeedsDetailsInfo(null)
+      setAttemptProgress(EMPTY_ATTEMPT_PROGRESS)
+      ensureStepMedians()
+      ensureAttempt()
+      const scope = audioScopeRef.current ??= { typedScope: descriptionText.trim(), estimateLanguage }
+      persistPendingAudio()
+      if (inflightEnabledRef.current) {
+        const pendingWrite = pendingAudioWritesRef.current
+        enqueueInflight(async () => {
+          if (await pendingWrite) await deleteInflightCapture(pendingCaptureKey)
+        })
+        inflightEnabledRef.current = false
+      }
+      if (blob.size === 0 || elapsedMsRef.current < MIN_RECORDING_MS) {
+        toast.error(t('Recording too short — please record at least a few seconds describing the job.'))
+        setAudioBlob(null)
+        setStage('idle')
+        return
+      }
+      const vagueMessage = t('Description too vague — please record again with specific tasks, materials, and quantities')
+      if (acceptedStageRef.current) {
+        await observeDispatch(acceptedStageRef.current, vagueMessage)
+        return
+      }
+      if (!await waitForPhotoChanges()) {
+        failAt('saving', t('Failed to remove photo'))
+        return
+      }
+      if (controller.signal.aborted) return
+      if (!recordingIdRef.current && !uploadedAudioPathRef.current) {
+        try {
+          const { path } = await uploadViaTicket(
+            { bucket: 'audio', projectId, blob, contentType: mimeTypeRef.current || 'audio/webm' },
+            { signal: controller.signal },
+          )
+          uploadedAudioPathRef.current = path
+          persistPendingAudio()
+        } catch (err) {
+          if (controller.signal.aborted || isAbortSignal(err)) return
+          failAt('saving', err instanceof Error ? err.message : t('Failed to upload audio file'))
+          return
+        }
+      }
+      // The upload may finish before IndexedDB. Keep the request identity
+      // durable before dispatch, so a remount can replay a lost response.
+      await pendingAudioWritesRef.current
+      if (controller.signal.aborted) return
+      const recordingId = recordingIdRef.current ?? undefined
+      const started = await startRecordingPipeline({
+        projectId,
+        storagePath: recordingId ? undefined : uploadedAudioPathRef.current,
+        durationSeconds: recordingId ? undefined : finalizeDurationSeconds(elapsedMsRef.current),
+        recordingId,
+        attemptId: attemptIdRef.current!,
+        requestId: requestIdRef.current!,
+        estimateLanguage: scope.estimateLanguage,
+        typedScope: scope.typedScope || undefined,
+        dispatchNonce: dispatchNonceRef.current,
+      })
+      if ('error' in started) {
+        if (started.recordingId) recordingIdRef.current = started.recordingId
+        if (controller.signal.aborted) return
+        failAt('saving', started.error ?? t('Failed to save recording'), {
+          billingBlock: isBillingBlockCode(started.code) ? started.code : undefined,
+          skipReport: true,
+        })
+        return
+      }
+      recordingIdRef.current = started.data.recordingId
+      pendingAudioRef.current = null
+      pendingAudioWritesRef.current = deletePendingCapture(pendingCaptureKey)
+      if (controller.signal.aborted) {
+        const entry = backgroundEntry()
+        if (entry) addBackgroundGeneration(entry)
+        return
+      }
+      await observeDispatch('transcribing', vagueMessage)
+    } catch (err) {
+      if (controller.signal.aborted || isAbortSignal(err)) return
+      failAt('saving', err instanceof Error ? err.message : t('Failed to save recording'), { skipReport: true })
+    } finally {
+      dispatchInProgressRef.current = false
+    }
+  }, [projectId, descriptionText, estimateLanguage, ensureAttempt, persistPendingAudio, enqueueInflight, ensureStepMedians, t, failAt, observeDispatch, waitForPhotoChanges, pendingCaptureKey, backgroundEntry])
 
   // Mirror the latest runPipeline closure into a ref — recorder.onstop is bound
   // ONCE at recording start and must invoke the LATEST closure (fresh
@@ -1342,22 +1446,19 @@ export function CaptureRecorder({
     accumulatedMsRef.current = stored.durationSeconds * 1000
     mimeTypeRef.current = stored.mimeType
     setAudioBlob(reconstructed)
-    if (stored.interrupted) {
-      // Promote the rebuilt take to a finished pending capture first: from here
-      // the normal upload protection applies (it is deleted once dispatch is confirmed).
-      const pending: PendingCapture = {
-        key: stored.key,
-        buffer: stored.buffer,
-        mimeType: stored.mimeType,
-        durationSeconds: stored.durationSeconds,
-        createdAt: stored.createdAt,
-      }
-      void savePendingCapture(pending)
-        .then(() => deleteInflightCapture(pendingCaptureKey))
-        .catch(() => {})
+    pendingAudioRef.current = Promise.resolve(stored)
+    if (stored.dispatch) {
+      const { attemptId, requestId, typedScope, estimateLanguage, storagePath } = stored.dispatch
+      attemptIdRef.current = attemptId
+      requestIdRef.current = requestId
+      audioScopeRef.current = { typedScope, estimateLanguage }
+      uploadedAudioPathRef.current = storagePath
     }
+    // Promote an interrupted recording through the same pending-write path
+    // as a finished take, keeping its chunks until the pending write succeeds.
+    inflightEnabledRef.current = !!stored.interrupted
     void runPipeline(reconstructed)
-  }, [pendingResume, runPipeline, pendingCaptureKey])
+  }, [pendingResume, runPipeline])
 
   const handleDiscardCapture = useCallback(() => {
     setPendingResume(null)
@@ -1365,69 +1466,51 @@ export function CaptureRecorder({
     void deleteInflightCapture(pendingCaptureKey)
   }, [pendingCaptureKey])
 
-  // Unified generation handler (text-only, audio, or photos-only). `photos` is
-  // the uploaded photo set to generate from (the closure's `uploadedPhotos`,
-  // or the freshly uploaded set when "Regenerate from scratch" runs from refine mode).
   const handleGenerateWith = useCallback(async (photos: Photo[]) => {
-    abortControllerRef.current = new AbortController()
-    setFailedAt(undefined)
-    setErrorMessage(undefined)
-    setBillingBlock(null)
-    // QUICK-psh-02: a fresh dispatch must not show a stale needs-details panel
-    // from a prior discarded attempt.
-    setNeedsDetailsInfo(null)
-    // 260707-o7a: fresh dispatch — clear the progress snapshot + kick the
-    // one-per-session medians fetch (non-blocking). The audio branch below
-    // (runPipeline) repeats both harmlessly (idempotent).
-    setAttemptProgress(EMPTY_ATTEMPT_PROGRESS)
-    ensureStepMedians()
-    // REC-03/REC-04: mint the attempt lineage ONCE on first Generate; reused on Retry.
-    ensureAttempt()
-
-    if (descriptionText.trim() && !audioBlob) {
-      // Text path (with or without photos): ONE dispatch (createTextRecording's
-      // autoGenerateEstimate chain — Plan 01) then watch the DB. When photos are
-      // attached they are NOT sent through /api/analyze-photos here: that route
-      // would never save the typed text. The generate-estimate job analyzes any
-      // photo still lacking a description before it reads them (server-side
-      // safety net), so text + photos produce one estimate built from both. No separate job to race — the
-      // dispatch either succeeded (jobId returned) or returned { error }.
+    if (audioBlob) return runPipeline(audioBlob)
+    const description = descriptionText.trim()
+    if (dispatchInProgressRef.current || (!description && photos.length === 0)) return
+    dispatchInProgressRef.current = true
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    const failureStage = description ? 'saving' : 'analyzing'
+    const vagueMessage = description
+      ? t('Description too vague — please add more detail with specific tasks, materials, and quantities')
+      : t('Photos too vague — please add a voice description or more detailed photos')
+    try {
       setStage('saving')
-      await captureOutcomeBaseline()
-      const recording = await createTextRecording(projectId, descriptionText.trim(), attemptIdRef.current ?? undefined, {
-        autoGenerateEstimate: true,
-        requestId: requestIdRef.current ?? undefined,
-        estimateLanguage,
-      })
-      if ('error' in recording) {
-        failAt('saving', recording.error ?? t('Failed to save description'), {
-          billingBlock: isBillingBlockCode(recording.code) ? recording.code : undefined,
-        })
+      setFailedAt(undefined)
+      setErrorMessage(undefined)
+      setBillingBlock(null)
+      setNeedsDetailsInfo(null)
+      setAttemptProgress(EMPTY_ATTEMPT_PROGRESS)
+      ensureStepMedians()
+      ensureAttempt()
+      if (acceptedStageRef.current) {
+        await observeDispatch(acceptedStageRef.current, vagueMessage)
         return
       }
-      setStage('generating')
-      try {
-        const outcome = await watchOutcome()
-        handleEstimateOutcome(
-          outcome,
-          t('Description too vague — please add more detail with specific tasks, materials, and quantities')
-        )
-      } catch (err) {
-        if (isAbortSignal(err)) return
-        failAt('generating', (err as Error).message ?? t('Estimate generation failed'))
+      if (!await waitForPhotoChanges()) {
+        failAt(failureStage, t('Failed to remove photo'))
+        return
       }
-    } else if (audioBlob) {
-      // Audio path (existing) — audio blob triggers runPipeline
-      runPipeline(audioBlob)
-    } else if (photos.length > 0) {
-      // Photos-only path: dispatch photo analysis (autoGenerateEstimate chain —
-      // Plan 01) then watch the journal. 260707-lyq (P4 Wave 2): the old
-      // pollJob(analyzeJobId) race is REMOVED — stage progression (analyzing →
-      // generating) and failure detection both come from onStageProgress /
-      // the journal-first outcome poll now.
-      setStage('analyzing')
-      await captureOutcomeBaseline()
-      try {
+      if (controller.signal.aborted) return
+      if (description) {
+        // The generation job also analyzes pending descriptions on project photos.
+        const recording = await createTextRecording(projectId, description, attemptIdRef.current ?? undefined, {
+          autoGenerateEstimate: true,
+          requestId: requestIdRef.current ?? undefined,
+          estimateLanguage,
+        })
+        if ('error' in recording) {
+          if (controller.signal.aborted) return
+          failAt('saving', recording.error ?? t('Failed to save description'), {
+            billingBlock: isBillingBlockCode(recording.code) ? recording.code : undefined,
+            skipReport: true,
+          })
+          return
+        }
+      } else {
         const analyzeRes = await fetch('/api/analyze-photos', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -1438,38 +1521,40 @@ export function CaptureRecorder({
             autoGenerateEstimate: true,
             estimateLanguage,
           }),
-          signal: abortControllerRef.current.signal,
+          signal: controller.signal,
         })
         if (!analyzeRes.ok) {
           const body = await analyzeRes.json().catch(() => ({}))
-          failAt('analyzing', (body as { error?: string }).error ?? t('Photo analysis failed'))
+          failAt('analyzing', (body as { error?: string }).error ?? t('Photo analysis failed'), { skipReport: true })
           return
         }
-
-        const outcome = await watchOutcome()
-
-        handleEstimateOutcome(
-          outcome,
-          t('Photos too vague — please add a voice description or more detailed photos')
-        )
-      } catch (err) {
-        if (isAbortSignal(err)) return
-        failAt('analyzing', (err as Error).message ?? t('Estimate generation failed'))
       }
+      if (controller.signal.aborted) {
+        const entry = backgroundEntry()
+        if (entry) addBackgroundGeneration(entry)
+        return
+      }
+      await observeDispatch(description ? 'generating' : 'analyzing', vagueMessage)
+    } catch (err) {
+      if (controller.signal.aborted || isAbortSignal(err)) return
+      failAt(failureStage, (err as Error).message ?? t('Estimate generation failed'), { skipReport: true })
+    } finally {
+      dispatchInProgressRef.current = false
     }
-  }, [descriptionText, audioBlob, projectId, runPipeline, estimateLanguage, t, ensureAttempt, captureOutcomeBaseline, watchOutcome, ensureStepMedians, failAt, handleEstimateOutcome])
+  }, [descriptionText, audioBlob, projectId, runPipeline, estimateLanguage, t, ensureAttempt, ensureStepMedians, failAt, observeDispatch, waitForPhotoChanges, backgroundEntry])
 
   const handleGenerate = useCallback(() => handleGenerateWith(uploadedPhotos), [handleGenerateWith, uploadedPhotos])
 
   // Refine mode submit: the typed text, voice take and photos go to the refine
   // preview route; the review step shows the result before anything is applied.
   const handleRefineSubmit = useCallback(async () => {
+    await waitForPhotoChanges()
     const photos = photoItemsRef.current.filter((i) => i.blob).map((i) => i.blob as Blob)
     const { questions } = reviewQuestions
     submittedAnswersRef.current = questions.filter((q) => (answers[q] ?? '').trim() || voiceFor.includes(q))
     const instruction = composeRefineInstruction({ questions, answers, voiceFor, extra: descriptionText })
     await refine.submit({ instruction, audio: audioBlob, photos })
-  }, [refine, descriptionText, audioBlob, reviewQuestions, answers, voiceFor])
+  }, [refine, descriptionText, audioBlob, reviewQuestions, answers, voiceFor, waitForPhotoChanges])
 
   // Refine mode: read the open questions from the mounted editor (none when the
   // popup was opened from another page). Answered ones are already gone.
@@ -1499,22 +1584,35 @@ export function CaptureRecorder({
   // regeneration, new version). Local refine photos are uploaded first, since
   // the generate path reads project photos from storage.
   const handleRegenerateConfirmed = useCallback(async () => {
+    if (dispatchInProgressRef.current) return
     setConfirmRegenerate(false)
+    setStage('saving')
+    if (!await waitForPhotoChanges()) {
+      toast.error(t('Failed to remove photo'))
+      setStage('idle')
+      return
+    }
     const pending = photoItemsRef.current.filter((i) => i.blob && !i.photo)
     const uploaded: Photo[] = [...uploadedPhotosRef.current]
-    for (const [index, item] of pending.entries()) {
-      const fd = new FormData()
-      fd.set('file', item.blob as Blob, `${item.id}.jpg`)
-      const result = await uploadProjectPhotoWithRetry(projectId, fd, uploaded.length + index)
-      if ('error' in result) {
-        toast.error(t('Failed to upload photo'))
-        return
+    try {
+      for (const item of pending) {
+        const fd = new FormData()
+        fd.set('file', item.blob as Blob, `${item.id}.jpg`)
+        const result = await uploadProjectPhotoWithRetry(projectId, fd, uploaded.length, item.id)
+        if ('error' in result) throw new Error(result.error)
+        uploaded.push(result.data)
+        updatePhotoItems((items) => items.map((photo) =>
+          photo.id === item.id ? { ...photo, photo: result.data, uploadId: item.id } : photo,
+        ))
+        setUploadedPhotos([...uploaded])
       }
-      uploaded.push(result.data as Photo)
+    } catch {
+      toast.error(t('Failed to upload photo'))
+      setStage('idle')
+      return
     }
-    setUploadedPhotos(uploaded)
     await handleGenerateWith(uploaded)
-  }, [projectId, handleGenerateWith, t])
+  }, [projectId, handleGenerateWith, t, updatePhotoItems, waitForPhotoChanges])
 
   // Start recording
   const startRecording = useCallback(async () => {
@@ -1592,6 +1690,10 @@ export function CaptureRecorder({
       recorder.onstop = () => {
         if (stopHandled) return
         stopHandled = true
+        if (refineModeRef.current) {
+          setIsRecording(false)
+          setIsPaused(false)
+        }
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType })
         const action = resolveRecorderStop({
           discarded: discardedRef.current,
@@ -1616,35 +1718,14 @@ export function CaptureRecorder({
           return
         }
         setAudioBlob(blob)
-        // CAPT-03: initiate the IndexedDB persist BEFORE starting the upload
-        // below — a finished recording now survives a crash/close during the
-        // 40s-2min upload window (audit F1/F3). Fire-and-forget: onstop is
-        // synchronous and this must never block/delay the pipeline dispatch.
-        // "Persist before upload" is initiation ORDER only, not a
-        // happens-before guarantee (Opus check #6) — blob.arrayBuffer() and
-        // the IDB write are both async, so on a very fast network the upload
-        // could in theory land first. That's acceptable: this fix targets the
-        // large "slow network" failure window, not a guaranteed race outcome.
-        // isAvailable() memo skips the (potentially large) arrayBuffer()
-        // conversion entirely when IDB isn't on the global at all — no point
-        // doing that work just to have savePendingCapture fail-soft anyway.
+        audioScopeRef.current = null
         if (isBlobStoreAvailable()) {
-          const durationSecondsAtStop = finalizeDurationSeconds(elapsedMsRef.current)
-          const mimeTypeAtStop = recorder.mimeType || mimeTypeRef.current
-          void blob.arrayBuffer()
-            .then((buffer) =>
-              savePendingCapture({
-                key: pendingCaptureKey,
-                buffer,
-                mimeType: mimeTypeAtStop,
-                durationSeconds: durationSecondsAtStop,
-                createdAt: Date.now(),
-              })
-            )
-            .catch((err) => console.error('[capture] IDB persist failed (non-fatal):', err))
-            .finally(() => { if (inflight) enqueueInflight(() => deleteInflightCapture(pendingCaptureKey)) })
-        } else if (inflight) {
-          enqueueInflight(() => deleteInflightCapture(pendingCaptureKey))
+          const mimeType = recorder.mimeType || mimeTypeRef.current
+          const durationSeconds = finalizeDurationSeconds(elapsedMsRef.current)
+          const createdAt = Date.now()
+          pendingAudioRef.current = blob.arrayBuffer().then((buffer) => ({
+            key: pendingCaptureKey, buffer, mimeType, durationSeconds, createdAt,
+          }))
         }
         // Pipeline fires after blob is set — call through runPipelineRef so the
         // LATEST closure runs at stop, not the one bound when onstop was assigned
@@ -1673,7 +1754,7 @@ export function CaptureRecorder({
         toast.error(t('Failed to start recording. Please try again.'))
       }
     }
-  }, [tick, runPipeline, stopRecording, enqueueInflight, pendingCaptureKey, t])
+  }, [tick, stopRecording, enqueueInflight, pendingCaptureKey, t])
 
   const handleToggleRecording = useCallback(() => {
     if (isRecording) {
@@ -1752,18 +1833,15 @@ export function CaptureRecorder({
     router.push(`/projects/${projectId}`)
   }
 
-  // 260707-lyq (P4 Wave 2): Real Retry — re-mints requestId (fresh event ids)
-  // and bumps dispatchNonce (audio's transcribe re-dispatch) while leaving
-  // attemptIdRef untouched (stable lineage) and previousEstimateIdRef untouched
-  // (a half-finished first try's estimate must still count as NEW; see the ref
-  // comment above). attemptId is NOT re-minted — ensureAttempt() only fills in
-  // the now-null requestId. Text/photos retries don't need a nonce: a fresh
-  // requestId alone already yields new estimate-/analyze- event ids (both
-  // derive their Inngest event id from requestId, not a recordingId).
   const handleRetry = useCallback(() => {
+    if (dispatchInProgressRef.current) return
     setRetriesUsed(r => r + 1)
-    dispatchNonceRef.current += 1
-    requestIdRef.current = null
+    if (confirmedFailureRef.current) {
+      confirmedFailureRef.current = false
+      acceptedStageRef.current = null
+      dispatchNonceRef.current += 1
+      requestIdRef.current = null
+    }
     // 260927: this recorder watches the attempt again from here, so the
     // background watcher must not announce it a second time.
     if (attemptIdRef.current) removeBackgroundGeneration(attemptIdRef.current)

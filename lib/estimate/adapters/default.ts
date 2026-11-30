@@ -17,6 +17,7 @@
  * only place WhatsApp code lives (ENGINE-01 neutrality).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { getPipelineRequestId } from '@/lib/observability/pipeline-request'
 import type { EstimateStateType } from '@/lib/estimate/graph/state'
 import type { ChannelAdapter } from '@/lib/estimate/graph/types'
 import { revertVagueEstimate } from '@/lib/estimate/quality/revert'
@@ -108,6 +109,7 @@ export function makeDefaultAdapter({ companyId, supabase }: {
                 reason: needsDetails.reason,
                 questions: needsDetails.questions,
                 attempt_id: state.attemptId ?? null,
+                request_id: state.attemptId ? getPipelineRequestId(state.attemptId) : undefined,
                 created_at: new Date().toISOString(),
               },
             })

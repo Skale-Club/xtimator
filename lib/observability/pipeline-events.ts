@@ -18,6 +18,7 @@
  */
 
 import { requireServiceClient } from '@/lib/supabase/service'
+import { getPipelineRequestId } from '@/lib/observability/pipeline-request'
 
 export type PipelineStep =
   | 'save_recording'
@@ -30,6 +31,8 @@ export type PipelineInputType = 'recording' | 'photo' | 'manual_text'
 
 export interface PipelineEventInput {
   attemptId: string
+  /** One dispatch within an attempt, stable across queue retries. */
+  requestId?: string
   inputType: PipelineInputType
   step: PipelineStep
   status: PipelineStatus
@@ -60,6 +63,7 @@ export async function recordPipelineEvent(ev: PipelineEventInput): Promise<void>
   try {
     const svc = requireServiceClient()
     const retryCount = await computeRetryCount(svc, ev)
+    const requestId = ev.requestId ?? getPipelineRequestId(ev.attemptId)
     // supabase-js does not throw on a database error, it returns it: read it, or a
     // rejected row disappears with no trace (pipeline_events went silent this way).
     const { error } = await svc.from('pipeline_events').insert({
@@ -76,7 +80,7 @@ export async function recordPipelineEvent(ev: PipelineEventInput): Promise<void>
       error_code: ev.errorCode ?? null,
       duration_ms: ev.durationMs ?? null,
       retry_count: retryCount,
-      metadata: ev.metadata ?? null,
+      metadata: requestId ? { ...ev.metadata, requestId } : ev.metadata ?? null,
     })
     if (error) console.warn('[recordPipelineEvent] insert failed:', error)
   } catch (err) {

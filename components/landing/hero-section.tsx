@@ -1,7 +1,10 @@
 'use client'
-import Image from 'next/image'
 import { ArrowRight, Sparkles } from 'lucide-react'
+import { LandingImage } from '@/components/landing/landing-image'
 import { Button } from '@/components/ui/button'
+
+// Stacked gutters, then the fixed tablet slot and the capped desktop container.
+const HERO_IMAGE_SIZES = '(min-width: 1280px) 808px, (min-width: 1152px) 682px, (min-width: 1024px) calc(65vw - 67px), (min-width: 820px) 624px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 48px)'
 
 type HeroContent = {
   heroHeadline: string
@@ -36,18 +39,18 @@ export function HeroSection({ content, onOpenAuth }: { content: HeroContent; onO
           matches every existing row) keeps the original decoration exactly. */}
       {bgType === 'none' ? (
         <>
-          <div aria-hidden className="hero-mesh" />
+          <div aria-hidden className="hero-mesh max-lg:animate-none! max-lg:before:animate-none! max-lg:after:animate-none!" />
           <div aria-hidden className="hero-dots" />
           <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 gradient-hero" />
         </>
       ) : bgType === 'image' && content.heroBackgroundImageUrl ? (
         <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden">
-          <Image
+          <LandingImage
             src={content.heroBackgroundImageUrl}
             alt=""
             fill
-            priority
-            unoptimized
+            loading="eager"
+            fetchPriority={hasImage ? 'auto' : 'high'}
             sizes="100vw"
             className="object-cover"
             style={
@@ -218,7 +221,7 @@ export function HeroSection({ content, onOpenAuth }: { content: HeroContent; onO
                   inherits the row's centered alignment below lg; lg:self-auto unchanged.
                   w-full lg:w-auto: full-width across the WHOLE stacked range (phone
                   AND iPad, not just <640) — only true desktop reverts to compact width. */}
-              <div className="cta-glow w-full lg:w-auto max-sm:[box-shadow:none] max-sm:[animation:none] lg:self-auto lg:flex-none">
+              <div className="cta-glow w-full lg:w-auto max-sm:[box-shadow:none] max-lg:animate-none! lg:self-auto lg:flex-none">
                 {/* quick-260723: mobile+tablet scaled ~20% bigger (each clamp *1.2)
                     per explicit request; each property gets an explicit lg: pin back
                     to its exact original desktop "role model" value now that the
@@ -284,17 +287,13 @@ export function HeroSection({ content, onOpenAuth }: { content: HeroContent; onO
                     : undefined
                 }
               >
-                <Image
+                <LandingImage
                   src={content.heroImageUrl!}
                   alt=""
                   fill
-                  priority
-                  // Served as-is from Supabase public storage. The /_next/image
-                  // optimizer is skipped on purpose: on the self-hosted standalone
-                  // container it intermittently fails (no sharp binary), which made
-                  // the hero/step images vanish.
-                  unoptimized
-                  sizes="(max-width: 1023px) 90vw, (max-width: 1279px) 52vw, 640px"
+                  loading="eager"
+                  fetchPriority="high"
+                  sizes={HERO_IMAGE_SIZES}
                   // quick-260723: min-[1280px] is width-only (no pointer awareness), same
                   // as before — the new pointer:coarse override in globals.css resets this
                   // scale back to none for real touch tablets ≥1024px wide via !important.

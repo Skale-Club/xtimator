@@ -35,7 +35,7 @@ vi.mock('@/lib/i18n/use-translation', () => ({
 
 const getAttemptOutcome = vi.fn()
 vi.mock('@/lib/actions/attempt-outcome', () => ({
-  getAttemptOutcome: (id: string) => getAttemptOutcome(id),
+  getAttemptOutcome: (id: string, requestId?: string) => getAttemptOutcome(id, requestId),
 }))
 
 import {
@@ -122,6 +122,25 @@ describe('BackgroundGenerationWatcher', () => {
 
     await tick()
     expect(toastSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the handed-off request and suppresses a superseded response', async () => {
+    let settleOld!: (outcome: { state: string; estimateId: string }) => void
+    getAttemptOutcome
+      .mockReturnValueOnce(new Promise((resolve) => { settleOld = resolve }))
+      .mockResolvedValue({ state: 'pending' })
+    addBackgroundGeneration({ ...entry('a1'), requestId: 'request-1' })
+    render(<BackgroundGenerationWatcher />)
+    expect(getAttemptOutcome).toHaveBeenCalledWith('a1', 'request-1')
+
+    await act(async () => {
+      addBackgroundGeneration({ ...entry('a1'), requestId: 'request-2' })
+      settleOld({ state: 'completed', estimateId: 'old-estimate' })
+    })
+    await tick()
+    expect(getAttemptOutcome).toHaveBeenCalledWith('a1', 'request-2')
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(listBackgroundGenerations(NOW)).toHaveLength(1)
   })
 
   it('refreshes the page instead of toasting when the operator is already looking at that project', async () => {

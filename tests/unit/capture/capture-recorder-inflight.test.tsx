@@ -100,6 +100,7 @@ vi.mock('@/lib/estimate/background-generations', () => ({
 }))
 
 import { CaptureRecorder, supportsInflightPersistence } from '@/components/capture/capture-recorder'
+import { startRecordingPipeline } from '@/lib/actions/recording'
 import { appendInflightChunk, getInflightCapture, getPendingCapture } from '@/lib/capture/blob-store'
 
 const project = { id: 'proj-1', company_id: 'co-1', name: 'Smith Kitchen' } as never
@@ -254,6 +255,36 @@ describe('recovering an interrupted take', () => {
     fireEvent.click(screen.getByTestId('capture-resume-discard'))
     await waitFor(() => expect(screen.queryByTestId('capture-resume-card')).toBeNull())
     await waitFor(async () => expect(await getInflightCapture(KEY)).toBeNull())
+  })
+
+  it('reuses a finished take’s dispatch identity and typed scope after a lost response and remount', async () => {
+    const pending = vi.mocked(startRecordingPipeline).mockRejectedValueOnce(new Error('Lost response'))
+    const firstMount = renderPopup()
+    fireEvent.change(screen.getByTestId('capture-description'), { target: { value: 'Keep three posts.' } })
+    await startRecording()
+    const before = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(before + 5000)
+    try {
+      await act(async () => { fireEvent.click(screen.getByTestId('capture-mic')) })
+    } finally {
+      clock.mockRestore()
+    }
+    await waitFor(() => expect(pending).toHaveBeenCalledTimes(1))
+    const [first] = pending.mock.calls[0]
+    expect((await getPendingCapture(KEY))?.dispatch).toMatchObject({
+      typedScope: 'Keep three posts.',
+      storagePath: first.storagePath,
+      attemptId: first.attemptId,
+      requestId: first.requestId,
+    })
+
+    firstMount.unmount()
+    localStorage.clear()
+    renderPopup()
+    fireEvent.click(await screen.findByTestId('capture-resume-upload'))
+    await waitFor(() => expect(pending).toHaveBeenCalledTimes(2))
+    expect(pending.mock.calls[1][0]).toEqual(first)
+    expect(uploadViaTicket).toHaveBeenCalledTimes(1)
   })
 
   it('drops a stale record (older than 24 h) silently', async () => {

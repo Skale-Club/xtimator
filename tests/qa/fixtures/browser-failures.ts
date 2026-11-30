@@ -1,3 +1,5 @@
+import type { Request } from '@playwright/test'
+
 type FatalReactFailure = 'hook-order' | 'hydration' | 'rsc-serialization'
 type AssetType = 'script' | 'stylesheet'
 type Observation = {
@@ -77,6 +79,19 @@ export function createBrowserFailureTracker(baseURL: string) {
     },
     navigationStarted(at = Date.now()) {
       navigationStarts.push(at)
+    },
+    navigationRequest(request: Pick<Request, 'isNavigationRequest' | 'frame'>, at = Date.now()) {
+      if (!request.isNavigationRequest()) return
+      let frame: ReturnType<Request['frame']>
+      try {
+        frame = request.frame()
+      } catch (error) {
+        // Popup and download requests can fire before a frame exists. A
+        // teardown window requires a confirmed main-frame navigation.
+        if (error instanceof Error && error.message.startsWith('Frame for this navigation request is not available')) return
+        throw error
+      }
+      if (frame === frame.page()?.mainFrame()) navigationStarts.push(at)
     },
     consoleError(text: string) {
       const classification = classifyReactFailure(text)

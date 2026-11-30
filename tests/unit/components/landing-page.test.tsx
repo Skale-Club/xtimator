@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { HeroSection } from '@/components/landing/hero-section'
 import { HowItWorksSection } from '@/components/landing/how-it-works-section'
 import { FeaturesSection } from '@/components/landing/features-section'
 import { LandingPage } from '@/components/landing/landing-page'
+import { LandingFooter } from '@/components/landing/landing-footer'
+import { SiteFooter } from '@/components/site/site-footer'
 import { TopNavAuth } from '@/components/landing/top-nav-auth'
 
 vi.mock('next/link', () => ({
@@ -103,6 +105,16 @@ const LANDING_CONTENT = {
 
 const BRANDING = { appName: 'Xtimator', logoUrl: null }
 
+function expectResponsiveImage(image: HTMLImageElement, source: string) {
+  const optimized = new URL(image.src)
+  expect(optimized.pathname).toBe('/_next/image')
+  expect(optimized.searchParams.get('url')).toBe(source)
+  const widths = Array.from(image.srcset.matchAll(/\b(\d+)w\b/g), (match) => Number(match[1]))
+  expect(widths[0]).toBeLessThanOrEqual(640)
+  expect(widths.at(-1)).toBeGreaterThan(768)
+  expect(image.sizes).toBeTruthy()
+}
+
 describe('TopNavAuth', () => {
   it('shows only the signup CTA for anonymous visitors', () => {
     const onOpenAuth = vi.fn()
@@ -154,6 +166,50 @@ describe('HeroSection (LAND-01)', () => {
     expect(heroImage?.classList.contains('lg:top-[8px]')).toBe(true)
     expect(heroImage?.classList.contains('xl:top-[55px]')).toBe(true)
   })
+
+  it('advertises responsive hero candidates and prioritizes the foreground over the backdrop', () => {
+    const hero = '/storage/platform-brand/hero-images/1780000000000-crew.webp'
+    const background = '/storage/platform-brand/hero-bg-images/1780000000000-driveway.webp'
+    const { container } = render(<HeroSection content={{
+      ...HERO_CONTENT,
+      heroImageUrl: `${hero}?dpl=build-1`,
+      heroBackgroundType: 'image',
+      heroBackgroundImageUrl: background,
+    }} />)
+    const [backdrop, foreground] = container.querySelectorAll('img')
+
+    expectResponsiveImage(foreground, hero)
+    expect(new URL(foreground.src).searchParams.get('dpl')).toBe('build-1')
+    expect(foreground.getAttribute('loading')).toBe('eager')
+    expect(foreground.getAttribute('fetchpriority')).toBe('high')
+    expectResponsiveImage(backdrop, background)
+    expect(backdrop.getAttribute('fetchpriority')).not.toBe('high')
+  })
+
+  it('uses the original image if the responsive image request fails', () => {
+    const src = '/storage/platform-brand/hero-images/1780000000000-crew.webp'
+    const { container } = render(<HeroSection content={{ ...HERO_CONTENT, heroImageUrl: src }} />)
+    const image = container.querySelector('img')!
+    expectResponsiveImage(image, src)
+
+    fireEvent.error(image)
+
+    expect(image.getAttribute('src')).toBe(src)
+    expect(image.getAttribute('srcset')).toBeNull()
+    expect(image.getAttribute('fetchpriority')).toBe('high')
+  })
+
+  it.each([
+    'https://media.example.com/custom-hero.webp',
+    '/storage/photos/company/private.webp',
+    '/storage/platform-brand/hero-images/custom.svg',
+    '/storage/platform-brand/hero-images/legacy.webp?token=signed',
+  ])('renders %s directly without routing it through the optimizer', (src) => {
+    const { container } = render(<HeroSection content={{ ...HERO_CONTENT, heroImageUrl: src }} />)
+    const image = container.querySelector('img')!
+    expect(image.getAttribute('src')).toBe(src)
+    expect(image.getAttribute('srcset')).toBeNull()
+  })
 })
 
 // LAND-02: How It Works -- 3-step flow
@@ -172,6 +228,17 @@ describe('HowItWorksSection (LAND-02)', () => {
     expect(section?.classList.contains('py-16')).toBe(true)
     expect(section?.classList.contains('lg:py-10')).toBe(false)
   })
+
+  it('offers lazy responsive step images in both grid and ticker', () => {
+    const src = '/storage/platform-brand/step-images/1780000000000-step-0.webp'
+    render(<HowItWorksSection steps={[{ ...HOW_IT_WORKS_STEPS[0], imageUrl: src }]} />)
+    const images = screen.getAllByAltText('Record audio') as HTMLImageElement[]
+
+    for (const image of images) {
+      expectResponsiveImage(image, src)
+      expect(image.getAttribute('loading')).toBe('lazy')
+    }
+  })
 })
 
 // LAND-03: Features grid -- 4 feature cards
@@ -182,6 +249,30 @@ describe('FeaturesSection (LAND-03)', () => {
     expect(container.textContent).toContain('Branded PDF output')
     expect(container.textContent).toContain('Share link for fast approvals')
     expect(container.textContent).toContain('Mobile-first from the driveway')
+  })
+
+  it('offers lazy responsive feature images sized for the grid and ticker', () => {
+    const src = '/storage/platform-brand/feature-images/1780000000000-feature-0.webp'
+    const { container } = render(<FeaturesSection features={[{ ...FEATURES[0], imageUrl: src }]} />)
+    const images = Array.from(container.querySelectorAll('img'))
+
+    expect(new Set(images.map((image) => image.sizes)).size).toBe(2)
+    for (const image of images) {
+      expectResponsiveImage(image, src)
+      expect(image.getAttribute('loading')).toBe('lazy')
+    }
+  })
+})
+
+describe('Public footer navigation', () => {
+  it.each([
+    ['landing', <LandingFooter {...BRANDING} />],
+    ['site', <SiteFooter branding={BRANDING} />],
+  ] as const)('exposes the %s footer groups as level-two headings', (_name, footer) => {
+    render(footer)
+    const content = within(screen.getByRole('contentinfo'))
+    expect(content.getByRole('heading', { level: 2, name: 'Product' })).toBeTruthy()
+    expect(content.getByRole('heading', { level: 2, name: 'Legal' })).toBeTruthy()
   })
 })
 

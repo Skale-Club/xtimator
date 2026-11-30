@@ -92,7 +92,7 @@ function makeSupabaseMock(photoCount = 2) {
       if (table === 'photos') {
         return {
           select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({ count: photoCount, data: null, error: null }),
+            eq: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ count: photoCount, data: null, error: null }) }),
           }),
         }
       }

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { PipelineEventInput } from '@/lib/observability/pipeline-events'
 
 /**
  * 260928: the generate-estimate job pushes the outcome to the person who
@@ -79,6 +80,10 @@ vi.mock('@langfuse/langchain', () => ({
 vi.mock('@/instrumentation', () => ({
   langfuseProcessor: null,
 }))
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({ auth: { getClaims: async () => ({ data: { claims: { sub: 'user-7' } } }) } }),
+}))
+vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: async () => 'company-1' }))
 
 
 function makeSvc() {
@@ -94,6 +99,42 @@ function makeSvc() {
           then: (resolve: (v: { data: unknown[] }) => unknown) => Promise.resolve({ data: [{ real_cost_usd: 0 }] }).then(resolve),
         }
         return { select: () => chain }
+      }
+      if (table === 'pipeline_events') {
+        const filters = new Map<string, string>()
+        const journal = () => mockRecordPipelineEvent.mock.calls
+          .map(([input], index) => {
+            const event = input as PipelineEventInput
+            return {
+              attempt_id: event.attemptId, company_id: event.companyId, project_id: event.projectId,
+              step: event.step, status: event.status, estimate_id: event.estimateId, error_code: event.errorCode,
+              error_message: event.errorMessage, created_at: new Date(index * 1000).toISOString(),
+              metadata: { ...event.metadata, requestId: event.requestId },
+              'metadata->>requestId': event.requestId,
+              'metadata->>persistedResult': event.metadata?.persistedResult ? 'true' : null,
+            } as Record<string, unknown>
+          })
+          .filter((row) => [...filters].every(([key, value]) => row[key] === value))
+        const query = {
+          eq: (key: string, value: string) => { filters.set(key, value); return query },
+          order: () => query,
+          limit: () => query,
+          maybeSingle: async () => ({ data: journal().at(-1) ?? null }),
+          then: (resolve: (result: { data: Record<string, unknown>[] }) => unknown) => resolve({ data: journal() }),
+        }
+        return { select: () => query }
+      }
+      if (table === 'estimates') {
+        const filters = new Map<string, unknown>()
+        const query = {
+          eq: (key: string, value: unknown) => { filters.set(key, value); return query },
+          maybeSingle: async () => ({ data:
+            filters.get('id') === 'est-saved' && filters.get('company_id') === 'company-1' &&
+            filters.get('project_id') === 'project-1' && filters.get('is_current') === true
+              ? { id: 'est-saved' } : null,
+          }),
+        }
+        return { select: () => query }
       }
       return { insert: async () => ({ error: null }) }
     },
@@ -133,6 +174,7 @@ const event = (extra: Record<string, unknown> = {}) => ({
 describe('generate-estimate push (260928)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockRecordUsage.mockResolvedValue(undefined)
     mockGetEntitlementsForTier.mockResolvedValue({ maxEstimatesPerMonth: null })
   })
 
@@ -242,5 +284,53 @@ describe('generate-estimate push (260928)', () => {
     expect(mockSendEstimatePush).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'failed', userId: 'user-7', projectId: 'project-1', attemptId: 'att-1' })
     )
+  })
+
+  it('preserves the exact saved estimate when accounting exhausts retries', async () => {
+    const { getAttemptOutcome } = await import('@/lib/actions/attempt-outcome')
+    const error = new Error('usage write unavailable')
+    mockGraphInvoke.mockResolvedValue({ estimateId: 'est-saved' })
+    mockRecordUsage.mockRejectedValue(error)
+    const fn = await load()
+    const submitted = event({ notifyUserId: 'user-7' })
+    const cache = new Map<string, unknown>()
+
+    for (let invocation = 0; invocation < 3; invocation++) {
+      await expect(fn.handler({ event: submitted, step: makeReplayStep(cache) })).rejects.toThrow(error)
+    }
+    expect(mockGraphInvoke).toHaveBeenCalledOnce()
+    expect(mockRecordUsage).toHaveBeenCalledTimes(3)
+    expect(mockRecordPipelineEvent).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'generate_estimate', status: 'started', requestId: 'req-1', estimateId: 'est-saved',
+      metadata: expect.objectContaining({ persistedResult: true }),
+    }))
+    expect(await getAttemptOutcome('att-1', 'req-1')).toMatchObject({ state: 'pending' })
+
+    await fn.opts.onFailure({ event: { data: { event: submitted } }, error })
+    expect(mockRecordPipelineEvent).toHaveBeenCalledWith(expect.objectContaining({
+      requestId: 'req-1', status: 'failed', errorCode: 'post_persist_failed', errorMessage: error.message,
+    }))
+    expect(mockNotifyOps).toHaveBeenCalledOnce()
+    expect(mockNotify).not.toHaveBeenCalled()
+    expect(mockSendEstimatePush).not.toHaveBeenCalled()
+    expect(await getAttemptOutcome('att-1', 'req-1')).toMatchObject({ state: 'completed', estimateId: 'est-saved' })
+    expect(await getAttemptOutcome('att-1', 'req-2')).toMatchObject({ state: 'pending' })
+  })
+
+  it('preserves retryable worker failure when generation never persisted a result', async () => {
+    const { getAttemptOutcome } = await import('@/lib/actions/attempt-outcome')
+    const error = new Error('generation unavailable')
+    mockGraphInvoke.mockRejectedValueOnce(error)
+    const fn = await load()
+    const submitted = event({ notifyUserId: 'user-7' })
+
+    await expect(fn.handler({ event: submitted, step: makeReplayStep(new Map()) })).rejects.toThrow(error)
+    await fn.opts.onFailure({ event: { data: { event: submitted } }, error })
+
+    expect(mockRecordUsage).not.toHaveBeenCalled()
+    expect(mockSendEstimatePush).toHaveBeenCalledWith(expect.objectContaining({ kind: 'failed' }))
+    expect(await getAttemptOutcome('att-1', 'req-1')).toEqual({
+      state: 'failed', step: 'generate_estimate', reason: error.message,
+    })
   })
 })
