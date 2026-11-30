@@ -1,0 +1,30 @@
+{
+  "success": false,
+  "startTime": 1796045225566,
+  "numTotalTestSuites": 3368,
+  "numPassedTestSuites": 3366,
+  "numFailedTestSuites": 2,
+  "numTotalTests": 10892,
+  "numPassedTests": 10879,
+  "numFailedTests": 1,
+  "numPendingTests": 7,
+  "numTodoTests": 5,
+  "failed": [
+    {
+      "file": "C:/Users/Vanildo/Dev/xtimator/tests/unit/pdf/pdf-photo-webp-render.test.ts",
+      "status": "failed",
+      "message": "",
+      "assertions": [
+        {
+          "title": "PDF-PHOTO-01 — the negative control: react-pdf genuinely cannot draw a WebP fetched from a signed URL the SAME bytes served as JPEG DO embed — so the failure is the format, nothing else",
+          "failure": [
+            "AssertionError: expected +0 to be 1 // Object.is equality\n    at C:/Users/Vanildo/Dev/xtimator/tests/unit/pdf/pdf-photo-webp-render.test.ts:172:32\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at file:///C:/Users/Vanildo/Dev/xtimator/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20"
+          ]
+        }
+      ]
+    }
+  ],
+  "testFiles": 1035,
+  "failedFiles": 1,
+  "elapsedSeconds": 999.9
+}
