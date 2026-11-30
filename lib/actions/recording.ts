@@ -146,7 +146,7 @@ export async function createTextRecording(
 ) {
   // Phase 92 (EVENT-02/D-08): server fallback so an event is never dropped.
   const eventAttemptId = attemptId ?? randomUUID()
-  const requestId = options?.autoGenerateEstimate ? options.requestId ?? randomUUID() : undefined
+  const requestId = options?.autoGenerateEstimate ? options.requestId ?? randomUUID() : options?.requestId
   const t0 = Date.now()
   const ctx = await getAuthContext()
   if ('error' in ctx) {

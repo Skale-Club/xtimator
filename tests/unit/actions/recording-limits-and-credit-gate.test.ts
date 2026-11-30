@@ -153,6 +153,15 @@ describe('createTextRecording auto-generate', () => {
     expect(mockRateLimit).not.toHaveBeenCalled()
   })
 
+  it('returns the same scoped text row when a plain save response is lost', async () => {
+    await createTextRecording('project-1', 'a description', 'attempt-1', { requestId: 'req-1' })
+    const replay = await createTextRecording('project-1', 'a description', 'attempt-1', { requestId: 'req-1' })
+    expect(replay).toMatchObject({ data: { transcript: 'a description' } })
+    expect(recordingInserts).toBe(1)
+    expect(mockRateLimit).not.toHaveBeenCalled()
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
   it('replays a lost dispatch response with the same text row and estimate event ID', async () => {
     mockSend.mockRejectedValueOnce(new Error('response lost'))
     await createTextRecording('project-1', 'a description', 'attempt-1', opts)
