@@ -1,0 +1,28 @@
+{
+  "interpretation": "Passing defect probes confirm the reported behavior on the checked out code.",
+  "passed": 5,
+  "failed": 0,
+  "exitCode": 0,
+  "probes": [
+    {
+      "title": "reproduces the real attempt action returning the old failure after Retry starts",
+      "status": "passed"
+    },
+    {
+      "title": "reproduces the voice-refinement stall after a valid take",
+      "status": "passed"
+    },
+    {
+      "title": "reproduces typed scope missing from a successful audio dispatch despite the inclusion message",
+      "status": "passed"
+    },
+    {
+      "title": "reproduces a removed uploading photo remaining eligible for photo-only generation",
+      "status": "passed"
+    },
+    {
+      "title": "observes the real Retry button dispatching a new request under the old journal attempt ID",
+      "status": "passed"
+    }
+  ]
+}

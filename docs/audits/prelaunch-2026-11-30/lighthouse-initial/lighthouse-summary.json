@@ -1,0 +1,53 @@
+{
+  "profile": "Lighthouse default mobile lab; three completed reports; cleanup wrapper threw after reports were written",
+  "rows": [
+    {
+      "name": "home",
+      "checkedAt": "2026-11-30T13:29:17.246Z",
+      "url": "https://xtimator.com/",
+      "scores": {
+        "performance": 63,
+        "accessibility": 90,
+        "best-practices": 92,
+        "seo": 92
+      },
+      "metrics": {
+        "largest-contentful-paint": "9.7 s",
+        "total-blocking-time": "360 ms",
+        "cumulative-layout-shift": "0"
+      }
+    },
+    {
+      "name": "login",
+      "checkedAt": "2026-11-30T13:29:35.414Z",
+      "url": "https://xtimator.com/login",
+      "scores": {
+        "performance": 68,
+        "accessibility": 92,
+        "best-practices": 96,
+        "seo": 58
+      },
+      "metrics": {
+        "largest-contentful-paint": "5.9 s",
+        "total-blocking-time": "410 ms",
+        "cumulative-layout-shift": "0"
+      }
+    },
+    {
+      "name": "industry",
+      "checkedAt": "2026-11-30T13:29:46.272Z",
+      "url": "https://xtimator.com/industries/general-contractors",
+      "scores": {
+        "performance": 93,
+        "accessibility": 91,
+        "best-practices": 96,
+        "seo": 92
+      },
+      "metrics": {
+        "largest-contentful-paint": "3.0 s",
+        "total-blocking-time": "110 ms",
+        "cumulative-layout-shift": "0"
+      }
+    }
+  ]
+}

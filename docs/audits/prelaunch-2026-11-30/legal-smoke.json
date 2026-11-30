@@ -1,0 +1,25 @@
+{
+  "checkedAt": "2026-11-30T13:42:35.899Z",
+  "rows": [
+    {
+      "path": "/privacy-policy",
+      "status": 200,
+      "textLength": 2190,
+      "placeholder": true,
+      "excerpt": "XtimatorStartPrivacy PolicyEffective date: May 26, 2026Introduction Xtimator (\"we\", \"us\", or \"our\") operates this platform and is committed to protecting your privacy. This Privacy Policy describes how we collect, use, and protect your information. Information We Collect We collect information you provide directly: Account data — name, email address, and password. Company profile data — business name, address, phone, logo, and branding preferences. Client and customer data — contact details you enter for your clients. Estimate and project data — audio recordings, photos, transcriptions, and generated estimates. Usage and technical data — log files, IP addresses, browser type, and interaction",
+      "placeholderMatches": [
+        "[your contact email]"
+      ]
+    },
+    {
+      "path": "/terms-of-service",
+      "status": 200,
+      "textLength": 2393,
+      "placeholder": true,
+      "excerpt": "XtimatorStartTerms of ServiceEffective date: May 26, 2026Agreement By accessing or using Xtimator, you agree to be bound by these Terms of Service. If you do not agree, do not use the platform. Use of Xtimator Xtimator provides AI-powered estimation tools for service businesses. You may use the platform only for lawful business purposes and in accordance with these Terms. User Responsibilities You are responsible for: Maintaining the confidentiality of your account credentials. All activity that occurs under your account. The accuracy of information you enter, including client data and project details. Ensuring that recordings or photos you upload comply with applicable laws, including any c",
+      "placeholderMatches": [
+        "[your contact email]"
+      ]
+    }
+  ]
+}

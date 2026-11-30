@@ -1,0 +1,392 @@
+{
+  "checkedAt": "2026-11-30T13:31:56.922Z",
+  "rows": [
+    {
+      "path": "/",
+      "method": "GET",
+      "status": 200,
+      "ms": 410,
+      "location": null,
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/login",
+      "method": "GET",
+      "status": 200,
+      "ms": 176,
+      "location": null,
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/privacy-policy",
+      "method": "GET",
+      "status": 200,
+      "ms": 176,
+      "location": null,
+      "headers": {
+        "cache-control": "s-maxage=3600, stale-while-revalidate=31532400",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/terms-of-service",
+      "method": "GET",
+      "status": 200,
+      "ms": 140,
+      "location": null,
+      "headers": {
+        "cache-control": "s-maxage=3600, stale-while-revalidate=31532400",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/demo/entry",
+      "method": "GET",
+      "status": 503,
+      "ms": 140,
+      "location": null,
+      "headers": {
+        "cache-control": null,
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/industries",
+      "method": "GET",
+      "status": 200,
+      "ms": 134,
+      "location": null,
+      "headers": {
+        "cache-control": "s-maxage=31536000",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/blog",
+      "method": "GET",
+      "status": 200,
+      "ms": 179,
+      "location": null,
+      "headers": {
+        "cache-control": "s-maxage=300, stale-while-revalidate=31535700",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/robots.txt",
+      "method": "GET",
+      "status": 200,
+      "ms": 138,
+      "location": null,
+      "headers": {
+        "cache-control": "public, max-age=14400, must-revalidate",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/sitemap.xml",
+      "method": "GET",
+      "status": 200,
+      "ms": 193,
+      "location": null,
+      "headers": {
+        "cache-control": "public, max-age=0, must-revalidate",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/api/health",
+      "method": "GET",
+      "status": 200,
+      "ms": 284,
+      "location": null,
+      "headers": {
+        "cache-control": null,
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      },
+      "health": {
+        "ok": true,
+        "db": "ok",
+        "storage": "ok",
+        "commit": "1f4863dcb12ac547035295b14197fee9c4f15b4f",
+        "auth": "ok"
+      }
+    },
+    {
+      "path": "/api/auth/config",
+      "method": "GET",
+      "status": 200,
+      "ms": 133,
+      "location": null,
+      "headers": {
+        "cache-control": "no-store, max-age=0",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      },
+      "configKeys": [
+        "mode",
+        "firebase"
+      ]
+    },
+    {
+      "path": "/api/auth/session",
+      "method": "GET",
+      "status": 200,
+      "ms": 155,
+      "location": null,
+      "headers": {
+        "cache-control": "no-store, max-age=0",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/api/dev/login",
+      "method": "GET",
+      "status": 307,
+      "ms": 134,
+      "location": "/?auth=login",
+      "headers": {
+        "cache-control": null,
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/dashboard",
+      "method": "GET",
+      "status": 307,
+      "ms": 143,
+      "location": "/?auth=login",
+      "headers": {
+        "cache-control": null,
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/admin",
+      "method": "GET",
+      "status": 307,
+      "ms": 267,
+      "location": "/api/logout",
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/estimate/prelaunch-invalid-token",
+      "method": "GET",
+      "status": 200,
+      "ms": 203,
+      "location": null,
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/api/inngest",
+      "method": "GET",
+      "status": 401,
+      "ms": 134,
+      "location": null,
+      "headers": {
+        "cache-control": null,
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(self), microphone=(self), geolocation=(self), payment=(self), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), bluetooth=()",
+        "content-security-policy": null,
+        "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://browser.sentry-cdn.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://apis.google.com https://www.youtube.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://xtimator.com https://api.anthropic.com https://api.openai.com https://openrouter.ai https://api.stripe.com https://api.inngest.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com/recaptcha/ https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://*.clarity.ms; frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://*.firebaseapp.com https://www.youtube-nocookie.com; media-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /api/csp-report",
+        "x-robots-tag": null
+      }
+    },
+    {
+      "path": "/api/webhooks/stripe",
+      "method": "POST",
+      "forged": false,
+      "status": 400,
+      "passed": true
+    },
+    {
+      "path": "/api/webhooks/stripe",
+      "method": "POST",
+      "forged": true,
+      "status": 400,
+      "passed": true
+    },
+    {
+      "path": "/api/webhooks/whatsapp",
+      "method": "POST",
+      "forged": false,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/webhooks/whatsapp",
+      "method": "POST",
+      "forged": true,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/webhooks/twilio",
+      "method": "POST",
+      "forged": false,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/webhooks/twilio",
+      "method": "POST",
+      "forged": true,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/blog/telegram/webhook",
+      "method": "POST",
+      "forged": false,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/blog/telegram/webhook",
+      "method": "POST",
+      "forged": true,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/inngest",
+      "method": "POST",
+      "forged": false,
+      "status": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/inngest",
+      "method": "POST",
+      "forged": true,
+      "status": 401,
+      "passed": true
+    }
+  ]
+}
