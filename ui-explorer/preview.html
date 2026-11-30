@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xtimator UI Explorer preview</title>
+    <style>
+      @font-face {
+        font-family: ExplorerInter;
+        src: url('/fonts/inter/Inter-Regular.ttf') format('truetype');
+        font-weight: 400 500;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: ExplorerInter;
+        src: url('/fonts/inter/Inter-Bold.ttf') format('truetype');
+        font-weight: 600 700;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: ExplorerInter;
+        src: url('/fonts/inter/Inter-ExtraBold.ttf') format('truetype');
+        font-weight: 800 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: ExplorerLora;
+        src: url('/fonts/lora/Lora-Regular.ttf') format('truetype');
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: ExplorerLora;
+        src: url('/fonts/lora/Lora-Bold.ttf') format('truetype');
+        font-weight: 700;
+        font-display: swap;
+      }
+      :root {
+        --font-inter: ExplorerInter;
+        --font-lora: ExplorerLora;
+      }
+      html {
+        color-scheme: light;
+      }
+      html.dark {
+        color-scheme: dark;
+      }
+      .preview-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px solid hsl(var(--border));
+        background: hsl(var(--background));
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+      }
+      .preview-header select {
+        border: 1px solid hsl(var(--border));
+        border-radius: 0.25rem;
+        padding: 0.2rem;
+      }
+      .preview-load,
+      .preview-error {
+        margin: 1rem;
+        padding: 1rem;
+        font:
+          0.875rem/1.5 system-ui,
+          sans-serif;
+      }
+      .preview-error {
+        background: #fff1f1;
+        color: #911f1f;
+        border: 1px solid #f0adad;
+        overflow-wrap: anywhere;
+      }
+      .preview-error h1 {
+        font-size: 1rem;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"><p class="preview-load" role="status">Loading fixture…</p></div>
+    <script type="module" src="/ui-explorer/preview.tsx"></script>
+  </body>
+</html>

@@ -98,3 +98,7 @@ tmp/
 tests/eval/live/.out/
 
 .worktrees/
+qa-results/
+
+# Local interface workbench caches, logs, screenshots and source backups
+/.local/ui-explorer/
