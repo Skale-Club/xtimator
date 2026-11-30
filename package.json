@@ -27,7 +27,14 @@
     "rewrite:asset-urls": "npx tsx scripts/rewrite-asset-urls.ts",
     "db:seed:demo": "node --env-file=.env.local scripts/seed-demo-workspace.mjs",
     "db:seed:demo:reset": "node --env-file=.env.local scripts/seed-demo-workspace.mjs --reset",
-    "db:migrate": "node scripts/apply-migrations.mjs"
+    "db:migrate": "node scripts/apply-migrations.mjs",
+    "ui:explorer": "node ui-explorer/server.mjs",
+    "ui:explorer:open": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/open-ui-explorer.ps1",
+    "ui:explorer:test": "node --test ui-explorer/workspace.test.mjs ui-explorer/thumbnails.test.mjs ui-explorer/server.test.mjs",
+    "ui:explorer:check": "node ui-explorer/typecheck.mjs",
+    "ui:explorer:build": "node ui-explorer/build.mjs",
+    "ui:explorer:verify": "node ui-explorer/verify-browser.mjs",
+    "ui:explorer:fixtures": "node ui-explorer/verify-fixtures.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "3.0.211",
@@ -122,9 +129,11 @@
     "jsdom": "^29.0.2",
     "lighthouse": "13.4.0",
     "pg": "^8.20.0",
+    "postcss": "8.5.23",
     "rimraf": "^6.1.3",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "vite": "8.0.8",
     "vitest": "^4.1.4"
   },
   "ignoreScripts": [

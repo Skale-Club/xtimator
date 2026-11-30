@@ -1,3 +1,6 @@
+# Local interface workbench caches, logs, screenshots and source backups
+/.local/ui-explorer/
+
 # Dependencies
 node_modules/
 .pnp
