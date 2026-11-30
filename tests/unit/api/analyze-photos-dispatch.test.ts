@@ -35,6 +35,8 @@ vi.mock('@/lib/inngest/client', () => ({
   },
 }))
 
+vi.mock('@/lib/observability/pipeline-events', () => ({ recordPipelineEvent: vi.fn() }))
+
 vi.mock('@/lib/quota', () => ({
   checkQuota: vi.fn(),
   recordUsage: vi.fn().mockResolvedValue(undefined),
@@ -67,16 +69,16 @@ const mockSend = vi.mocked(inngest.send)
 const mockCheckQuota = vi.mocked(checkQuota)
 const mockGetActiveCompanyId = vi.mocked(getActiveCompanyId)
 
-function makeRequest(projectId?: string) {
+function makeRequest(projectId?: string, capture?: { requestId: string; attemptId: string; autoGenerateEstimate: true }) {
   return new Request('http://localhost/api/analyze-photos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(projectId ? { projectId } : {}),
+    body: JSON.stringify(projectId ? { projectId, ...capture } : {}),
   })
 }
 
-function makeSupabaseMock(opts: { photoCount?: number } = {}) {
-  const { photoCount = 2 } = opts
+function makeSupabaseMock(opts: { photoCount?: number; projectExists?: boolean } = {}) {
+  const { photoCount = 2, projectExists = true } = opts
   return {
     auth: {
       getClaims: vi.fn().mockResolvedValue({
@@ -84,6 +86,10 @@ function makeSupabaseMock(opts: { photoCount?: number } = {}) {
       }),
     },
     from: vi.fn().mockImplementation((table: string) => {
+      if (table === 'projects') {
+        const query = { eq: () => query, maybeSingle: async () => ({ data: projectExists ? { id: 'proj-1' } : null }) }
+        return { select: () => query }
+      }
       if (table === 'companies') {
         return {
           select: vi.fn().mockReturnValue({
@@ -100,7 +106,7 @@ function makeSupabaseMock(opts: { photoCount?: number } = {}) {
           select: vi.fn().mockReturnValue({
             eq: vi
               .fn()
-              .mockResolvedValue({ count: photoCount, data: null, error: null }),
+              .mockReturnValue({ eq: vi.fn().mockResolvedValue({ count: photoCount, data: null, error: null }) }),
           }),
         }
       }
@@ -169,6 +175,27 @@ describe('INNGEST-04: POST /api/analyze-photos dispatch', () => {
     expect(payload.id).toMatch(/^photos-proj-1-/)
     expect(payload.data.companyId).toBe('company-1')
     expect(payload.data.projectId).toBe('proj-1')
+  })
+
+  it('keeps the same request and queue event when the browser repeats a photo capture dispatch', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock() as never)
+    const capture = { requestId: 'request-1', attemptId: 'attempt-1', autoGenerateEstimate: true as const }
+    expect((await POST(makeRequest('proj-1', capture))).status).toBe(202)
+    expect((await POST(makeRequest('proj-1', capture))).status).toBe(202)
+
+    expect(mockSend).toHaveBeenCalledTimes(2)
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      id: 'photos-proj-1-request-1', data: expect.objectContaining(capture),
+    }))
+    expect(mockSend.mock.calls[0]).toEqual(mockSend.mock.calls[1])
+  })
+
+  it('refuses chained generation for a project outside the active company', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock({ projectExists: false }) as never)
+    const capture = { requestId: 'request-1', attemptId: 'attempt-1', autoGenerateEstimate: true as const }
+
+    expect((await POST(makeRequest('proj-1', capture))).status).toBe(404)
+    expect(mockSend).not.toHaveBeenCalled()
   })
 
   it('returns 429 when rateLimit denies', async () => {

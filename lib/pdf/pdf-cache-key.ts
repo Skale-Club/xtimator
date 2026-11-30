@@ -1,13 +1,15 @@
 // lib/pdf/pdf-cache-key.ts
 //
 // Extra inputs for the estimate PDF's cache key / ETag. `estimates.updated_at` is a pure
-// content version (it does not move when company branding or the attached photos change)
-// and it cannot see a deploy that changes the PDF layout. The ETag therefore also carries:
+// content version and cannot see changes outside the estimate row or deploys
+// that change the PDF layout. The ETag therefore also carries:
 //   - a hash of the company fields the PDF renders (`companies` has no updated_at trigger,
 //     so a hash of the rendered fields is the reliable signal),
 //   - a hash of the attached photos the PDF renders (ids, order, caption, crop),
+//   - a hash of the project, recipient and preparer fields the PDF renders,
 //   - the build id (same source as /api/health: process.env.GIT_SHA).
 import { createHash } from 'node:crypto'
+import type { PdfInfoGridClient } from '@/components/pdf/shared/pdf-info-grid'
 
 function sha(parts: unknown): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12)
@@ -54,7 +56,24 @@ export function hashPhotosForPdf(photos: PhotoLike[] | null | undefined): string
   )
 }
 
-/** Suffix appended to the content key: company + photos + build. */
-export function pdfRenderKeySuffix(company: object, photos: PhotoLike[] | null | undefined): string {
-  return `c${hashCompanyForPdf(company)}-p${hashPhotosForPdf(photos)}-b${pdfBuildId()}`
+export interface PdfRenderIdentity {
+  projectName: string
+  projectType: string | null
+  client: PdfInfoGridClient | null
+  preparedBy: string | null
+}
+
+function hashIdentityForPdf({ projectName, projectType, client, preparedBy }: PdfRenderIdentity): string {
+  const recipient = client
+    ? [client.name, client.email, client.phone, client.address, client.city, client.state, client.zip]
+    : null
+  return sha([projectName, projectType, recipient, preparedBy])
+}
+
+export function pdfRenderKeySuffix(
+  company: object,
+  photos: PhotoLike[] | null | undefined,
+  identity: PdfRenderIdentity,
+): string {
+  return `c${hashCompanyForPdf(company)}-p${hashPhotosForPdf(photos)}-i${hashIdentityForPdf(identity)}-b${pdfBuildId()}`
 }

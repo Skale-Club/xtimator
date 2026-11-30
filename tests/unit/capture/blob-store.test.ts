@@ -49,6 +49,26 @@ describe('blob-store (CAPT-03)', () => {
     expect(result).toBeNull()
   })
 
+  it('keeps a newer capture when an older request finishes after remount', async () => {
+    const key = 'new:project-2'
+    const scope = { companyId: 'company-1', projectId: 'project-2', typedScope: 'Repair', estimateLanguage: 'en' as const }
+    const newer: PendingCapture = {
+      key, buffer: new ArrayBuffer(2), mimeType: 'audio/webm', durationSeconds: 10, createdAt: 200,
+      dispatch: { ...scope, attemptId: 'new-attempt', requestId: 'new-request' },
+    }
+    const older: PendingCapture = {
+      ...newer, createdAt: 100,
+      dispatch: { ...scope, attemptId: 'old-attempt', requestId: 'old-request' },
+    }
+
+    expect(await savePendingCapture(newer, true)).toBe(true)
+    expect(await savePendingCapture(older, true)).toBe(false)
+    await deletePendingCapture(key, 'old-request')
+    expect((await getPendingCapture(key))?.dispatch?.requestId).toBe('new-request')
+    await deletePendingCapture(key, 'new-request')
+    expect(await getPendingCapture(key)).toBeNull()
+  })
+
   it('fails soft: savePendingCapture resolves false (never throws) when indexedDB is unavailable', async () => {
     vi.stubGlobal('indexedDB', undefined)
     const saved = await savePendingCapture({

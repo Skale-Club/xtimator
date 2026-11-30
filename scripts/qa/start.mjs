@@ -1,48 +1,19 @@
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { cpSync, mkdirSync, existsSync, readFileSync } from 'node:fs'
+import { cpSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { QA_APP_ORIGIN, requireQaDevelopment } from '../../tests/qa/fixtures/development.ts'
+import { QA_APP_ORIGIN } from '../../tests/qa/fixtures/development.ts'
 import { startHttpsFront } from './https-front.mjs'
 import { startProviders } from './providers.mjs'
+import { loadQaRuntimeEnvironment } from './runtime-environment.mjs'
+import { assertStandaloneSharp } from './standalone-sharp.mjs'
 import { readQaTls } from './tls.mjs'
 
-if (process.env.GITHUB_ACTIONS !== 'true') throw new Error('The standalone QA runner requires GitHub Actions')
-const { supabaseOrigin, serviceKey } = requireQaDevelopment(QA_APP_ORIGIN)
-for (const key of ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'XTIMATOR_DATA_JWT_SECRET']) {
-  if (!process.env[key]) throw new Error(`Missing QA prerequisite: ${key}`)
-}
+const { env, systemEnv } = loadQaRuntimeEnvironment(process.env)
 const tls = readQaTls()
-const upstream = new URL('http://127.0.0.1:9652')
+env.NODE_EXTRA_CA_CERTS = tls.certificatePath
+const upstream = new URL(env.INNGEST_SERVE_HOST)
 mkdirSync('qa-results', { recursive: true })
-const systemEnv = Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'CI'].filter(key => process.env[key]).map(key => [key, process.env[key]]))
-const env = { ...systemEnv }
-// Next loads dotenv files itself. Explicit empty values prevent an excluded
-// production/provider credential from being reintroduced by a local file.
-for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
-  if (!existsSync(file)) continue
-  for (const match of readFileSync(file, 'utf8').matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)) env[match[1]] = ''
-}
-Object.assign(env, {
-  NODE_ENV: 'production', TZ: 'UTC', GITHUB_ACTIONS: 'true', XTIMATOR_QA_DEV: '1', XTIMATOR_QA_PRODUCTION_BUILD: '1',
-  DATA_API_MODE: 'supabase', DATA_API_UPSTREAM_URL: supabaseOrigin, NEXT_PUBLIC_AUTH_MODE: 'owned',
-  NEXT_PUBLIC_SUPABASE_URL: supabaseOrigin,
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: serviceKey,
-  SUPABASE_SECRET_KEY: serviceKey,
-  XTIMATOR_DATA_JWT_SECRET: process.env.XTIMATOR_DATA_JWT_SECRET,
-  NEXT_PUBLIC_SITE_URL: QA_APP_ORIGIN, APP_ORIGIN: QA_APP_ORIGIN,
-  APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-  NODE_EXTRA_CA_CERTS: tls.certificatePath,
-  GOOGLE_AUTH_PROJECT_ID: 'skaleclub', FIREBASE_API_KEY: 'qa-no-external-auth', FIREBASE_AUTH_DOMAIN: 'qa.invalid',
-  OPENROUTER_API_KEY: 'qa-synthetic-never-a-real-key', STORAGE_PROVIDER: 'supabase',
-  ACADEMY_FIXTURES: '1',
-  INNGEST_DEV: '1', INNGEST_BASE_URL: 'http://127.0.0.1:8288', INNGEST_SERVE_HOST: upstream.origin,
-  NEXT_TELEMETRY_DISABLED: '1', QA_NETWORK_LOG: resolve('qa-results/network.jsonl'),
-  NODE_OPTIONS: `--max-old-space-size=3072 --require ${JSON.stringify(resolve('scripts/qa/network-guard.cjs'))}`,
-})
 
 const shutdown = new AbortController()
 const children = new Set()
@@ -112,6 +83,8 @@ try {
 
   const standalone = resolve('.next/standalone/server.js')
   if (!existsSync(standalone)) throw new Error('QA requires a standalone Next.js build')
+  await assertStandaloneSharp(dirname(standalone), { env: systemEnv, signal: shutdown.signal })
+  console.log('Verified QA standalone native Sharp WebP resize.')
   for (const path of ['public', '.next/static']) {
     cpSync(path, resolve(dirname(standalone), path), { recursive: true, force: true })
   }
@@ -122,7 +95,7 @@ try {
   await waitForStandalone()
 
   void launch(process.platform === 'win32' ? process.execPath : resolve('node_modules/.bin/inngest-cli'),
-    [...(process.platform === 'win32' ? ['node_modules/inngest-cli/bin/inngest'] : []), 'dev', '--no-discovery', '-u', new URL('/api/inngest', upstream).href],
+    [...(process.platform === 'win32' ? ['node_modules/inngest-cli/bin/inngest'] : []), 'dev', '--host', '127.0.0.1', '--no-discovery', '-u', new URL('/api/inngest', upstream).href],
     { ...systemEnv, INNGEST_DEV: '1', DO_NOT_TRACK: '1' }, 'Inngest dev server').catch(fail)
 
   front = await startHttpsFront({ tls, publicOrigin: QA_APP_ORIGIN, upstreamOrigin: upstream.origin })

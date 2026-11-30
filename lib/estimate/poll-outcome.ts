@@ -23,6 +23,8 @@
  *     braces for a journal-read failure.
  *   - unauthorized (a scoping edge, e.g. a stale claims read) is treated as
  *     pending — it must never fail the UI.
+ * A request-scoped poll skips the project-wide fallback to avoid adopting a
+ * different request's estimate while waiting for its own journal result.
  * The fallback's own `awaiting_details` branch is SKIPPED when `attemptId` is
  * present: it's a known stale-status false positive (a project row left at
  * status='awaiting_details' from a PRIOR attempt would otherwise fire
@@ -46,7 +48,7 @@ export type EstimateOutcome =
   // wasn't used, the enrichment read missed, or the fallback DB-truth check
   // below fired instead (it can never know the classification).
   | { state: 'awaiting_details'; reason?: string; questions?: string[] }
-  | { state: 'failed'; step: string; reason: string; creditBlocked?: true }
+  | { state: 'failed'; step: string; reason: string; creditBlocked?: true; retrySameRequest?: true }
   // Credits plan 2026-11-20: paused for credits; poll again after a top-up.
   | { state: 'paused'; next: 'analyze' | 'generate_estimate'; expiresAt: string | null; completedSteps: string[] }
   | { state: 'timeout' }
@@ -186,6 +188,8 @@ export async function pollEstimateOutcome(opts: {
    * below (see module doc for the full precedence + stale-status rationale).
    */
   attemptId?: string
+  /** Follow a single dispatch within the attempt, including across a browser handoff. */
+  requestId?: string
   /** Require the specific attempt's journal when another run could change the same project. */
   requireAttemptResult?: boolean
   /**
@@ -205,10 +209,11 @@ export async function pollEstimateOutcome(opts: {
     maxTotalMs = 20 * 60_000,
     intervalMs = 2_500,
     attemptId,
+    requestId,
     requireAttemptResult = false,
     onStageProgress,
   } = opts
-  if (requireAttemptResult && !attemptId) throw new Error('An attempt ID is required for journal-only polling')
+  if ((requireAttemptResult || requestId) && !attemptId) throw new Error('An attempt ID is required for journal-only polling')
   const startedAt = Date.now()
   // 260927: heartbeat. The newest journal row seen so far; when it changes,
   // the server is demonstrably still working and the idle window restarts.
@@ -222,7 +227,7 @@ export async function pollEstimateOutcome(opts: {
 
     try {
       if (attemptId) {
-        const attemptOutcome = await getAttemptOutcome(attemptId)
+        const attemptOutcome = await getAttemptOutcome(attemptId, requestId, projectId)
         if (attemptOutcome.state === 'completed') {
           return {
             state: 'completed',
@@ -243,6 +248,7 @@ export async function pollEstimateOutcome(opts: {
             step: attemptOutcome.step,
             reason: attemptOutcome.reason,
             ...(attemptOutcome.creditBlocked ? { creditBlocked: true as const } : {}),
+            ...(attemptOutcome.retrySameRequest ? { retrySameRequest: true as const } : {}),
           }
         }
         if (attemptOutcome.state === 'paused') {
@@ -274,7 +280,7 @@ export async function pollEstimateOutcome(opts: {
         // fail the UI on it. Falls through silently to the DB-truth check.
       }
 
-      if (!requireAttemptResult) {
+      if (!requireAttemptResult && !requestId) {
         const supabase = createClient()
         const [estRes, projRes] = await Promise.all([
           supabase

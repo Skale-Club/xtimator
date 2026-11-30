@@ -3,12 +3,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 /**
- * EVENT-03 (static source read): the photo + manual-text entrypoints must mint an
- * attemptId (crypto.randomUUID()) and thread attemptId + inputType through their
- * dispatch bodies; capture-recorder must tag inputType:'recording'; and
- * AnalyzePhotosPayload must declare attemptId + inputType.
- *
- * RED until Wave 3 threads the lineage. Static-read pattern.
+ * EVENT-03 (static source read): the photo and manual-text entrypoints pass
+ * their input type to the shared controller. The controller creates dispatch
+ * identities and forwards the same IDs to the outcome poller.
  */
 
 function read(rel: string): string {
@@ -17,22 +14,25 @@ function read(rel: string): string {
 
 const PHOTOS_INPUT = 'components/projects/photos-input.tsx'
 const TEXT_DESCRIBE = 'components/projects/text-describe.tsx'
+const DEDICATED_GENERATION = 'components/projects/dedicated-generation-outcome.ts'
 const CAPTURE_RECORDER = 'components/capture/capture-recorder.tsx'
 const EVENTS = 'lib/inngest/events.ts'
 
 describe('EVENT-03: attemptId + inputType threading', () => {
-  it('photos-input mints an attemptId and sends attemptId + inputType:photo', () => {
-    const src = read(PHOTOS_INPUT)
-    expect(src).toMatch(/crypto\.randomUUID\(\)/)
-    expect(src).toMatch(/attemptId/)
-    expect(src).toContain("'photo'")
+  it.each([
+    [PHOTOS_INPUT, 'photo'],
+    [TEXT_DESCRIBE, 'manual_text'],
+  ])('%s passes its %s input type to the generation controller', (file, inputType) => {
+    expect(read(file)).toMatch(new RegExp(`useDedicatedGeneration\\(\\{[^}]*inputType: '${inputType}'`))
   })
 
-  it('text-describe mints an attemptId and sends attemptId + inputType:manual_text', () => {
-    const src = read(TEXT_DESCRIBE)
-    expect(src).toMatch(/crypto\.randomUUID\(\)/)
-    expect(src).toMatch(/attemptId/)
-    expect(src).toContain("'manual_text'")
+  it('creates UUIDs for new identities and forwards the submitted lineage to dispatch and polling', () => {
+    const src = read(DEDICATED_GENERATION)
+    expect(src).toMatch(/attemptId:[^,\n]*crypto\.randomUUID\(\)/)
+    expect(src).toMatch(/requestId:\s*crypto\.randomUUID\(\)/)
+    expect(src).toMatch(/body:\s*JSON\.stringify\(\{\s*projectId,\s*attemptId:\s*submitted\.attemptId,\s*requestId:\s*submitted\.requestId,\s*inputType\s*\}\)/)
+    expect(src).toMatch(/const\s*\{\s*attemptId,\s*requestId\s*\}\s*=\s*submitted/)
+    expect(src).toMatch(/pollEstimateOutcome\(\{\s*projectId,\s*attemptId,\s*requestId,/)
   })
 
   it('capture-recorder tags its dispatch with inputType:recording', () => {

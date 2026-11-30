@@ -20,6 +20,11 @@ const STORE_NAME = 'pending'
 /** v2: take still being recorded (chunks appended while recording). */
 const INFLIGHT_STORE = 'inflight'
 
+export interface CaptureBinding {
+  companyId: string
+  projectId: string
+}
+
 export interface PendingCapture {
   /** `${projectKey}` — one pending capture per project/flow. */
   key: string
@@ -28,6 +33,19 @@ export interface PendingCapture {
   durationSeconds: number
   /** Date.now() at save — callers decide staleness (e.g. discard if > 24h). */
   createdAt: number
+  binding?: CaptureBinding
+  /** Optional for captures persisted by older clients. */
+  dispatch?: {
+    attemptId: string
+    requestId: string
+    typedScope: string
+    estimateLanguage: 'en' | 'pt' | 'es'
+    storagePath?: string
+    /** Optional only for recordings saved before capture scoping. */
+    companyId?: string
+    projectId?: string
+    recordingId?: string
+  }
 }
 
 let cachedAvailable: boolean | null = null
@@ -75,17 +93,28 @@ function openDb(): Promise<IDBDatabase | null> {
   })
 }
 
-export async function savePendingCapture(p: PendingCapture): Promise<boolean> {
+export async function savePendingCapture(p: PendingCapture, preserveNewer = false): Promise<boolean> {
   try {
     const db = await openDb()
     if (!db) return false
     return await new Promise<boolean>((resolve) => {
       try {
         const tx = db.transaction(STORE_NAME, 'readwrite')
-        tx.objectStore(STORE_NAME).put(p)
+        const store = tx.objectStore(STORE_NAME)
+        let saved = true
+        if (preserveNewer) {
+          const request = store.get(p.key)
+          request.onsuccess = () => {
+            const current = request.result as PendingCapture | undefined
+            if (current && current.createdAt > p.createdAt) saved = false
+            else store.put(p)
+          }
+        } else {
+          store.put(p)
+        }
         tx.oncomplete = () => {
           db.close()
-          resolve(true)
+          resolve(saved)
         }
         tx.onerror = () => {
           db.close()
@@ -131,14 +160,23 @@ export async function getPendingCapture(key: string): Promise<PendingCapture | n
   }
 }
 
-export async function deletePendingCapture(key: string): Promise<void> {
+export async function deletePendingCapture(key: string, requestId?: string): Promise<void> {
   try {
     const db = await openDb()
     if (!db) return
     await new Promise<void>((resolve) => {
       try {
         const tx = db.transaction(STORE_NAME, 'readwrite')
-        tx.objectStore(STORE_NAME).delete(key)
+        const store = tx.objectStore(STORE_NAME)
+        if (requestId) {
+          const request = store.get(key)
+          request.onsuccess = () => {
+            const capture = request.result as PendingCapture | undefined
+            if (capture?.dispatch?.requestId === requestId) store.delete(key)
+          }
+        } else {
+          store.delete(key)
+        }
         tx.oncomplete = () => {
           db.close()
           resolve()
@@ -177,6 +215,7 @@ export interface InflightCapture {
   durationMs: number
   /** Date.now() of the last append — callers decide staleness. */
   updatedAt: number
+  binding?: CaptureBinding
   chunks: ArrayBuffer[]
 }
 
@@ -188,7 +227,7 @@ export interface InflightCapture {
  */
 export async function appendInflightChunk(
   key: string,
-  meta: { mimeType: string; startedAt: number; durationMs: number },
+  meta: { mimeType: string; startedAt: number; durationMs: number; binding?: CaptureBinding },
   chunk: ArrayBuffer,
   reset = false
 ): Promise<boolean> {
@@ -203,7 +242,7 @@ export async function appendInflightChunk(
           const base: InflightCapture =
             existing && !reset
               ? existing
-              : { key, mimeType: meta.mimeType, startedAt: meta.startedAt, durationMs: 0, updatedAt: 0, chunks: [] }
+              : { key, mimeType: meta.mimeType, startedAt: meta.startedAt, durationMs: 0, updatedAt: 0, chunks: [], binding: meta.binding }
           base.chunks.push(chunk)
           base.durationMs = meta.durationMs
           base.updatedAt = Date.now()

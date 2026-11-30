@@ -186,23 +186,3 @@ describe('generate-estimate wiring', () => {
     expect(src).toMatch(/\.in\('operation_type',\s*\['estimate',\s*'estimate_retry'\]\)/)
   })
 })
-
-describe('capture-recorder text + photos routing', () => {
-  const src = readFileSync(resolve(process.cwd(), 'components/capture/capture-recorder.tsx'), 'utf8')
-
-  it('typed text without audio goes through createTextRecording even when photos are attached', () => {
-    // The text branch no longer excludes photos...
-    expect(src).toMatch(/if \(descriptionText\.trim\(\) && !audioBlob\) \{/)
-    expect(src).not.toMatch(/descriptionText\.trim\(\) && !audioBlob && photos\.length === 0/)
-    // ...and still dispatches the auto-generate chain.
-    const branch = src.slice(src.indexOf('if (descriptionText.trim() && !audioBlob) {'))
-    expect(branch.indexOf('autoGenerateEstimate: true')).toBeGreaterThan(-1)
-    // ...before the photos-only branch's fetch (comments may mention the route by name).
-    expect(branch.indexOf('autoGenerateEstimate: true')).toBeLessThan(branch.indexOf("fetch('/api/analyze-photos'"))
-  })
-
-  it('keeps the photos-only branch (no text, no audio) on /api/analyze-photos', () => {
-    expect(src).toMatch(/\} else if \(photos\.length > 0\) \{/)
-    expect(src).toContain("fetch('/api/analyze-photos'")
-  })
-})

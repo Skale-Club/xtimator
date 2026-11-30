@@ -91,10 +91,7 @@ export async function GET(
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
     }
 
-    // PDFPAR-04: cheap phase only (no photos, no preparedBy, no render) —
-    // just enough to compute the ETag and decide whether a 304 short-circuits
-    // the expensive render below. See lib/pdf/render-estimate-pdf.ts's doc
-    // comment for why this stays split from renderEstimatePdf.
+    // Resolve the cache key before loading images or rendering the PDF.
     const context = await resolveEstimatePdfContext(id, supabase)
     if (!context) {
       return NextResponse.json({ error: 'Estimate not found' }, { status: 404 })

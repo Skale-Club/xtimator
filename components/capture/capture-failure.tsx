@@ -21,6 +21,7 @@ export interface CaptureFailureProps {
   errorMessage: string
   retriesUsed: number    // capped at 2 per D-14
   onRetry?: () => void
+  checkStatusOnly?: boolean
   onEditManually?: () => void
   /**
    * SEED-055 Phase D: set when the failure is a credits / paywall block
@@ -63,6 +64,7 @@ export function CaptureFailure({
   errorMessage,
   retriesUsed,
   onRetry,
+  checkStatusOnly = false,
   onEditManually,
   billingBlock: rawBillingBlock,
 }: CaptureFailureProps) {
@@ -116,13 +118,13 @@ export function CaptureFailure({
       </div>
     )
   }
-  const canRetry = !!onRetry && retriesUsed < 2
+  const canRetry = !!onRetry && (checkStatusOnly || retriesUsed < 2)
   return (
     <div className="flex w-full flex-1 flex-col" data-testid="capture-failure">
       <FailureBody
         message={errorMessage}
         // The count stays outside t() so the key stays extractable.
-        caption={canRetry ? `${2 - retriesUsed} ${t('attempts left')}` : undefined}
+        caption={canRetry && !checkStatusOnly ? `${2 - retriesUsed} ${t('attempts left')}` : undefined}
       />
       {(canRetry || onEditManually) && (
         <div className={DOCK_CLASS}>
@@ -145,7 +147,7 @@ export function CaptureFailure({
               data-testid="capture-retry"
             >
               <RotateCw className="h-[18px] w-[18px]" aria-hidden />
-              {t('Retry')}
+              {checkStatusOnly ? t('Check status') : t('Retry')}
             </button>
           )}
         </div>

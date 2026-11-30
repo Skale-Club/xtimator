@@ -105,6 +105,7 @@ export const transcribeAudioJob = inngest.createFunction(
     // at-most-once per dispatch intent; function-level idempotency
     // additionally absorbed genuine Retries for 24h (260707-lyq audit) —
     // removed so a nonce'd retry can actually run.
+    concurrency: { limit: 1, key: 'event.data.recordingId' },
     retries: 2,
     triggers: [{ event: EVENT_TRANSCRIBE_AUDIO }],
     // Phase 77 NOTIF-04: ai_job.failed on retry exhaustion. Phase 167 (BILL-06):
@@ -121,8 +122,9 @@ export const transcribeAudioJob = inngest.createFunction(
       if (eventDenied) return
 
       // Phase 92 (EVENT-02/D-05): terminal failed transcribe event via onFailure.
-      void recordPipelineEvent({
+      await recordPipelineEvent({
         attemptId: payload.attemptId ?? randomUUID(),
+        requestId: payload.requestId,
         inputType: payload.inputType ?? 'recording',
         step: 'transcribe',
         status: 'failed',
@@ -189,6 +191,7 @@ export const transcribeAudioJob = inngest.createFunction(
       const id = data.attemptId ?? randomUUID()
       await recordPipelineEvent({
         attemptId: id,
+        requestId: data.requestId,
         inputType,
         step: 'transcribe',
         status: 'started',
@@ -399,8 +402,9 @@ export const transcribeAudioJob = inngest.createFunction(
     const provider: 'openrouter' | null = transcription.shortCircuited ? null : 'openrouter'
 
     // Phase 92 (EVENT-02/D-03): terminal succeeded event with duration_ms.
-    void recordPipelineEvent({
+    await recordPipelineEvent({
       attemptId,
+      requestId: data.requestId,
       inputType,
       step: 'transcribe',
       status: 'succeeded',

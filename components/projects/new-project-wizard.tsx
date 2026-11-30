@@ -18,6 +18,8 @@ import { useAppTranslation, useTranslation } from '@/lib/i18n/use-translation'
 import { LoadingDots } from '@/components/ui/loading-dots'
 import type { ProjectDetail } from '@/lib/queries/project'
 import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
+import { getPendingCapture } from '@/lib/capture/blob-store'
+import { LEGACY_NEW_CAPTURE_KEY, newCaptureKey, pendingCaptureBinding, PENDING_CAPTURE_MAX_AGE_MS } from '@/lib/capture/pending-identity'
 
 // Kept in sync with NEW_PROJECT_PREFILL_PARAM (new-project-dialog.tsx); not
 // imported from there because the dialog imports this wizard.
@@ -151,8 +153,25 @@ export function NewProjectWizard({
       // New mode: resume the saved draft project (so its photos + typed text
       // survive a close) or create a fresh one, then persist its id so the next
       // open resumes the same draft.
+      const savedProjectId = readDraftProjectId()
+      const scopedPending = savedProjectId ? await getPendingCapture(newCaptureKey(savedProjectId)) : null
+      const pending = scopedPending ?? await getPendingCapture(LEGACY_NEW_CAPTURE_KEY)
+      const recovery = pending && Date.now() - pending.createdAt <= PENDING_CAPTURE_MAX_AGE_MS
+        ? pendingCaptureBinding(pending)
+        : undefined
+      if (recovery) {
+        // The original job may already have consumed credits or finished.
+        // Recover its original project before asking to start a new draft.
+        const original = await getProjectMinimalAction(recovery.projectId, recovery.companyId)
+        if ('data' in original && original.data.id === recovery.projectId && original.data.company_id === recovery.companyId) {
+          writeDraftProjectId(original.data.id)
+          setProject(original.data)
+          setIsCreating(false)
+          return
+        }
+      }
       const clientId = searchParams.get('clientId') ?? undefined
-      const result = await resumeOrCreateDraftProjectAction(readDraftProjectId(), clientId)
+      const result = await resumeOrCreateDraftProjectAction(savedProjectId, clientId)
       if ('error' in result) {
         // SEED-055 Phase D: a paywalled / out-of-credits company cannot create a
         // draft project - the popup shows the block with its Subscribe / Buy

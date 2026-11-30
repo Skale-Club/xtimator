@@ -80,7 +80,7 @@ describe('PausedEstimateSheet', () => {
     getAttemptOutcome.mockResolvedValue(PAUSED)
     render(<PausedEstimateSheet />)
     expect(await screen.findByTestId('capture-paused')).toBeTruthy()
-    expect(getAttemptOutcome).toHaveBeenCalledWith('att-1')
+    expect(getAttemptOutcome).toHaveBeenCalledWith('att-1', undefined, 'p-1')
   })
 
   it('after a buy it shows the progress and opens the estimate when ready', async () => {

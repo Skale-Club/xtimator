@@ -155,7 +155,7 @@ describe('260707-lyq (P4 Wave 2): pollEstimateOutcome — journal-first', () => 
     })
 
     expect(outcome).toEqual({ state: 'completed', estimateId: 'est-journal' })
-    expect(mockGetAttemptOutcome).toHaveBeenCalledWith('attempt-1')
+    expect(mockGetAttemptOutcome).toHaveBeenCalledWith('attempt-1', undefined, 'proj-1')
   })
 
   it('journal needs_details -> outcome awaiting_details (maps onto the existing variant)', async () => {
@@ -227,7 +227,25 @@ describe('260707-lyq (P4 Wave 2): pollEstimateOutcome — journal-first', () => 
     })
 
     expect(outcome).toEqual({ state: 'completed', estimateId: 'est-from-this-attempt' })
-    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1'], ['attempt-1']])
+    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1', undefined, 'proj-1'], ['attempt-1', undefined, 'proj-1']])
+    expect(mockCreateClient).not.toHaveBeenCalled()
+  })
+
+  it('keeps polling the exact request and forwards its safe watchdog retry mode', async () => {
+    fallbackEstimateId = 'est-from-another-request'
+    mockGetAttemptOutcome.mockResolvedValueOnce({
+      state: 'pending', lastStep: null, lastStatus: null, completedSteps: [], activeStepStartedAt: null,
+    }).mockResolvedValueOnce({
+      state: 'failed', step: 'transcribe', reason: 'Stale queue', retrySameRequest: true,
+    })
+
+    const outcome = await pollEstimateOutcome({
+      projectId: 'proj-1', previousEstimateId: null, signal: new AbortController().signal,
+      attemptId: 'attempt-1', requestId: 'request-2', intervalMs: 1,
+    })
+
+    expect(outcome).toEqual({ state: 'failed', step: 'transcribe', reason: 'Stale queue', retrySameRequest: true })
+    expect(mockGetAttemptOutcome.mock.calls).toEqual([['attempt-1', 'request-2', 'proj-1'], ['attempt-1', 'request-2', 'proj-1']])
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
 

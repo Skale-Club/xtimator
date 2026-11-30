@@ -60,7 +60,7 @@ export function CookieConsent() {
       <p id="xt-consent-text" className="text-[13px] leading-snug text-muted-foreground sm:text-sm">
         We use cookies to understand how people use our site and to measure our ads.{' '}
         <Link href="/privacy-policy" className="text-foreground underline underline-offset-2">
-          Learn more
+          Privacy Policy
         </Link>
       </p>
       <div className="mt-3 flex gap-2">

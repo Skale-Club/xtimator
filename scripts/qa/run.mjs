@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
 import { createQaTls, qaTlsEnvironment, removeQaTls } from './tls.mjs'
@@ -6,6 +6,13 @@ import { createQaTls, qaTlsEnvironment, removeQaTls } from './tls.mjs'
 const allowed = new Set(['--execution-only', '--project=chromium', '--project=mobile-safari', '--project=mobile-chrome'])
 if (process.argv.slice(2).some(arg => !allowed.has(arg))) throw new Error('Unknown QA campaign option')
 if (process.env.XTIMATOR_QA_DEV !== '1') throw new Error('XTIMATOR_QA_DEV=1 is required')
+try {
+  execFileSync(process.env.QA_PYTHON || 'python', ['-I', '-c', 'from pypdf import PdfReader'], {
+    stdio: 'ignore', timeout: 15_000, windowsHide: true,
+  })
+} catch {
+  throw new Error('QA requires Python with pypdf. Set QA_PYTHON to the isolated interpreter described in docs/qa/CAMPAIGN.md')
+}
 mkdirSync('qa-results', { recursive: true })
 // Preserve old evidence while ensuring this run cannot pass on stale JSON.
 for (const name of ['playwright.json', 'coverage.json', 'coverage.md', 'network.jsonl']) {

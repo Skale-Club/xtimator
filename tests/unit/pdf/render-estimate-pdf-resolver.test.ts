@@ -25,22 +25,28 @@ vi.mock('@/components/pdf/estimate-pdf', () => ({ default: vi.fn(() => null) }))
 vi.mock('@/components/pdf/estimate-pdf-modern', () => ({ default: vi.fn(() => null) }))
 vi.mock('@/lib/queries/estimate', () => ({ getEstimateWithContext: vi.fn() }))
 vi.mock('@/lib/queries/estimate-signature', () => ({ loadSignatureEvidence: vi.fn() }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
+vi.mock('@/lib/estimates/public-access', () => ({ checkShareAccess: vi.fn(), readClientIp: vi.fn() }))
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: vi.fn() }))
+const mockLoadMembership = vi.fn()
 vi.mock('@/lib/supabase/service', () => ({
   requireServiceClient: vi.fn().mockReturnValue({
     from: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: null }),
+      maybeSingle: () => mockLoadMembership(),
     }),
   }),
 }))
 
 import { createElement } from 'react'
 import sharp from 'sharp'
+import { GET } from '@/app/api/estimates/[id]/pdf/route'
 import { resolveEstimatePdfContext, renderEstimatePdf } from '@/lib/pdf/render-estimate-pdf'
 import { willPdfRenderPhoto } from '@/lib/pdf/pdf-image-support'
 import { getEstimateWithContext } from '@/lib/queries/estimate'
 import { loadSignatureEvidence } from '@/lib/queries/estimate-signature'
+import { createClient } from '@/lib/supabase/server'
 import { buildSigningIdentity } from '@/lib/estimate/signing-identity'
 import { renderToBuffer } from '@react-pdf/renderer'
 import EstimatePDF from '@/components/pdf/estimate-pdf'
@@ -130,6 +136,7 @@ const ONE_PAGE_PDF = Buffer.from('<< /Type /Page /Parent 1 0 R >>')
 beforeEach(() => {
   vi.clearAllMocks()
   mockLoadEvidence.mockReset()
+  mockLoadMembership.mockReset().mockResolvedValue({ data: null })
   mockRenderToBuffer.mockResolvedValue(ONE_PAGE_PDF)
 })
 
@@ -215,6 +222,124 @@ describe('renderEstimatePdf (PDFPAR-04)', () => {
     await resolveEstimatePdfContext('est-1', makeSupabase())
 
     expect(mockRenderToBuffer).not.toHaveBeenCalled()
+  })
+
+  it('changes the unsigned key for project and recipient fields used by the render', async () => {
+    const base = baseContext()
+    const client = {
+      name: 'Maria Client', email: 'client@example.test', phone: '+12125550120',
+      address: '1 Main St', city: 'Albany', state: 'NY', zip: '12201',
+    }
+    const project = { ...base.project, client, project_type: 'residential' }
+    mockGetEstimate.mockResolvedValue({ ...base, project } as never)
+    const original = await resolveEstimatePdfContext('est-1', makeSupabase())
+    expect(original).toBeTruthy()
+
+    mockGetEstimate.mockResolvedValue({ ...base, project: { ...project, client: [client] } } as never)
+    expect((await resolveEstimatePdfContext('est-1', makeSupabase()))?.contentKey).toBe(original?.contentKey)
+
+    const changedProjects = [
+      { ...project, name: 'Renamed project' },
+      { ...project, project_type: 'commercial' },
+      { ...project, client: null },
+      ...Object.keys(client).map((field) => ({ ...project, client: { ...client, [field]: 'Updated' } })),
+    ]
+    for (const changedProject of changedProjects) {
+      mockGetEstimate.mockResolvedValue({ ...base, project: changedProject } as never)
+      const changed = await resolveEstimatePdfContext('est-1', makeSupabase())
+      expect(changed?.contentKey).not.toBe(original?.contentKey)
+    }
+
+    expect(mockRenderToBuffer).not.toHaveBeenCalled()
+    await renderEstimatePdf('est-1', makeSupabase(), { context: original! })
+    expect(mockCreateElement.mock.calls[0][1]).toMatchObject({
+      projectName: project.name,
+      projectType: project.project_type,
+      client,
+    })
+  })
+
+  it('uses the same resolved preparer in the cache key and render', async () => {
+    mockGetEstimate.mockResolvedValue({
+      ...baseContext(),
+      estimate: { ...BASE_ESTIMATE, created_by_user_id: 'creator-1' },
+    } as never)
+    mockLoadMembership.mockResolvedValue({ data: { display_name: 'First Name' } })
+    const original = await resolveEstimatePdfContext('est-1', makeSupabase())
+
+    mockLoadMembership.mockResolvedValue({ data: { display_name: 'Updated Name' } })
+    const changed = await resolveEstimatePdfContext('est-1', makeSupabase())
+
+    expect(changed?.contentKey).not.toBe(original?.contentKey)
+    await renderEstimatePdf('est-1', makeSupabase(), { context: original! })
+    expect(mockLoadMembership).toHaveBeenCalledTimes(2)
+    expect(mockCreateElement.mock.calls[0][1]).toMatchObject({ preparedBy: 'First Name' })
+  })
+
+  it('serves a new owner PDF for a stale ETag after a project rename', async () => {
+    const base = baseContext()
+    mockGetEstimate.mockResolvedValue(base as never)
+    vi.mocked(createClient).mockResolvedValue(Object.assign(makeSupabase(), {
+      auth: { getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'owner-1' } } }) },
+    }))
+    const call = (etag?: string) => GET(new Request('http://localhost/api/estimates/est-1/pdf', {
+      headers: etag ? { 'If-None-Match': etag } : undefined,
+    }), { params: Promise.resolve({ id: 'est-1' }) })
+
+    const original = await call()
+    expect(original.status).toBe(200)
+    const originalTag = original.headers.get('etag')
+    if (!originalTag) throw new Error('Missing owner PDF ETag')
+    expect((await call(originalTag)).status).toBe(304)
+    expect(mockRenderToBuffer).toHaveBeenCalledTimes(1)
+
+    mockGetEstimate.mockResolvedValue({ ...base, project: { ...base.project, name: 'Updated project' } } as never)
+    const updated = await call(originalTag)
+
+    expect(updated.status).toBe(200)
+    expect(updated.headers.get('etag')).not.toBe(originalTag)
+    expect(updated.headers.get('content-disposition')).toContain('Estimate-Updated-project.pdf')
+    expect(mockCreateElement.mock.calls[1][1]).toMatchObject({ projectName: 'Updated project' })
+  })
+
+  it('keeps the signed snapshot key tied to the frozen identity', async () => {
+    const signed = signedContext()
+    mockGetEstimate.mockResolvedValue({
+      ...signed,
+      estimate: { ...signed.estimate, created_by_user_id: 'creator-1' },
+    } as never)
+    mockLoadEvidence.mockResolvedValue(EVIDENCE)
+    mockLoadMembership.mockResolvedValue({ data: { display_name: 'First Name' } })
+    const original = await resolveEstimatePdfContext('est-1', makeSupabase())
+
+    mockLoadMembership.mockResolvedValue({ data: { display_name: 'Updated Name' } })
+    const checked = await resolveEstimatePdfContext('est-1', makeSupabase())
+
+    expect(checked?.contentKey).toBe(original?.contentKey)
+    expect(checked?.contentKey).toMatch(/^sig-sig-1-/)
+    expect(checked?.preparedBy).toBe('Frozen Preparer')
+    expect(mockLoadMembership).not.toHaveBeenCalled()
+  })
+
+  it('keys historical signed snapshots on the rendered fallback identity', async () => {
+    const signed = signedContext()
+    const base = baseContext()
+    const historical = { ...base, estimate: { ...signed.estimate, signedIdentity: null }, signatureRow: signed.signatureRow }
+    mockLoadEvidence.mockResolvedValue(EVIDENCE)
+    mockGetEstimate.mockResolvedValue(historical as never)
+    const original = await resolveEstimatePdfContext('est-1', makeSupabase())
+
+    mockGetEstimate.mockResolvedValue({
+      ...historical,
+      project: { ...historical.project, name: 'New project name' },
+    } as never)
+    const changed = await resolveEstimatePdfContext('est-1', makeSupabase())
+
+    expect(changed?.contentKey).toMatch(/^sig-sig-1-/)
+    expect(changed?.contentKey).not.toBe(original?.contentKey)
+    expect(changed?.estimate.summary).toBe('FROZEN summary')
+    expect(changed?.estimate.signedIdentity).toBeNull()
+    expect(changed?.projectName).toBe('New project name')
   })
 
   it('renderEstimatePdf accepts a pre-resolved context and skips re-fetching', async () => {

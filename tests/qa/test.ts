@@ -79,7 +79,7 @@ export const test = base.extend({
       failures.assetResponse(response.url(), request.resourceType(), response.status())
     }
     const handleRequest = (request: Request) => {
-      if (request.isNavigationRequest() && request.frame() === request.frame().page()?.mainFrame()) failures.navigationStarted()
+      failures.navigationRequest(request)
     }
     const handleRequestFailed = (request: Request) => {
       failures.assetRequestFailed(request.url(), request.resourceType(), request.failure()?.errorText)

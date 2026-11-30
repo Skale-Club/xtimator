@@ -54,7 +54,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold text-white">Product</h4>
+            <h2 className="text-sm font-semibold text-white">Product</h2>
             <ul className="mt-6 space-y-1 text-sm text-muted-foreground">
               <li>
                 <Link
@@ -84,7 +84,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold text-white">Legal</h4>
+            <h2 className="text-sm font-semibold text-white">Legal</h2>
             <ul className="mt-6 space-y-1 text-sm text-muted-foreground">
               <li>
                 <Link

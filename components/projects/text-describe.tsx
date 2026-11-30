@@ -1,18 +1,15 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { createTextRecording } from '@/lib/actions/recording'
-import { showBillingBlockToast } from '@/lib/billing/block-toast'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import type { ProjectDetail } from '@/lib/queries/project'
 import { useTranslation } from '@/lib/i18n/use-translation'
-import { waitForDedicatedEstimate } from './dedicated-generation-outcome'
-import { useClientReady } from '@/hooks/use-client-ready'
+import { useDedicatedGeneration } from './dedicated-generation-outcome'
 
 interface TextDescribeProps {
   project: ProjectDetail
@@ -20,62 +17,19 @@ interface TextDescribeProps {
   projectId: string
 }
 
-export function TextDescribe({ project, projectId }: TextDescribeProps) {
+export function TextDescribe({ project, companyId, projectId }: TextDescribeProps) {
   const { t } = useTranslation()
   const router = useRouter()
-  const ready = useClientReady()
   const [text, setText] = useState('')
-  const [isGenerating, setIsGenerating] = useState(false)
-  const abortRef = useRef<AbortController | null>(null)
-  useEffect(() => () => abortRef.current?.abort(), [])
+  const { ready, isGenerating, checkingStatus, canResume, run } = useDedicatedGeneration({
+    companyId, projectId, inputType: 'manual_text', router, t,
+    vagueMessage: t('Description too vague — please add more detail with specific tasks, materials, and quantities'),
+    timeoutMessage: t('Your description is saved. Check the estimate status again or open the project.'),
+  })
 
-  const handleTextGenerate = async () => {
-    if (!text.trim()) return
-
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    const attemptId = crypto.randomUUID()
-
-    setIsGenerating(true)
-    try {
-      const saved = await createTextRecording(projectId, text.trim(), attemptId)
-      if (saved.error || !saved.data) {
-        if (!showBillingBlockToast((saved as { code?: unknown }).code, router, t)) {
-          toast.error(saved.error ?? t('Failed to save description'))
-        }
-        setIsGenerating(false)
-        return
-      }
-
-      const res = await fetch('/api/generate-estimate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // Phase 92 (EVENT-03 / D-07): explicit manual_text inputType for lineage.
-        body: JSON.stringify({ projectId, attemptId, inputType: 'manual_text' }),
-        signal: controller.signal,
-      })
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        toast.error((data as { error?: string }).error ?? t('Failed to generate estimate'))
-        setIsGenerating(false)
-        return
-      }
-
-      const completed = await waitForDedicatedEstimate({
-        projectId, attemptId, signal: controller.signal, router, t,
-        vagueMessage: t('Description too vague — please add more detail with specific tasks, materials, and quantities'),
-        timeoutMessage: t('Processing service is temporarily unavailable — your description is saved.'),
-      })
-      if (!completed && !controller.signal.aborted) setIsGenerating(false)
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') return
-      console.error('Text describe error:', err)
-      toast.error(t('Something went wrong. Please try again.'))
-      setIsGenerating(false)
-    }
-  }
+  const handleTextGenerate = () => run(text.trim(), ({ attemptId, requestId }) =>
+    createTextRecording(projectId, text.trim(), attemptId, { requestId }),
+  )
 
   return (
     // h-full: the capture layout already is the visible area (it follows the
@@ -120,7 +74,7 @@ export function TextDescribe({ project, projectId }: TextDescribeProps) {
         <div className="shrink-0 mx-auto w-full max-w-2xl">
           <Button
             onClick={handleTextGenerate}
-            disabled={!ready || !text.trim() || isGenerating}
+            disabled={!ready || (!text.trim() && !canResume) || isGenerating}
             variant="primary"
             size="lg"
             className="w-full h-12 text-base font-semibold"
@@ -128,10 +82,10 @@ export function TextDescribe({ project, projectId }: TextDescribeProps) {
             {isGenerating ? (
               <>
                 <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                {t('Saving & Generating…')}
+                {checkingStatus ? t('Checking estimate status…') : t('Saving & Generating…')}
               </>
             ) : (
-              t('Save & Generate Estimate')
+              checkingStatus ? t('Check estimate status') : t('Save & Generate Estimate')
             )}
           </Button>
         </div>

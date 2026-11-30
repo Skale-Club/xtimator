@@ -1,9 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { PhotoDropZone } from '@/components/workspace/photos/photo-drop-zone'
@@ -11,7 +10,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import type { Photo } from '@/lib/queries/photo'
 import type { ProjectDetail } from '@/lib/queries/project'
 import { useTranslation } from '@/lib/i18n/use-translation'
-import { waitForDedicatedEstimate } from './dedicated-generation-outcome'
+import { useDedicatedGeneration } from './dedicated-generation-outcome'
 
 interface PhotosInputProps {
   project: ProjectDetail
@@ -23,53 +22,17 @@ export function PhotosInput({ project, companyId, projectId }: PhotosInputProps)
   const { t } = useTranslation()
   const router = useRouter()
   const [photos, setPhotos] = useState<Photo[]>([])
-  const [isGenerating, setIsGenerating] = useState(false)
-  const abortRef = useRef<AbortController | null>(null)
-  useEffect(() => () => abortRef.current?.abort(), [])
+  const { ready, isGenerating, checkingStatus, canResume, run } = useDedicatedGeneration({
+    companyId, projectId, inputType: 'photo', router, t,
+    vagueMessage: t('Photos too vague — please add a voice description or more detailed photos'),
+    timeoutMessage: t('Your photos are saved. Check the estimate status again or open the project.'),
+  })
 
   const handlePhotosUploaded = useCallback((newPhotos: Photo[]) => {
     setPhotos((prev) => [...prev, ...newPhotos])
   }, [])
 
-  const handleGenerateFromPhotos = async () => {
-    if (photos.length === 0) return
-
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    const attemptId = crypto.randomUUID()
-
-    setIsGenerating(true)
-    try {
-      const res = await fetch('/api/generate-estimate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // Phase 92 (EVENT-03 / D-07): explicit inputType so the route forwards
-        // it to pipeline_events instead of guessing.
-        body: JSON.stringify({ projectId, attemptId, inputType: 'photo' }),
-        signal: controller.signal,
-      })
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        toast.error((data as { error?: string }).error ?? t('Failed to generate estimate'))
-        setIsGenerating(false)
-        return
-      }
-
-      const completed = await waitForDedicatedEstimate({
-        projectId, attemptId, signal: controller.signal, router, t,
-        vagueMessage: t('Photos too vague — please add a voice description or more detailed photos'),
-        timeoutMessage: t('Processing service is temporarily unavailable — your photos are saved.'),
-      })
-      if (!completed && !controller.signal.aborted) setIsGenerating(false)
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') return
-      console.error('Photos input error:', err)
-      toast.error(t('Something went wrong. Please try again.'))
-      setIsGenerating(false)
-    }
-  }
+  const handleGenerateFromPhotos = () => run(photos.map(({ id }) => id).sort().join('\n'))
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -121,7 +84,7 @@ export function PhotosInput({ project, companyId, projectId }: PhotosInputProps)
         <div className="shrink-0 mx-auto w-full max-w-2xl">
           <Button
             onClick={handleGenerateFromPhotos}
-            disabled={photos.length === 0 || isGenerating}
+            disabled={!ready || (photos.length === 0 && !canResume) || isGenerating}
             variant="primary"
             size="lg"
             className="w-full h-12 text-base font-semibold"
@@ -129,10 +92,10 @@ export function PhotosInput({ project, companyId, projectId }: PhotosInputProps)
             {isGenerating ? (
               <>
                 <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                {t('Analyzing Photos & Generating…')}
+                {checkingStatus ? t('Checking estimate status…') : t('Analyzing Photos & Generating…')}
               </>
             ) : (
-              t('Generate from Photos')
+              checkingStatus ? t('Check estimate status') : t('Generate from Photos')
             )}
           </Button>
         </div>

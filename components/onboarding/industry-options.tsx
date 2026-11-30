@@ -85,8 +85,8 @@ export function IndustryOptions({ value, customValues, onChange, onCustomChange 
       </button>)}
     </div> : null}
     <div className="space-y-2">
-      <button type="button" aria-expanded={showCustom} aria-controls="survey-custom-service-editor" onClick={() => setShowCustom(open => !open)} className="flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline">
-        <Plus aria-hidden className="size-4" />{t('Another service')}
+      <button type="button" aria-expanded={showCustom} aria-controls="survey-custom-service-editor" onClick={() => setShowCustom(open => !open)} className="flex min-h-11 items-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline">
+        <Plus aria-hidden className="size-4 text-primary" />{t('Another service')}
       </button>
       {showCustom ? <div id="survey-custom-service-editor" className="flex gap-2">
         <Input id="survey-custom-service" value={custom} onChange={event => setCustom(event.target.value)} maxLength={80}

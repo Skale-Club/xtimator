@@ -23,6 +23,7 @@ import {
   type PipelineStep,
 } from '@/lib/observability/pipeline-events'
 import { notifyOps } from '@/lib/observability/ops-alert'
+import { activeCreditPause, currentAttemptRows, journalRequestId, latestAttemptFailure } from '@/lib/estimate/attempt-journal'
 
 type ServiceClientLike = ReturnType<typeof requireServiceClient>
 
@@ -69,6 +70,8 @@ interface PipelineEventRow {
   step: string
   status: string
   error_code?: string | null
+  created_at: string
+  metadata?: Record<string, unknown> | null
 }
 
 export interface SweepResult {
@@ -101,29 +104,28 @@ export async function sweepStuckAttempts(deps: {
   let marked = 0
 
   for (const attempt of candidates) {
+    if (!attempt.company_id) continue
     const { data: latestRows } = await svc
       .from('pipeline_events')
-      .select('step, status, error_code')
+      .select('step,status,error_code,created_at,metadata')
       .eq('attempt_id', attempt.attempt_id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-    const latest = ((latestRows ?? [])[0] ?? null) as PipelineEventRow | null
+      .eq('company_id', attempt.company_id)
+      .order('created_at', { ascending: true })
+    const events = currentAttemptRows((latestRows ?? []) as PipelineEventRow[])
+    const latest = events.findLast((event) => event.status !== 'failed')
     if (!latest) continue
 
-    if (classifyLastEvent(latest) !== 'pending') continue
+    if (activeCreditPause(events) || latestAttemptFailure(events) ||
+      events.some((event) => classifyLastEvent(event) === 'done')) continue
 
-    // Skip attempts the watchdog has already flagged (idempotent across runs).
-    const { count: alreadyMarked } = await svc
-      .from('pipeline_events')
-      .select('id', { count: 'exact', head: true })
-      .eq('attempt_id', attempt.attempt_id)
-      .eq('error_code', 'watchdog_timeout')
-    if ((alreadyMarked ?? 0) > 0) continue
+    const lastAt = new Date(latest.created_at ?? attempt.last_at).getTime()
+    if (lastAt >= now - STUCK_AFTER_MS) continue
+    const minutes = Math.round((now - lastAt) / 60000)
+    const requestId = journalRequestId(latest)
 
-    const minutes = Math.round((now - new Date(attempt.last_at).getTime()) / 60000)
-
-    void recordPipelineEvent({
+    await recordPipelineEvent({
       attemptId: attempt.attempt_id,
+      requestId,
       inputType: (attempt.input_type as PipelineInputType) ?? 'recording',
       step: latest.step as PipelineStep,
       status: 'failed',
@@ -133,6 +135,7 @@ export async function sweepStuckAttempts(deps: {
       errorCode: 'watchdog_timeout',
       errorMessage: `No terminal progress ${minutes}min after last event (last: ${latest.step}/${latest.status}) — attempt presumed dead (client leg died or a dispatched event was dropped).`,
       provider: null,
+      metadata: { stalledSince: latest.created_at ?? attempt.last_at },
     })
 
     void notifyOps({
@@ -140,7 +143,7 @@ export async function sweepStuckAttempts(deps: {
       title: 'Generation attempt stuck',
       message: `attempt=${attempt.attempt_id} company=${attempt.company_id ?? 'unknown'} project=${attempt.project_id ?? 'unknown'} stalled at ${latest.step} for ${minutes}min`,
       severity: 'warning',
-      dedupeKey: `watchdog:${attempt.attempt_id}`,
+      dedupeKey: requestId ? `watchdog:${attempt.attempt_id}:${requestId}` : `watchdog:${attempt.attempt_id}`,
       suppressWindowSec: 86400,
     })
 

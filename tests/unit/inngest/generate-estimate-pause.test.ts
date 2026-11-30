@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/estimate/attempt-journal', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/estimate/attempt-journal')>(),
+  writePersistedCaptureResult: vi.fn().mockResolvedValue(undefined),
+}))
+
 /**
  * Credits plan 2026-11-20 - the generate-estimate job pauses for credits
  * before analyzing pending photos and before generating; an expired pause

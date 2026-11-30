@@ -60,13 +60,8 @@ function makeServiceClientMock(rows: JournalRowFixture[]) {
   return {
     from: vi.fn().mockImplementation((table: string) => {
       if (table === 'pipeline_events') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: rows }),
-            }),
-          }),
-        }
+        const query = { eq: () => query, order: async () => ({ data: rows }) }
+        return { select: () => query }
       }
       if (table === 'estimates') {
         return {

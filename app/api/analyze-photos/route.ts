@@ -14,6 +14,7 @@ import { creditUnavailableResponse } from '@/lib/billing/credit-unavailable-resp
 import { demoGuardResponse } from '@/lib/demo/guard'
 import { recordJobOwnership } from '@/lib/inngest/job-ownership'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
+import { recordPipelineEvent } from '@/lib/observability/pipeline-events'
 
 /**
  * Phase 67: route refactor. Returns { jobId } in <1s.
@@ -27,8 +28,6 @@ import { getActiveCompanyId } from '@/lib/queries/active-company'
  */
 export async function POST(request: Request) {
   try {
-    const requestId = crypto.randomUUID()
-
     // Body
     const body = await request.json().catch(() => null)
     if (!body?.projectId || typeof body.projectId !== 'string') {
@@ -38,6 +37,9 @@ export async function POST(request: Request) {
       )
     }
     const { projectId } = body as { projectId: string }
+    const requestId = typeof body.requestId === 'string' && body.requestId.length > 0 && body.requestId.length <= 128
+      ? body.requestId
+      : crypto.randomUUID()
     // Phase 92 (EVENT-03 / D-08): read the client-minted attemptId for lineage;
     // fall back to a server-minted uuid so a legacy caller never drops an event.
     const attemptId =
@@ -86,6 +88,11 @@ export async function POST(request: Request) {
     if (!companyId) {
       return NextResponse.json({ error: 'No company found' }, { status: 401 })
     }
+    if (autoGenerateEstimate) {
+      const { data: project } = await supabase.from('projects').select('id')
+        .eq('id', projectId).eq('company_id', companyId).maybeSingle()
+      if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+    }
 
     // QUOTA-04: gate dispatch — recordUsage now lives inside the Inngest function
     const { allowed } = await checkQuota(supabase, companyId, 'photo_batch')
@@ -130,6 +137,7 @@ export async function POST(request: Request) {
       .from('photos')
       .select('id', { count: 'exact', head: true })
       .eq('project_id', projectId)
+      .eq('company_id', companyId)
     if (!count || count === 0) {
       return NextResponse.json(
         { error: 'No photos found for this project' },
@@ -148,6 +156,9 @@ export async function POST(request: Request) {
       // 260928: who gets the "estimate ready" push.
       notifyUserId: typeof claims.sub === 'string' ? claims.sub : undefined,
       ...(autoGenerateEstimate && { autoGenerateEstimate, estimateLanguage }),
+    }
+    if (autoGenerateEstimate) {
+      await recordPipelineEvent({ attemptId, requestId, companyId, projectId, inputType: 'photo', step: 'analyze', status: 'started' })
     }
     const { ids } = await inngest.send({
       name: EVENT_ANALYZE_PHOTOS,

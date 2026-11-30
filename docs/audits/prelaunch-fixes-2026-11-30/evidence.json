@@ -1,0 +1,199 @@
+{
+  "checkedAt": "2026-11-30T17:36:53.146Z",
+  "testedSourceRevision": "4d50cd1a52a020046f79ba3d9b3823736a122414",
+  "providerMode": "synthetic",
+  "dataEnvironment": "pinned-supabase-development",
+  "unit": {
+    "success": true,
+    "total": 11124,
+    "passed": 11117,
+    "failed": 0,
+    "skipped": 7,
+    "todo": 0,
+    "files": 1057,
+    "executionContext": "approved outside loopback-restricted sandbox",
+    "priorSandboxRun": {
+      "passed": 11116,
+      "failed": 1,
+      "skipped": 7,
+      "isolatedPdfNetworkControlOutsideSandbox": {
+        "passed": 19,
+        "failed": 0
+      }
+    }
+  },
+  "browser": {
+    "startTime": "2026-11-30T17:01:45.107Z",
+    "duration": 2000585.0829999999,
+    "expected": 123,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0,
+    "projects": [
+      "chromium",
+      "mobile-chrome"
+    ],
+    "skippedRequiredProject": "mobile-safari/macOS",
+    "publicLaunchVerdict": "blocked"
+  },
+  "infrastructure": {
+    "tests": 148,
+    "passed": 148,
+    "failed": 0,
+    "testedSourceRevision": "fe3456de54d2b75e28393a982bd35878205c96f8",
+    "scope": "unchanged QA and release infrastructure"
+  },
+  "typecheck": "passed",
+  "nativeSharpStandalone": "actual compiled WebP resize passed",
+  "runtimeInventory": {
+    "testedGitSHA": "4d50cd1a52a020046f79ba3d9b3823736a122414",
+    "artifactNature": "local-standalone",
+    "complete": false,
+    "packages": 114,
+    "gaps": 53,
+    "core": [
+      {
+        "name": "next",
+        "version": "16.4.6"
+      },
+      {
+        "name": "sharp",
+        "version": "0.35.5"
+      }
+    ]
+  },
+  "imageOptimization": {
+    "checkedAt": "2026-11-30T16:32:53.097Z",
+    "scope": "compiled DEV artifact, synthetic managed hero raster",
+    "original": {
+      "bytes": 969702,
+      "width": 1200,
+      "height": 1200,
+      "format": "webp"
+    },
+    "optimized": {
+      "status": 200,
+      "bytes": 27723,
+      "width": 640,
+      "height": 640,
+      "format": "heif"
+    },
+    "reductionPercent": 97
+  },
+  "database": {
+    "checkedAt": "2026-11-30T17:27:33.230Z",
+    "unprotectedRequestTables": [],
+    "integrity": {
+      "recordingCompanyMismatch": 0,
+      "photoCompanyMismatch": 0,
+      "estimateCompanyMismatch": 0,
+      "duplicateCurrentEstimateProjects": 0,
+      "historicalStopConsentCandidates": 0
+    },
+    "productionPendingMigrations": [
+      "20261124160000_pipeline_attempts_error_search.sql",
+      "20261130100000_atomic_sms_consent.sql",
+      "20261130110000_capture_photo_cancellations.sql"
+    ],
+    "developmentAppliedMigrations": [
+      "20261124160000_pipeline_attempts_error_search.sql",
+      "20261130100000_atomic_sms_consent.sql",
+      "20261130110000_capture_photo_cancellations.sql"
+    ]
+  },
+  "concurrency": {
+    "photoCancelFirst": "passed",
+    "photoInsertFirst": "passed",
+    "twilioDuplicateSid": "passed",
+    "twilioFanoutRollbackRecovery": "passed",
+    "scratchSchemaRemoved": true
+  },
+  "durableOutcome": {
+    "actualDevelopmentDatabase": true,
+    "draftIsNonterminal": true,
+    "scopeMismatchesDenied": true,
+    "monotonicCompletion": true,
+    "duplicateWritePreservesVersion": true,
+    "fixtureRemoved": true
+  },
+  "backup": {
+    "checkedAt": "2026-11-30T17:27:31.403Z",
+    "offsiteConfigured": false,
+    "destinations": 0,
+    "schedules": [
+      {
+        "enabled": true,
+        "frequency": "0 4 * * *",
+        "saveS3": false
+      }
+    ],
+    "latestExecutions": [
+      {
+        "status": "success",
+        "createdAt": "2026-11-30T04:00:08+00:00",
+        "size": 1407980
+      },
+      {
+        "status": "success",
+        "createdAt": "2026-11-29T04:00:08+00:00",
+        "size": 1408526
+      },
+      {
+        "status": "success",
+        "createdAt": "2026-11-28T04:00:08+00:00",
+        "size": 1409078
+      },
+      {
+        "status": "success",
+        "createdAt": "2026-11-27T04:00:09+00:00",
+        "size": 1409076
+      },
+      {
+        "status": "success",
+        "createdAt": "2026-11-26T04:00:11+00:00",
+        "size": 1409076
+      }
+    ]
+  },
+  "support": {
+    "address": "support@xtimator.com",
+    "domainVerified": true,
+    "native": true,
+    "active": true,
+    "created": false,
+    "mx": "mx.skale.club",
+    "imapTlsValidated": true,
+    "realReceiptTested": false
+  },
+  "upload": {
+    "actualBrowser": true,
+    "bytes": 64037,
+    "mime": "audio/webm",
+    "signedContentLength": true,
+    "emptyChecksumAbsent": true,
+    "transport": "loopback fake S3",
+    "liveR2AcceptanceTested": false
+  },
+  "releasePreflight": {
+    "checkedAt": "2026-11-30T17:27:31.990Z",
+    "sha": "1f4863dcb12ac547035295b14197fee9c4f15b4f",
+    "scope": "existing published main only",
+    "result": "passed-read-only"
+  },
+  "productionHealth": {
+    "checkedAt": "2026-11-30T17:27:58.767Z",
+    "status": 200,
+    "ok": true,
+    "sha": "1f4863dcb12ac547035295b14197fee9c4f15b4f",
+    "fields": [
+      "ok",
+      "db",
+      "storage",
+      "commit",
+      "auth"
+    ]
+  },
+  "productionMutationsPerformed": [],
+  "paidAiCallsInitiated": 0,
+  "realMessagesInitiated": 0
+}

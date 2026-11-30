@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -358,6 +358,9 @@ export function EstimateEditor({
   }, [])
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const saveInFlightRef = useRef(false)
+  const [shareRequest, setShareRequest] = useState<{ estimateId: string; editEpoch: number } | null>(null)
+  const handledShareRequestRef = useRef<typeof shareRequest>(null)
   const [currentVersionId, setCurrentVersionId] = useState(estimate.id)
   const [localProjectName, setLocalProjectName] = useState(projectName)
   // Phase 162-04 (DOCUX-01) — Presentation Settings Panel open/close state,
@@ -649,7 +652,10 @@ export function EstimateEditor({
   // `baselineUpdatedAt` is for "Keep my changes" only: the version just read from
   // the server. Every other save compares against the version the editor holds.
   const runSave = useCallback(async (opts?: { baselineUpdatedAt?: string }): Promise<boolean> => {
-    if (isContentReadOnly || translatingRef.current) return false
+    // A manual flush can beat the autosave timer. Keep both paths from
+    // submitting the same baseline while a save is already in flight.
+    if (isContentReadOnly || translatingRef.current || saveInFlightRef.current) return false
+    saveInFlightRef.current = true
     // SAVE-04: capture the edit epoch BEFORE the request goes out. If an edit
     // lands while this await is in flight, the reducer bumps editEpoch again
     // — MARK_SAVED below will then see a mismatch and correctly leave the
@@ -671,6 +677,8 @@ export function EstimateEditor({
       if (await recoverFromStaleBuild(draftKey, stateRef.current.updated_at, stateRef.current)) return false
       noteSaveFailure(tRef.current('Could not save your changes. Try again.'))
       return false
+    } finally {
+      saveInFlightRef.current = false
     }
     if (result.error) {
       setSaveStatus('error')
@@ -912,47 +920,79 @@ export function EstimateEditor({
     [runSave, t, adoptToken]
   )
 
-  const presentationQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const [presentationRequest, setPresentationRequest] = useState<{
+    estimateId: string
+    settings: PresentationSettings
+    hadUnsavedContent: boolean
+  } | null>(null)
+  const queuedPresentationRef = useRef<typeof presentationRequest>(null)
+  const presentationQueueRef = useRef<{
+    estimateId: string
+    editEpoch: number
+    hadUnsavedContent: boolean
+    saved: Promise<boolean>
+  } | null>(null)
   const handlePresentationSettingsChange = useCallback(
     (next: PresentationSettings) => {
-      if (billingReadOnly || stateRef.current.hasSignature) return
+      const current = stateRef.current
+      if (billingReadOnly || current.hasSignature) return
       dispatch({ type: 'UPDATE_PRESENTATION_SETTINGS', presentation_settings: next })
       if (locked) {
-        const estimateId = stateRef.current.id
-        // Serialized: each write reads the version the previous one returned
-        // (tokenRef), so two quick consecutive changes never send a stale
-        // expectedUpdatedAt and conflict against the editor's own write.
-        presentationQueueRef.current = presentationQueueRef.current.then(async () => {
-          if (stateRef.current.id !== estimateId || stateRef.current.hasSignature) return
-          let result: Awaited<ReturnType<typeof savePresentationSettings>>
-          try {
-            result = await savePresentationSettings(estimateId, next, tokenRef.current)
-          } catch {
-            toast.error(tRef.current('Could not save your changes. Try again.'))
-            return
-          }
-          if (stateRef.current.id !== estimateId || stateRef.current.hasSignature) return
-          if (result.error) {
-            if (result.error === 'estimate_not_current') {
-              setNotCurrentByServer(true)
-              toast.error(tRef.current('This version was superseded; create a new version to keep editing.'))
-              return
-            }
-            toast.error(result.error)
-            return
-          }
-          // Re-baseline updated_at (and clear the isDirty the dispatch above
-          // just set) so the next presentation-only change while locked does not
-          // send a now-stale expectedUpdatedAt.
-          if (result.data) {
-            tokenRef.current = result.data.updated_at
-            dispatch({ type: 'MARK_SAVED', updated_at: result.data.updated_at })
-          }
+        const previous = presentationQueueRef.current
+        setPresentationRequest({
+          estimateId: current.id,
+          settings: next,
+          hadUnsavedContent: current.isDirty && (
+            previous?.estimateId !== current.id ||
+            previous.editEpoch !== current.editEpoch ||
+            previous.hadUnsavedContent
+          ),
         })
       }
     },
     [dispatch, locked, billingReadOnly]
   )
+
+  useLayoutEffect(() => {
+    // Associate the write with the reducer's committed epoch. React may
+    // batch several changes and commit only the last settings snapshot.
+    if (!presentationRequest || queuedPresentationRef.current === presentationRequest ||
+        state.id !== presentationRequest.estimateId || state.hasSignature ||
+        state.presentation_settings !== presentationRequest.settings) return
+    queuedPresentationRef.current = presentationRequest
+    const { estimateId, settings, hadUnsavedContent } = presentationRequest
+    const savedEpoch = state.editEpoch
+    const previous = presentationQueueRef.current?.saved ?? Promise.resolve(true)
+    const saved = previous.then(async () => {
+      if (stateRef.current.id !== estimateId || stateRef.current.hasSignature) return false
+      let result: Awaited<ReturnType<typeof savePresentationSettings>>
+      try {
+        result = await savePresentationSettings(estimateId, settings, tokenRef.current)
+      } catch {
+        toast.error(tRef.current('Could not save your changes. Try again.'))
+        return false
+      }
+      if (stateRef.current.id !== estimateId || stateRef.current.hasSignature) return false
+      if (result.error === 'estimate_not_current') {
+        setNotCurrentByServer(true)
+        toast.error(tRef.current('This version was superseded; create a new version to keep editing.'))
+        return false
+      }
+      if (!result.data) {
+        toast.error(result.error ?? tRef.current('Could not save your changes. Try again.'))
+        return false
+      }
+      tokenRef.current = result.data.updated_at
+      // The next write uses this token even if a newer edit is still dirty.
+      if (hadUnsavedContent) {
+        dispatch({ type: 'ADOPT_UPDATED_AT', updated_at: result.data.updated_at })
+      } else {
+        dispatch({ type: 'MARK_SAVED', updated_at: result.data.updated_at, savedEpoch })
+      }
+      return true
+    })
+    presentationQueueRef.current = { estimateId, editEpoch: savedEpoch, hadUnsavedContent, saved }
+  }, [presentationRequest, state.id, state.hasSignature, state.presentation_settings, state.editEpoch, dispatch])
 
   // SEED-056 Phase D: "+ Add block". Turns ONE block on for this estimate through
   // the same single presentation-settings path as the gear panel (so it also
@@ -995,18 +1035,40 @@ export function EstimateEditor({
   }, [runSave, t])
 
   const handleSend = useCallback(async () => {
-    if (!isContentReadOnly && state.isDirty) await runSave()
+    if (conflictPending || translatingRef.current) return
+    const { id, editEpoch, isDirty, hasSignature } = stateRef.current
+    if (isContentReadOnly) {
+      const pending = presentationQueueRef.current
+      if (!hasSignature && pending?.estimateId === id && !(await pending.saved)) {
+        toast.error(tRef.current('Save your latest changes before sharing.'))
+        return
+      }
+    } else if (isDirty && !(await runSave())) {
+      return
+    }
+    setShareRequest({ estimateId: id, editEpoch })
+  }, [conflictPending, isContentReadOnly, runSave])
+
+  useEffect(() => {
+    if (!shareRequest || handledShareRequestRef.current === shareRequest) return
+    handledShareRequestRef.current = shareRequest
+    // Wait for MARK_SAVED and any intervening edits to reach the reducer.
+    // A successful response can still belong to an older edit epoch.
+    if (state.id !== shareRequest.estimateId) return
+    if (state.isDirty || state.editEpoch !== shareRequest.editEpoch) {
+      toast.error(tRef.current('Save your latest changes before sharing.'))
+      return
+    }
     if (isContentReadOnly) {
       onSend?.()
       return
     }
-    const questions = reviewQuestions
     onSend?.({
       review: {
         unpriced: review.unpriced,
         priceChecks: review.priceChecks,
         pendingQuestions: review.pendingQuestions,
-        hadQuestions: questions.length > 0,
+        hadQuestions: reviewQuestions.length > 0,
         hasClient: !!client?.name?.trim(),
       },
       // Close the sheet (the card does it) and land on the first row to fix.
@@ -1015,7 +1077,7 @@ export function EstimateEditor({
         router.push(editEstimateHref(window.location.search, projectId), { scroll: false }),
       onAddClient: () => setSettingsOpen(true),
     })
-  }, [isContentReadOnly, state.isDirty, reviewQuestions, runSave, onSend, review, client, router, projectId])
+  }, [shareRequest, state.id, state.isDirty, state.editEpoch, isContentReadOnly, reviewQuestions, onSend, review, client, router, projectId])
 
   // Owner records the client's answer in-app. The server action returns the
   // DB-restamped updated_at; SET_CLIENT_RESPONSE adopts it so the next save

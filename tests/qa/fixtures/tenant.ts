@@ -9,7 +9,7 @@ const OWNED_COOKIE = 'xtimator_session'
 const COMPANY_COOKIE = 'active_company_id'
 const CAPTURE_BUCKETS = {
   audio: /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.(webm|mp4|ogg)$/i,
-  photos: /^(?:cover-)?[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.webp$/i,
+  photos: /^(?:(?:cover-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}-[0-9a-f]{64})\.webp$/i,
 }
 const STORAGE_PAGE_SIZE = 100
 type BrowserCookies = Parameters<BrowserContext['addCookies']>[0]

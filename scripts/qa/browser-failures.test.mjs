@@ -89,6 +89,38 @@ test('sanitized attachments never include exception texts, URLs or request failu
 const notifications = `${origin}/api/notifications/list?limit=20`
 const accessError = url => `Fetch API cannot load ${url} due to access control checks.`
 
+test('a Playwright navigation request issued before its frame exists keeps context failures active', () => {
+  const tracker = createBrowserFailureTracker(origin)
+  tracker.navigationRequest({
+    isNavigationRequest: () => true,
+    frame: () => { throw new Error('Frame for this navigation request is not available, because the request\nwas issued before the frame is created.') },
+  }, 10_000)
+  tracker.pageError(accessError(notifications), 10_100)
+  tracker.pageError('Unexpected browser exception', 10_100)
+  tracker.assetResponse(stylesheet, 'stylesheet', 500)
+  tracker.assetRequestFailed(script, 'script', 'Load failed')
+
+  assert.equal(tracker.summary().fatalCount, 4)
+})
+
+test('only navigation from an available main frame marks the teardown window', () => {
+  const page = { mainFrame: () => mainFrame }
+  const mainFrame = { page: () => page }
+  const subframe = { page: () => page }
+
+  for (const [frame, fatalCount] of [[mainFrame, 0], [subframe, 1]]) {
+    const tracker = createBrowserFailureTracker(origin)
+    tracker.navigationRequest({ isNavigationRequest: () => true, frame: () => frame }, 10_000)
+    tracker.pageError(accessError(notifications), 10_100)
+    assert.equal(tracker.summary().fatalCount, fatalCount)
+  }
+
+  const tracker = createBrowserFailureTracker(origin)
+  const unexpectedFrame = () => { throw new Error('Unexpected frame error') }
+  tracker.navigationRequest({ isNavigationRequest: () => false, frame: unexpectedFrame }, 10_000)
+  assert.throws(() => tracker.navigationRequest({ isNavigationRequest: () => true, frame: unexpectedFrame }), /Unexpected frame error/)
+})
+
 test('access-control pageerrors are nonfatal only when the same URL was observed cancelled, in either order', () => {
   const a = createBrowserFailureTracker(origin)
   a.assetRequestFailed(notifications, 'fetch', 'cancelled')

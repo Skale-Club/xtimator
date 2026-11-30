@@ -49,6 +49,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { demoGuardResponse } from '@/lib/demo/guard'
 import { mintUploadTicket } from '@/lib/storage/upload-ticket'
+import { MAX_UPLOAD_BYTES } from '@/lib/storage/upload-limits'
 import { NextResponse } from 'next/server'
 
 const mockCreateClient = vi.mocked(createClient)
@@ -98,6 +99,7 @@ function validBody(overrides: Record<string, unknown> = {}) {
     bucket: 'audio',
     projectId: PROJECT_ID,
     contentType: 'audio/webm;codecs=opus',
+    size: 5_000_000,
     ...overrides,
   }
 }
@@ -220,29 +222,28 @@ describe('POST /api/storage/upload-ticket', () => {
   })
 
   it('declared size over the audio limit -> 413, no auth work and mint not called', async () => {
-    const res = await POST(makeRequest(validBody({ size: 100 * 1024 * 1024 + 1 })))
+    const res = await POST(makeRequest(validBody({ size: MAX_UPLOAD_BYTES.audio + 1 })))
     expect(res.status).toBe(413)
     expect(mockMintUploadTicket).not.toHaveBeenCalled()
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
 
-  it('invalid size (negative / fractional / string) -> 400', async () => {
-    for (const size of [-1, 1.5, '10']) {
-      const res = await POST(makeRequest(validBody({ size })))
-      expect(res.status).toBe(400)
-    }
+  it.each([undefined, null, 0, -1, 1.5, '10'])('rejects invalid or missing size %s before auth and minting', async (size) => {
+    const res = await POST(makeRequest(validBody({ size })))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'size must be a positive integer' })
     expect(mockMintUploadTicket).not.toHaveBeenCalled()
+    expect(mockCreateClient).not.toHaveBeenCalled()
   })
 
-  it('size within the limit, or absent (older PWAs), is accepted', async () => {
-    for (const body of [validBody({ size: 5_000_000 }), validBody()]) {
-      mockCreateClient.mockResolvedValue(makeSupabaseMock({ projectRow: { id: PROJECT_ID } }).client as never)
-      mockGetActiveCompanyId.mockResolvedValue(COMPANY_ID)
-      mockDemoGuardResponse.mockResolvedValue(null)
-      mockMintUploadTicket.mockResolvedValue(SAMPLE_TICKET as never)
-      const res = await POST(makeRequest(body))
-      expect(res.status).toBe(200)
-    }
+  it.each([1, MAX_UPLOAD_BYTES.audio])('passes a valid size of %s bytes to the minter', async (size) => {
+    mockCreateClient.mockResolvedValue(makeSupabaseMock({ projectRow: { id: PROJECT_ID } }).client as never)
+
+    const res = await POST(makeRequest(validBody({ size })))
+
+    expect(res.status).toBe(200)
+    expect(mockMintUploadTicket).toHaveBeenCalledWith(expect.objectContaining({ size }))
   })
 
   it('missing/non-JSON body -> 400, mint not called', async () => {

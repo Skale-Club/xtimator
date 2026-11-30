@@ -109,6 +109,15 @@ const nextConfig: NextConfig = {
   // logger includes their arguments, so keep that logger disabled.
   logging: { serverFunctions: false },
   output: 'standalone',
+  // The native Sharp addon loads these companion libraries outside Node's
+  // module resolution. Include the libraries from the installed platform.
+  outputFileTracingIncludes: {
+    '/*': [
+      './node_modules/@img/sharp-win32-*/lib/*.dll',
+      './node_modules/@img/sharp-libvips-linux*/lib/*.so*',
+      './node_modules/@img/sharp-libvips-darwin-*/lib/*.dylib',
+    ],
+  },
   // Use the same production-source type boundary as the blocking CI check.
   // Test fixtures are checked separately by the existing advisory bare tsc step.
   typescript: { tsconfigPath: 'tsconfig.ci.json' },

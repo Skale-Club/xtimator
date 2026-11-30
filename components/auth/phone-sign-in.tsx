@@ -217,7 +217,8 @@ export function PhoneSignIn({ next = null, purpose = 'login', allowGoogle = true
   const codeStep = step === 'code' || step === 'email-code'
   const errorBox = error ? <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-center text-sm text-destructive">{error}</p> : null
   const noticeBox = notice ? <p role="status" className="text-center text-sm text-muted-foreground">{notice}</p> : null
-  const primary = 'h-12 w-full rounded-xl text-base font-semibold'
+  // Apply full contrast as soon as the form makes its submit actionable.
+  const primary = 'h-12 w-full rounded-xl text-base font-semibold transition-[background-color,box-shadow,transform,translate]'
   const recoveryLink = purpose === 'login' ? <button type="button" className="min-h-10 w-full text-sm text-primary underline-offset-4 hover:underline focus-visible:underline" disabled={busy} onClick={startRecovery}>Recover existing account</button> : null
 
   if (codeStep) return <form onSubmit={submit} className="space-y-4">

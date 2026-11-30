@@ -729,7 +729,9 @@ const MUTATION_BOUNDARY_MANIFEST: Coverage[] = [
   ...guarded('app/api/webhooks/stripe/route.ts', 'assertCompanyWritable', ['POST'], [
     { path: 'lib/billing/stripe-event-processing.ts', symbol: 'processVerifiedStripeEvent' },
   ]),
-  ...guarded('app/api/webhooks/twilio/route.ts', 'assertCompanyWritable', ['POST']),
+  ...excepted('app/api/webhooks/twilio/route.ts', 'machine-signed',
+    'Twilio signature checked before the service-only consent RPC',
+    'The atomic SQL function excludes configured and registered demo companies; executable SQL tests verify the boundary.', ['POST']),
   ...excepted(
     'app/api/webhooks/whatsapp/route.ts',
     'machine-signed',
@@ -929,6 +931,7 @@ const MUTATION_BOUNDARY_MANIFEST: Coverage[] = [
   ...guarded('lib/actions/photo.ts', 'assertWritable', [
     'createPhoto',
     'deletePhoto',
+    'removeCapturePhoto',
     'reorderPhotos',
     'updatePhotoCaption',
     'uploadProjectPhoto',
@@ -1330,19 +1333,7 @@ describe('Phase 180 mutation-boundary census', () => {
       'app/api/webhooks/twilio/route.ts',
       'POST',
       'verifyTwilioSignature',
-      'assertCompanyWritable',
-    )
-    expectCallBefore(
-      'app/api/webhooks/twilio/route.ts',
-      'POST',
-      'assertCompanyWritable',
-      'update',
-    )
-    expectCallBefore(
-      'app/api/webhooks/twilio/route.ts',
-      'POST',
-      'assertCompanyWritable',
-      'insert',
+      'rpc',
     )
     expectCallBefore(
       'lib/whatsapp/stage-inbound.ts',

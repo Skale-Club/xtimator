@@ -55,6 +55,20 @@ describe('getLegalPage', () => {
     createServiceClient.mockReturnValue(clientReturning({ data: row, error: null }))
     expect(await getLegalPage('privacy_policy')).toEqual(row)
   })
+
+  it('resolves the legacy contact placeholder without replacing custom legal wording', async () => {
+    const row = { id: 'privacy_policy', title: 'Custom policy', content: 'Custom conditions. Contact [your contact email].',
+      effective_date: '2026-01-01', updated_at: '2026-01-01', updated_by_email: null }
+    createServiceClient.mockReturnValue(clientReturning({ data: row, error: null }))
+    expect(await getLegalPage('privacy_policy')).toEqual({ ...row, content: 'Custom conditions. Contact support@xtimator.com.' })
+  })
+
+  it('preserves an explicitly configured custom contact', async () => {
+    const row = { id: 'terms_of_service', title: 'Terms', content: 'Contact legal@example.test.',
+      effective_date: null, updated_at: '2026-01-01', updated_by_email: null }
+    createServiceClient.mockReturnValue(clientReturning({ data: row, error: null }))
+    expect((await getLegalPage('terms_of_service')).content).toBe(row.content)
+  })
 })
 
 describe('fallback text', () => {

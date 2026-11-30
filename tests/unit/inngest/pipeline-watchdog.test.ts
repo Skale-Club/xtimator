@@ -66,15 +66,11 @@ type Attempt = {
   input_type: string | null
 }
 
-/**
- * Table-switch supabase mock (follows recording-early-return-events.test.ts's
- * convention). Distinguishes the two pipeline_events queries by inspecting the
- * `select()` args: a `{ count, head }` second arg means the "already marked"
- * head-count query; otherwise it's the "latest event" query.
- */
+type JournalEvent = { step: string; status: string; error_code?: string; created_at?: string; metadata?: Record<string, unknown> }
+
 function makeSvc(params: {
   attempts: Attempt[]
-  latestEventFor: Record<string, { step: string; status: string } | undefined>
+  latestEventFor: Record<string, JournalEvent | JournalEvent[] | undefined>
   alreadyMarkedFor?: Set<string>
 }) {
   const { attempts, latestEventFor, alreadyMarkedFor = new Set<string>() } = params
@@ -96,28 +92,16 @@ function makeSvc(params: {
 
     if (table === 'pipeline_events') {
       return {
-        select: vi.fn().mockImplementation((_cols: string, opts?: { count?: string }) => {
-          if (opts?.count) {
-            // "already marked" head-count query: .eq(attempt_id).eq(error_code)
-            return {
-              eq: vi.fn().mockImplementation((_c1: string, attemptId: string) => ({
-                eq: vi.fn().mockResolvedValue({
-                  count: alreadyMarkedFor.has(attemptId) ? 1 : 0,
-                }),
-              })),
+        select: () => ({ eq: (_key: string, attemptId: string) => ({ eq: () => ({
+          order: async () => {
+            const fixture = latestEventFor[attemptId]
+            const data = Array.isArray(fixture) ? [...fixture] : fixture ? [fixture] : []
+            if (alreadyMarkedFor.has(attemptId)) {
+              data.push({ step: 'transcribe', status: 'failed', error_code: 'watchdog_timeout' })
             }
-          }
-          // "latest event" query: .eq(attempt_id).order(created_at desc).limit(1)
-          return {
-            eq: vi.fn().mockImplementation((_c: string, attemptId: string) => ({
-              order: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue({
-                  data: latestEventFor[attemptId] ? [latestEventFor[attemptId]] : [],
-                }),
-              }),
-            })),
-          }
-        }),
+            return { data }
+          },
+        }) }) }),
       }
     }
 
@@ -192,6 +176,22 @@ describe('260707-hhp: sweepStuckAttempts', () => {
     expect(result).toEqual({ candidates: 1, marked: 0 })
     expect(mockRecordPipelineEvent).not.toHaveBeenCalled()
     expect(mockNotifyOps).not.toHaveBeenCalled()
+  })
+
+  it('marks the stale Retry request even when the original request already timed out and later succeeded', async () => {
+    const attempt = makeAttempt({}, now)
+    const latestEventFor = { 'attempt-1': [
+      { step: 'transcribe', status: 'started', metadata: { requestId: 'original' } },
+      { step: 'transcribe', status: 'failed', error_code: 'watchdog_timeout', metadata: { requestId: 'original' } },
+      { step: 'transcribe', status: 'started', created_at: attempt.last_at, metadata: { requestId: 'retry' } },
+      { step: 'generate_estimate', status: 'succeeded', metadata: { requestId: 'original' } },
+    ] }
+    const svc = makeSvc({ attempts: [attempt], latestEventFor })
+
+    expect(await sweepStuckAttempts({ svc: svc as never, now })).toEqual({ candidates: 1, marked: 1 })
+    expect(mockRecordPipelineEvent).toHaveBeenCalledWith(expect.objectContaining({
+      requestId: 'retry', errorCode: 'watchdog_timeout', metadata: { stalledSince: attempt.last_at },
+    }))
   })
 
   it('skips a "done" attempt (latest event succeeded on generate_estimate)', async () => {

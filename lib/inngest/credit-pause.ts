@@ -49,6 +49,7 @@ export type PauseContext = {
   companyId: string
   projectId: string
   attemptId: string
+  requestId?: string
   inputType: PipelineInputType
   ownerUserId: string | null
   /** The step the run is about to take. */
@@ -101,6 +102,7 @@ export async function continueOrPauseForCredits(
     const expiresAt = new Date(pausedAt + days * 86_400_000).toISOString()
     await recordPipelineEvent({
       attemptId: ctx.attemptId,
+      requestId: ctx.requestId,
       inputType: ctx.inputType,
       step: 'generate_estimate',
       status: 'started',
@@ -145,6 +147,7 @@ export async function continueOrPauseForCredits(
       await step.run(`credits-resume-${ctx.next}`, async () => {
         await recordPipelineEvent({
           attemptId: ctx.attemptId,
+          requestId: ctx.requestId,
           inputType: ctx.inputType,
           step: 'generate_estimate',
           status: 'started',
@@ -161,6 +164,7 @@ export async function continueOrPauseForCredits(
   await step.run(`credits-expired-${ctx.next}`, async () => {
     await recordPipelineEvent({
       attemptId: ctx.attemptId,
+      requestId: ctx.requestId,
       inputType: ctx.inputType,
       step: 'generate_estimate',
       status: 'failed',

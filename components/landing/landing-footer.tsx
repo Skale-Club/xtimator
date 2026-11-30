@@ -36,7 +36,7 @@ export function LandingFooter({ appName, logoUrl, onOpenAuth, showStoreBadge = t
 
           <div className="grid grid-cols-2 gap-6 sm:contents">
             <div>
-              <h4 className="text-sm font-semibold text-white">Product</h4>
+              <h2 className="text-sm font-semibold text-white">Product</h2>
               <ul className="mt-4 sm:mt-6 space-y-1 text-sm text-muted-foreground">
                 <li>
                   <Link href="/#features" className="inline-block py-1.5 transition-colors hover:text-white">Features</Link>
@@ -57,7 +57,7 @@ export function LandingFooter({ appName, logoUrl, onOpenAuth, showStoreBadge = t
             </div>
 
             <div>
-              <h4 className="text-sm font-semibold text-white">Legal</h4>
+              <h2 className="text-sm font-semibold text-white">Legal</h2>
               <ul className="mt-4 sm:mt-6 space-y-1 text-sm text-muted-foreground">
                 <li>
                   <Link href="/privacy-policy" className="inline-block py-1.5 transition-colors hover:text-white">Privacy Policy</Link>

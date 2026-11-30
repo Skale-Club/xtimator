@@ -8,7 +8,7 @@ import { analyzePhotosJob } from '@/lib/inngest/functions/analyze-photos'
  *
  * Plan 67-02 delivers lib/inngest/functions/analyze-photos.ts. Contract:
  *   - createFunction id = 'analyze-photos'
- *   - idempotency CEL = 'event.data.requestId'
+ *   - idempotency is scoped to the company, project, and request ID
  *   - One step.run per photo (id pattern `vision-${photoId}`) — independently retriable
  *   - recordUsage wrapped in a final step.run('record-usage', ...)
  *
@@ -28,10 +28,10 @@ type FnInternals = {
 }
 
 describe('INNGEST-04 + INNGEST-06: analyzePhotosJob', () => {
-  it('is created with id "analyze-photos" and idempotency: "event.data.requestId"', () => {
+  it('deduplicates a photo analysis request within its company and project', () => {
     const fn = analyzePhotosJob as unknown as FnInternals
     expect(fn.opts.id).toBe('analyze-photos')
-    expect(fn.opts.idempotency).toBe('event.data.requestId')
+    expect(fn.opts.idempotency).toBe('event.data.companyId + "-" + event.data.projectId + "-" + event.data.requestId')
     expect(fn.opts.retries).toBe(2)
   })
 

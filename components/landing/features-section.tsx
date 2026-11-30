@@ -1,17 +1,19 @@
 'use client'
 
-import Image from 'next/image'
 import { BrainCircuit, FileBadge2, Link2, Smartphone, type LucideIcon } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
+import { LandingImage } from '@/components/landing/landing-image'
 import { Ticker } from '@/components/landing/ticker'
 
 const ICON_MAP: Record<string, LucideIcon> = { BrainCircuit, FileBadge2, Link2, Smartphone }
+const FEATURE_GRID_IMAGE_SIZES = '(min-width: 1152px) 256px, calc((100vw - 128px) / 4)'
+const FEATURE_STATIC_IMAGE_SIZES = '(min-width: 672px) 296px, (min-width: 640px) calc((100vw - 80px) / 2), calc(100vw - 48px)'
 
 type ImagePosition = { scale: number; x: number; y: number }
 type Feature = { icon: string; title: string; description: string; benefit: string; imageUrl?: string | null; imagePosition?: ImagePosition | null }
 
-function FeatureCard({ feature }: { feature: Feature }) {
+function FeatureCard({ feature, imageSizes }: { feature: Feature; imageSizes: string }) {
   const Icon = ICON_MAP[feature.icon] ?? BrainCircuit
   return (
     <Card
@@ -32,14 +34,11 @@ function FeatureCard({ feature }: { feature: Feature }) {
                 : undefined
             }
           >
-            <Image
+            <LandingImage
               src={feature.imageUrl}
               alt=""
               fill
-              // Skip /_next/image — the self-hosted optimizer intermittently fails
-              // (no sharp), which made these feature images vanish.
-              unoptimized
-              sizes="(max-width: 719px) 80vw, (max-width: 1023px) 45vw, 360px"
+              sizes={imageSizes}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               style={
                 feature.imagePosition
@@ -105,7 +104,7 @@ export function FeaturesSection({ features }: { features: Feature[] }) {
               transition={{ duration: 0.5, delay: i * 0.1, ease: 'easeOut' }}
               className="h-full"
             >
-              <FeatureCard feature={f} />
+              <FeatureCard feature={f} imageSizes={FEATURE_GRID_IMAGE_SIZES} />
             </motion.div>
           ))}
         </div>
@@ -116,7 +115,7 @@ export function FeaturesSection({ features }: { features: Feature[] }) {
         {reduce ? (
           <div className="mx-auto max-w-2xl px-6 sm:px-8">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {features.map((f, i) => <FeatureCard key={i} feature={f} />)}
+              {features.map((f, i) => <FeatureCard key={i} feature={f} imageSizes={FEATURE_STATIC_IMAGE_SIZES} />)}
             </div>
           </div>
         ) : (
@@ -124,7 +123,7 @@ export function FeaturesSection({ features }: { features: Feature[] }) {
           <Ticker halfWidth={features.length * 304}>
             {ticker.map((f, i) => (
               <div key={i} className="w-72 shrink-0 px-2 py-1">
-                <FeatureCard feature={f} />
+                <FeatureCard feature={f} imageSizes="272px" />
               </div>
             ))}
           </Ticker>

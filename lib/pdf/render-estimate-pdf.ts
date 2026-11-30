@@ -15,9 +15,8 @@
 //
 // Split into two functions so the download route's ETag 304 short-circuit
 // stays cheap: resolveEstimatePdfContext() does only the DB reads needed to
-// compute a cache key (estimate + signature-snapshot lookup + template
-// resolution — no photos, no preparedBy, no render). renderEstimatePdf()
-// does the full, expensive render and accepts an optional pre-resolved
+// compute a cache key, including any live document identity. renderEstimatePdf()
+// resolves image assets and renders the PDF, accepting an optional pre-resolved
 // `context` to avoid re-fetching when the caller already has one.
 
 import { createElement } from 'react'
@@ -48,7 +47,7 @@ import { computePageBreaks } from '@/lib/estimate/pagination/engine'
 import { computeEstimatePageConstraints } from '@/lib/estimate/pagination/page-constraints'
 import { deriveDepositDisplay } from '@/lib/estimate/deposit-display'
 import { resolvePresentationSettings } from '@/lib/estimate/presentation-settings'
-import { pdfRenderKeySuffix } from '@/lib/pdf/pdf-cache-key'
+import { pdfRenderKeySuffix, type PdfRenderIdentity } from '@/lib/pdf/pdf-cache-key'
 
 // Registry-keyed lookup — NOT if/else. Matches app/api/estimates/[id]/pdf/route.ts's
 // existing PDF_TEMPLATE_COMPONENTS map exactly (kept local here so this module
@@ -60,7 +59,7 @@ const PDF_TEMPLATE_COMPONENTS: Record<EstimateTemplateId, typeof EstimatePDF> = 
 
 type EstimateContextResult = NonNullable<Awaited<ReturnType<typeof getEstimateWithContext>>>
 
-export interface EstimatePdfContext {
+export interface EstimatePdfContext extends PdfRenderIdentity {
   templateId: EstimateTemplateId
   estimateLanguage: EstimateLanguage
   contentKey: string
@@ -75,13 +74,11 @@ export interface EstimatePdfContext {
   /** Evidence behind the signature (IP, device, fingerprint) for the certificate page.
    *  null = unsigned, or signed before evidence existed: no certificate page. */
   signatureEvidence: SignatureEvidence | null
-  project: EstimateContextResult['project']
   /** NonNullable: the `if (!result || !result.company) return null` guard in
    * resolveEstimatePdfContext already makes this sound at runtime, but that
    * narrowing doesn't propagate through indexed access alone — the wrapper
    * is required for strict-mode `company.owner_name` reads downstream. */
   company: NonNullable<EstimateContextResult['company']>
-  projectName: string
 }
 
 export interface RenderEstimatePdfResult {
@@ -93,9 +90,9 @@ export interface RenderEstimatePdfResult {
 
 /**
  * Cheap phase: resolves the estimate, applies the TRUST-01 signed-snapshot
- * overlay, and computes the template id + cache key. No photo signed-URL
- * resolution, no preparedBy lookup, no renderToBuffer — safe to call before
- * deciding whether an ETag 304 makes the expensive render unnecessary.
+ * overlay, and computes the template id and cache key from the same identity
+ * passed to the renderer. Image resolution and renderToBuffer wait until
+ * the caller knows a 304 cannot serve the request.
  */
 export async function resolveEstimatePdfContext(
   estimateId: string,
@@ -117,15 +114,29 @@ export async function resolveEstimatePdfContext(
     ? rawTemplateId
     : DEFAULT_ESTIMATE_TEMPLATE_ID
   const estimateLanguage = isSupportedLanguage(estimate.language) ? estimate.language : 'en'
-  // Content version + the render inputs updated_at cannot see: company branding, attached
-  // photos and the build (a deploy can change the PDF layout).
+  const clientRaw = project?.client
+  const creatorId = estimate.created_by_user_id
+  const ownerName = company.owner_name ?? null
+  const preparedBy = estimate.signedIdentity
+    ? estimate.signedIdentity.preparedBy
+    : creatorId
+      ? await loadSigningPreparedBy(requireServiceClient(), estimate.company_id, creatorId, ownerName)
+      : ownerName
+  const identity: PdfRenderIdentity = {
+    projectName: project?.name ?? 'Untitled Project',
+    projectType: project?.project_type ?? null,
+    client: Array.isArray(clientRaw) ? clientRaw[0] ?? null : clientRaw ?? null,
+    preparedBy,
+  }
+
   const baseKey =
     signatureRow && signatureRow.signed_content
       ? `sig-${signatureRow.id}-${signatureRow.signed_at}`
       : `est-${estimate.id}-${estimate.updated_at}`
-  const contentKey = `${baseKey}-${pdfRenderKeySuffix(company, estimate.attachedPhotos)}`
+  const contentKey = `${baseKey}-${pdfRenderKeySuffix(company, estimate.attachedPhotos, identity)}`
 
   return {
+    ...identity,
     templateId,
     estimateLanguage,
     contentKey,
@@ -133,18 +144,14 @@ export async function resolveEstimatePdfContext(
     estimate,
     signature,
     signatureEvidence,
-    project,
     company,
-    projectName: project?.name ?? 'Untitled Project',
   }
 }
 
 /**
- * Full render: preparedBy lookup + per-photo signed-URL pre-resolution +
- * renderToBuffer. Pass a pre-resolved `context` (from
- * resolveEstimatePdfContext) to skip re-fetching — used by the download
- * route after its ETag check misses. `send/route.ts` and
- * `pdf-delivery.ts` call this with no `context` (no caching need there).
+ * Full render: image resolution and renderToBuffer. The download route
+ * reuses its resolved context after checking the ETag. Send and WhatsApp
+ * callers load the context here.
  */
 export async function renderEstimatePdf(
   estimateId: string,
@@ -153,17 +160,10 @@ export async function renderEstimatePdf(
 ): Promise<RenderEstimatePdfResult | null> {
   const context = opts?.context ?? (await resolveEstimatePdfContext(estimateId, supabase))
   if (!context) return null
-  const { estimate, signature, signatureEvidence, company, project, templateId, estimateLanguage, contentKey, projectName } = context
-
-  const clientRaw = project?.client
-  const client = Array.isArray(clientRaw) ? (clientRaw[0] ?? null) : (clientRaw ?? null)
-  const projectType = project?.project_type ?? null
-
-  const preparedBy = estimate.signedIdentity
-    ? estimate.signedIdentity.preparedBy
-    : estimate.created_by_user_id
-      ? await loadSigningPreparedBy(requireServiceClient(), estimate.company_id, estimate.created_by_user_id, company.owner_name ?? null)
-      : company.owner_name ?? null
+  const {
+    estimate, signature, signatureEvidence, company, templateId, estimateLanguage,
+    contentKey, projectName, projectType, client, preparedBy,
+  } = context
 
   // Resolve attached photos server-side BEFORE constructing the element tree
   // (Pitfall 9 — pre-resolve-then-render).
