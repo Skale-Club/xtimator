@@ -9,6 +9,9 @@
  *    filters and sort live in a bottom sheet, so the toolbar costs 36px;
  *  - an active filter is always visible (chips on the phone, a result count
  *    with "Clear filters" on both), so a narrowed list is never a mystery.
+ * Lists with many filters (projects) use the panel variant: search plus a
+ * "Filters" button on every width (popover from sm up, bottom sheet on phones)
+ * and the chips always shown.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpDown, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
@@ -24,6 +27,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BottomSheetCloseButton, BottomSheetContent } from '@/components/ui/bottom-sheet'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useIsPhone } from '@/components/ui/use-is-phone'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { cn } from '@/lib/utils'
 
@@ -165,11 +170,45 @@ export function ListSortMenu({ options, value, onChange, className }: {
   )
 }
 
-/** Phone only: the "Filters" button and the bottom sheet it opens. */
+/** One labelled group of the Filters panel. */
+export function FilterSection({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2" aria-label={label}>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground/80">{label}</h3>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </section>
+  )
+}
+
+/** A toggle chip of the Filters panel. */
+export function FilterChoice({ selected, onClick, children }: {
+  selected: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+        selected
+          ? 'border-primary bg-primary/25 font-medium text-foreground'
+          : 'border-field-border bg-field text-foreground hover:border-field-border-hover',
+      )}
+    >
+      {selected && <Check className="size-3.5 text-primary" strokeWidth={3} aria-hidden />}
+      {children}
+    </button>
+  )
+}
+
+/** The "Filters" button and what it opens: a bottom sheet, or (`popover`) a panel beside the button from sm up. */
 export function ListFiltersSheet({
   tabs, tabValue, onTabChange, tabsLabel,
   sortOptions, sortValue, onSortChange,
-  extraFilters, activeCount, resultCount, onClear, className,
+  extraFilters, activeCount, resultCount, onClear, className, popover = false,
 }: {
   tabs?: readonly ListOption[]
   tabValue?: string
@@ -183,32 +222,90 @@ export function ListFiltersSheet({
   resultCount: number
   onClear?: () => void
   className?: string
+  popover?: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const choice = (selected: boolean) => cn(
-    'flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors',
-    selected ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-border text-foreground hover:bg-accent',
+  const isPhone = useIsPhone()
+  const asPopover = popover && !isPhone
+
+  const trigger = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={asPopover ? undefined : () => setOpen(true)}
+      className={cn(TOOLBAR_CONTROL, 'relative px-3 font-normal', className)}
+      aria-label={activeCount ? `${t('Filters')} (${activeCount})` : t('Filters')}
+    >
+      <SlidersHorizontal className="size-4" aria-hidden />
+      <span>{t('Filters')}</span>
+      {activeCount > 0 && (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
+          {activeCount}
+        </span>
+      )}
+    </Button>
   )
+
+  const body = (
+    <>
+      {tabs && tabs.length > 0 && onTabChange && (
+        <FilterSection label={tabsLabel ?? t('Status')}>
+          {tabs.map((tab) => (
+            <FilterChoice key={tab.value} selected={tab.value === tabValue} onClick={() => onTabChange(tab.value)}>
+              {tab.label}
+            </FilterChoice>
+          ))}
+        </FilterSection>
+      )}
+      {extraFilters && <div className={popover ? 'space-y-5' : 'space-y-2'}>{extraFilters}</div>}
+      {sortOptions && sortOptions.length > 0 && onSortChange && (
+        <FilterSection label={t('Sort by')}>
+          {sortOptions.map((o) => (
+            <FilterChoice key={o.value} selected={o.value === sortValue} onClick={() => onSortChange(o.value)}>
+              {o.label}
+            </FilterChoice>
+          ))}
+        </FilterSection>
+      )}
+    </>
+  )
+
+  const footer = (
+    <>
+      {onClear && activeCount > 0 && (
+        <Button type="button" variant="outline" className="h-11 flex-1 rounded-lg border-field-border bg-field" onClick={onClear}>
+          {t('Clear filters')}
+        </Button>
+      )}
+      <Button type="button" className="h-11 flex-1 rounded-lg" onClick={() => setOpen(false)}>
+        {resultCount === 1 ? t('Show 1 result') : t('Show {n} results').replace('{n}', String(resultCount))}
+      </Button>
+    </>
+  )
+
+  if (asPopover) {
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          aria-label={t('Filters')}
+          className="flex max-h-[min(760px,var(--radix-popover-content-available-height))] w-[400px] flex-col rounded-xl border-field-border p-0 shadow-xl"
+        >
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">{body}</div>
+          <div className="flex shrink-0 flex-row gap-2 border-t border-field-border p-3">{footer}</div>
+        </PopoverContent>
+      </Popover>
+    )
+  }
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-        className={cn(TOOLBAR_CONTROL, 'relative px-3 font-normal', className)}
-        aria-label={activeCount ? `${t('Filters')} (${activeCount})` : t('Filters')}
-      >
-        <SlidersHorizontal className="size-4" aria-hidden />
-        <span>{t('Filters')}</span>
-        {activeCount > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
-            {activeCount}
-          </span>
-        )}
-      </Button>
+      {trigger}
       <Dialog open={open} onOpenChange={setOpen}>
         {/* The app's bottom sheet on phones (handle, drag to resize or close, X);
             a centred 448px card from sm up, so it never stretches across a tablet. */}
@@ -222,44 +319,9 @@ export function ListFiltersSheet({
             <DialogDescription className="sr-only">{t('Filter and sort this list')}</DialogDescription>
           </DialogHeader>
           <div data-sheet-body="" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
-            {tabs && tabs.length > 0 && onTabChange && (
-              <section className="space-y-2">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{tabsLabel ?? t('Status')}</h3>
-                <div className="flex flex-wrap gap-2">
-                  {tabs.map((tab) => (
-                    <button key={tab.value} type="button" aria-pressed={tab.value === tabValue} onClick={() => onTabChange(tab.value)} className={choice(tab.value === tabValue)}>
-                      {tab.value === tabValue && <Check className="size-3.5" aria-hidden />}
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-            {extraFilters && <section className="space-y-2">{extraFilters}</section>}
-            {sortOptions && sortOptions.length > 0 && onSortChange && (
-              <section className="space-y-2">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('Sort by')}</h3>
-                <div className="flex flex-wrap gap-2">
-                  {sortOptions.map((o) => (
-                    <button key={o.value} type="button" aria-pressed={o.value === sortValue} onClick={() => onSortChange(o.value)} className={choice(o.value === sortValue)}>
-                      {o.value === sortValue && <Check className="size-3.5" aria-hidden />}
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
+            {body}
           </div>
-          <div className="flex shrink-0 flex-row gap-2 border-t border-border px-5 pt-3 pb-4">
-            {onClear && activeCount > 0 && (
-              <Button type="button" variant="ghost" className="h-11 flex-1 rounded-lg" onClick={onClear}>
-                {t('Clear filters')}
-              </Button>
-            )}
-            <Button type="button" className="h-11 flex-1 rounded-lg" onClick={() => setOpen(false)}>
-              {resultCount === 1 ? t('Show 1 result') : t('Show {n} results').replace('{n}', String(resultCount))}
-            </Button>
-          </div>
+          <div className="flex shrink-0 flex-row gap-2 border-t border-field-border px-5 pt-3 pb-4">{footer}</div>
         </BottomSheetContent>
       </Dialog>
     </>
@@ -271,11 +333,14 @@ export function ListFiltersSheet({
  * list: removable chips (phone; desktop already shows the tabs and filter
  * buttons themselves), "3 of 12" and "Clear filters".
  */
-export function ListFilterSummary({ chips, shown, total, onClear }: {
+export function ListFilterSummary({ chips, shown, total, onClear, alwaysShowChips = false }: {
   chips: readonly ActiveFilter[]
   shown: number
   total: number
-  onClear: () => void
+  /** Omit to show the chips alone. */
+  onClear?: () => void
+  /** Panel lists: the filters are not on the toolbar, so the chips show on desktop too. */
+  alwaysShowChips?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -286,17 +351,24 @@ export function ListFilterSummary({ chips, shown, total, onClear }: {
           type="button"
           onClick={chip.onRemove}
           aria-label={`${t('Remove filter')}: ${chip.label}`}
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 pl-2 pr-1.5 font-medium text-primary lg:hidden"
+          className={cn(
+            'inline-flex h-7 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 pl-2 pr-1.5 font-medium text-primary',
+            !alwaysShowChips && 'lg:hidden',
+          )}
         >
           {chip.label}
           <X className="size-3" aria-hidden />
         </button>
       ))}
-      <span className="tabular-nums">{t('{shown} of {total}').replace('{shown}', String(shown)).replace('{total}', String(total))}</span>
-      <span aria-hidden>·</span>
-      <button type="button" onClick={onClear} className="font-medium text-foreground underline-offset-4 hover:underline">
-        {t('Clear filters')}
-      </button>
+      {onClear && (
+        <>
+          <span className="tabular-nums">{t('{shown} of {total}').replace('{shown}', String(shown)).replace('{total}', String(total))}</span>
+          <span aria-hidden>·</span>
+          <button type="button" onClick={onClear} className="font-medium text-foreground underline-offset-4 hover:underline">
+            {t('Clear filters')}
+          </button>
+        </>
+      )}
     </div>
   )
 }

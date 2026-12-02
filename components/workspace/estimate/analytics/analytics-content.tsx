@@ -5,16 +5,12 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Eye,
   Flame,
   Mail,
   MailOpen,
   MessageSquare,
   Phone,
-  Snowflake,
-  Sun,
   XCircle,
-  type LucideIcon,
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -54,16 +50,14 @@ import {
   FunnelRow,
   OpensPerDayChart,
   PHONE_COLOR,
-  ProgressRing,
 } from './analytics-charts'
 
 const TIMELINE_PREVIEW = 12
 const MOST_READ_ITEMS = 5
 const TOP_REASONS = 3
 
-/** Who to follow up with. Each channel shows only when the client has it. */
+/** How to reach the client. Each channel shows only when the client has it. */
 export interface AnalyticsContact {
-  name?: string | null
   phone?: string | null
   email?: string | null
 }
@@ -75,12 +69,7 @@ export interface AnalyticsContact {
 export function AnalyticsSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy="true" data-testid="analytics-skeleton">
-      <Skeleton className="h-36 w-full rounded-[var(--radius-lg)] sm:h-32" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[96px] rounded-[var(--radius-lg)]" />
-        ))}
-      </div>
+      <Skeleton className="h-[188px] w-full rounded-[var(--radius-lg)] lg:h-[108px]" />
       <div className="grid gap-4 lg:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-56 rounded-[var(--radius-lg)]" />
@@ -121,66 +110,8 @@ function EmptyState() {
 }
 
 // ---------------------------------------------------------------------------
-// Interest badge (also used by the status sheet)
+// Contact buttons (drawer header)
 // ---------------------------------------------------------------------------
-
-const LEVEL_LABEL: Record<Exclude<InterestLevel, 'none'>, string> = {
-  hot: 'Hot',
-  warm: 'Warm',
-  cold: 'Cold',
-}
-
-export function InterestBadge({ level }: { level: Exclude<InterestLevel, 'none'> }) {
-  const { t } = useTranslation()
-  const label = t(LEVEL_LABEL[level])
-  if (level === 'hot') {
-    return (
-      <Badge variant="danger" className="gap-1 px-3 py-1 text-[13px]">
-        <Flame aria-hidden />
-        {label}
-      </Badge>
-    )
-  }
-  if (level === 'warm') {
-    return (
-      <Badge variant="warning" className="px-3 py-1 text-[13px]">
-        {label}
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant="outline" className="px-3 py-1 text-[13px] text-muted-foreground">
-      {label}
-    </Badge>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Verdict card
-// ---------------------------------------------------------------------------
-
-type VerdictKind = 'hot' | 'warm' | 'cold' | 'none' | 'answered'
-
-const VERDICT_HEADLINE: Record<Exclude<VerdictKind, 'answered'>, string> = {
-  hot: 'Hot, a good moment to follow up',
-  warm: 'Warm, keep an eye on it',
-  cold: 'Cold, a friendly check-in could help',
-  none: 'Not opened yet',
-}
-
-const VERDICT_ICON: Record<VerdictKind, { icon: LucideIcon; tone: string }> = {
-  hot: { icon: Flame, tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' },
-  warm: { icon: Sun, tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' },
-  cold: { icon: Snowflake, tone: 'bg-sky-500/15 text-sky-600 dark:text-sky-400' },
-  none: { icon: Eye, tone: 'bg-muted text-muted-foreground' },
-  answered: { icon: CheckCircle2, tone: 'bg-muted text-muted-foreground' },
-}
-
-const METER_FILL: Record<'cold' | 'warm' | 'hot', string> = {
-  cold: 'bg-sky-500',
-  warm: 'bg-amber-500',
-  hot: 'bg-orange-500',
-}
 
 function phoneHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, '')}`
@@ -190,175 +121,174 @@ function smsHref(phone: string): string {
   return `sms:${phone.replace(/[^\d+]/g, '')}`
 }
 
-function Meter({ level }: { level: 'cold' | 'warm' | 'hot' }) {
+/** Call, Text and Email as round icon buttons, beside the client's name. */
+export function ContactButtons({ phone, email }: AnalyticsContact) {
   const { t } = useTranslation()
-  const steps = ['cold', 'warm', 'hot'] as const
+  const tel = phone?.trim() || null
+  const mail = email?.trim() || null
+  if (!tel && !mail) return null
+  const links = [
+    ...(tel ? [{ href: phoneHref(tel), label: t('Call'), Icon: Phone }, { href: smsHref(tel), label: t('Text'), Icon: MessageSquare }] : []),
+    ...(mail ? [{ href: `mailto:${mail}`, label: t('Email'), Icon: Mail }] : []),
+  ]
   return (
-    <div className="flex w-full max-w-[260px] gap-1.5" role="img" aria-label={t(LEVEL_LABEL[level])} data-testid="interest-meter">
-      {steps.map((step) => (
-        <div key={step} className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className={cn('h-1.5 rounded-full', step === level ? METER_FILL[step] : 'bg-muted')} />
-          <span
-            className={cn(
-              'text-[11px] leading-none',
-              step === level ? 'font-medium text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            {t(LEVEL_LABEL[step])}
+    <div className="flex shrink-0 items-center" data-testid="analytics-contact">
+      {links.map(({ href, label, Icon }) => (
+        <a
+          key={label}
+          href={href}
+          aria-label={label}
+          title={label}
+          className="group flex size-10 items-center justify-center rounded-full focus:outline-none"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full border border-field-border text-foreground transition-colors group-hover:bg-accent group-focus-visible:ring-2 group-focus-visible:ring-ring">
+            <Icon className="size-4" aria-hidden />
           </span>
-        </div>
+        </a>
       ))}
     </div>
   )
 }
 
-function VerdictCard({
+// ---------------------------------------------------------------------------
+// Client interest
+// ---------------------------------------------------------------------------
+
+type Level = Exclude<InterestLevel, 'none'>
+
+const LEVELS: readonly Level[] = ['cold', 'warm', 'hot']
+
+const LEVEL_LABEL: Record<Level, string> = { hot: 'Hot', warm: 'Warm', cold: 'Cold' }
+
+// The text stays `foreground`: `dark:` follows the device, not the app theme, so
+// a tinted text would lose contrast whenever the two differ.
+const LEVEL_BADGE: Record<Level, string> = { cold: 'bg-sky-500/15', warm: 'bg-amber-500/15', hot: 'bg-orange-500/15' }
+
+const METER_FILL: Record<Level, string> = { cold: 'bg-sky-500', warm: 'bg-amber-500', hot: 'bg-orange-500' }
+
+/** Three segments that fill up to the level: cold 1, warm 2, hot 3. */
+function Meter({ level }: { level: Level }) {
+  const filled = LEVELS.indexOf(level) + 1
+  return (
+    <div className="flex gap-1.5" aria-hidden data-testid="interest-meter" data-level={level}>
+      {LEVELS.map((step, i) => (
+        <span key={step} className={cn('h-1.5 flex-1 rounded-full', i < filled ? METER_FILL[level] : 'bg-muted')} />
+      ))}
+    </div>
+  )
+}
+
+/** How interested the client looks and why; once answered, the answer. */
+function ClientInterest({
   analytics,
   answer,
-  contact,
+  className,
 }: {
   analytics: EstimateAnalytics
   answer: Answer | null
-  contact?: AnalyticsContact
+  className?: string
 }) {
   const { t } = useTranslation()
-  const opened = analytics.summary.opens > 0
-  const level = analytics.interest.level
-  const kind: VerdictKind = answer ? 'answered' : !opened || level === 'none' ? 'none' : level
-  const { icon: Icon, tone } = VERDICT_ICON[kind]
+  const level = !answer && analytics.summary.opens > 0 && analytics.interest.level !== 'none' ? analytics.interest.level : null
   const reasons = analytics.interest.reasons.slice(0, TOP_REASONS)
-
-  const phone = contact?.phone?.trim() || null
-  const email = contact?.email?.trim() || null
-  const canFollowUp = !answer && (phone || email)
-
-  let iconTone = tone
-  if (answer?.kind === 'accepted') iconTone = 'bg-[hsl(var(--success)/0.15)] text-[hsl(var(--success))]'
-  if (answer?.kind === 'declined') iconTone = 'bg-[hsl(var(--destructive-text)/0.12)] text-[hsl(var(--destructive-text))]'
-  const AnswerIcon = answer?.kind === 'declined' ? XCircle : Icon
+  const accepted = answer?.kind === 'accepted'
+  const AnswerIcon = accepted ? CheckCircle2 : XCircle
 
   return (
-    <Card className="gap-4 p-5 lg:col-span-2" data-testid="analytics-summary">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-4">
-          <span className={cn('flex size-[52px] shrink-0 items-center justify-center rounded-full', iconTone)}>
-            <AnswerIcon className="size-6" aria-hidden />
+    <Block
+      title={answer ? t('Answered') : t('Client interest')}
+      className={className}
+      testId="analytics-summary"
+      action={
+        level ? (
+          <Badge variant="outline" className={cn('gap-1.5 border-transparent px-2.5 py-0.5 text-[13px]', LEVEL_BADGE[level])}>
+            {level === 'hot' ? (
+              <Flame className="text-orange-500" aria-hidden />
+            ) : (
+              <span className={cn('size-2 rounded-full', METER_FILL[level])} aria-hidden />
+            )}
+            {t(LEVEL_LABEL[level])}
+          </Badge>
+        ) : answer ? null : (
+          <Badge variant="outline" className="px-2.5 py-0.5 text-[13px] text-muted-foreground">
+            {t('Not opened yet')}
+          </Badge>
+        )
+      }
+    >
+      {answer && (
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <AnswerIcon
+            className={cn('size-5 shrink-0', accepted ? 'text-[hsl(var(--success))]' : 'text-[hsl(var(--destructive-text))]')}
+            aria-hidden
+          />
+          <span>
+            {accepted ? t('Accepted') : t('Declined')} · {exactDateTime(answer.at)}
           </span>
-          <div className="flex min-w-0 flex-col gap-2.5">
-            <div className="flex flex-col gap-0.5">
-              <h3 className="text-lg font-semibold leading-snug tracking-tight">
-                {answer ? t('Answered') : t(VERDICT_HEADLINE[kind as Exclude<VerdictKind, 'answered'>])}
-              </h3>
-              {answer && (
-                <p className="text-sm text-muted-foreground">
-                  {answer.kind === 'accepted' ? t('Accepted') : t('Declined')} · {exactDateTime(answer.at)}
-                </p>
-              )}
-            </div>
-            {!answer && (kind === 'hot' || kind === 'warm' || kind === 'cold') && <Meter level={kind} />}
-            {reasons.length > 0 && (
-              <ul className="flex flex-col gap-1" aria-label={t('Why')}>
-                {reasons.map((reason) => (
-                  <li key={reason} className="flex items-start gap-1.5 text-[13px] leading-snug text-muted-foreground">
-                    <Check className="mt-0.5 size-3.5 shrink-0 text-foreground/70" aria-hidden />
-                    <span>{t(INTEREST_REASON_LABELS[reason])}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-        {canFollowUp && (
-          <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end" data-testid="analytics-followup">
-            {phone && (
-              <Button asChild variant="outline" size="sm" className="rounded-full">
-                <a href={phoneHref(phone)}>
-                  <Phone aria-hidden />
-                  {t('Call')}
-                </a>
-              </Button>
-            )}
-            {phone && (
-              <Button asChild variant="outline" size="sm" className="rounded-full">
-                <a href={smsHref(phone)}>
-                  <MessageSquare aria-hidden />
-                  {t('Text')}
-                </a>
-              </Button>
-            )}
-            {email && (
-              <Button asChild variant="outline" size="sm" className="rounded-full">
-                <a href={`mailto:${email}`}>
-                  <Mail aria-hidden />
-                  {t('Email')}
-                </a>
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    </Card>
+        </p>
+      )}
+      {level && <Meter level={level} />}
+      {reasons.length > 0 && (
+        <ul className="flex flex-col gap-2" aria-label={t('Why')}>
+          {reasons.map((reason) => (
+            <li key={reason} className="flex items-start gap-2 text-[13px] leading-snug text-muted-foreground">
+              <Check className="mt-0.5 size-3.5 shrink-0 text-foreground/70" aria-hidden />
+              <span>{t(INTEREST_REASON_LABELS[reason])}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Block>
   )
 }
 
 // ---------------------------------------------------------------------------
-// KPI tiles
+// Numbers
 // ---------------------------------------------------------------------------
 
-function Kpi({
-  label,
-  value,
-  sub,
-  aside,
-}: {
-  label: string
-  value: string
-  sub?: string
-  aside?: ReactNode
-}) {
+function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <Card className="min-w-0 gap-1.5 p-4" data-testid="analytics-kpi">
+    <div className="flex min-w-0 flex-col gap-1" data-testid="analytics-kpi">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 text-2xl font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]">{value}</span>
-        {aside}
-      </div>
+      <span className="text-xl font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]">{value}</span>
       {sub && <span className="text-xs leading-snug text-muted-foreground">{sub}</span>}
-    </Card>
+    </div>
   )
 }
 
-function KpiTiles({ analytics }: { analytics: EstimateAnalytics }) {
+/** The four numbers in one card: 2 x 2 on phones, one row on desktop. */
+function KpiStrip({ analytics }: { analytics: EstimateAnalytics }) {
   const { t } = useTranslation()
   const s = analytics.summary
   return (
-    <div className="grid grid-cols-2 gap-3 lg:col-span-2 lg:grid-cols-4">
+    <Card className="grid grid-cols-2 gap-x-4 gap-y-5 p-5 lg:col-span-2 lg:grid-cols-4">
       <Kpi
         label={t('Opens')}
         value={String(s.opens)}
         sub={s.uniqueVisitors === 1 ? t('by 1 person') : fill(t('by {n} people'), { n: s.uniqueVisitors })}
       />
       <Kpi
-        label={t('Reading time')}
-        value={s.totalSeconds > 0 ? formatDuration(s.totalSeconds) : '—'}
-        sub={
-          s.totalSeconds > 0 && s.realVisits > 0
-            ? fill(t('{time} per visit'), { time: formatDuration(s.avgSecondsPerVisit) })
-            : t('Not recorded yet')
-        }
-      />
-      <Kpi
-        label={t('Read to the end')}
-        value={`${s.readToEndVisits}/${s.opens}`}
-        sub={t('visits')}
-        aside={<ProgressRing ratio={s.opens > 0 ? s.readToEndVisits / s.opens : 0} />}
-      />
-      <Kpi
         label={t('Last opened')}
         value={s.lastViewedAt ? relativeAgo(s.lastViewedAt, t) : '—'}
         sub={s.lastViewedAt ? exactDateTime(s.lastViewedAt) : undefined}
       />
-    </div>
+      <Kpi
+        label={t('Reading time')}
+        value={s.totalSeconds > 0 ? formatDuration(s.totalSeconds) : '—'}
+        sub={
+          s.totalSeconds <= 0
+            ? t('Not recorded yet')
+            : s.realVisits > 0
+              ? fill(t('{time} per visit'), { time: formatDuration(s.avgSecondsPerVisit) })
+              : undefined
+        }
+      />
+      <Kpi
+        label={t('Read to the end')}
+        value={fill(t('{n} of {total}'), { n: s.readToEndVisits, total: s.opens })}
+        sub={t('visits')}
+      />
+    </Card>
   )
 }
 
@@ -371,14 +301,16 @@ function Block({
   action,
   children,
   className,
+  testId,
 }: {
   title: string
   action?: ReactNode
   children: ReactNode
   className?: string
+  testId?: string
 }) {
   return (
-    <Card className={cn('min-w-0 gap-4 p-5', className)}>
+    <Card className={cn('min-w-0 gap-4 p-5', className)} data-testid={testId}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">{title}</h3>
         {action}
@@ -450,6 +382,7 @@ function WhatTheyRead({
   return (
     <Block
       title={t('What they read')}
+      className="lg:col-span-2"
       action={
         <Button type="button" variant="link" size="sm" className="h-auto gap-1 p-0 text-[13px]" onClick={onOpenHeatmap}>
           {t('Open heatmap')}
@@ -743,30 +676,31 @@ export function AnalyticsBody({
   analytics,
   itemLabels,
   onOpenHeatmap,
-  contact,
 }: {
   analytics: EstimateAnalytics
   itemLabels: Record<string, string>
   onOpenHeatmap: () => void
-  contact?: AnalyticsContact
 }) {
   const opened = analytics.summary.opens > 0
   const answer = useMemo(() => currentAnswer(analytics.timeline), [analytics.timeline])
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <VerdictCard analytics={analytics} answer={answer} contact={contact} />
       {opened ? (
         <>
-          <KpiTiles analytics={analytics} />
+          <KpiStrip analytics={analytics} />
+          <ClientInterest analytics={analytics} answer={answer} />
           <OpensPerDay analytics={analytics} />
           <HowFarTheyGot analytics={analytics} answered={answer != null} />
-          <WhatTheyRead analytics={analytics} itemLabels={itemLabels} onOpenHeatmap={onOpenHeatmap} />
           <WhoOpenedIt analytics={analytics} />
+          <WhatTheyRead analytics={analytics} itemLabels={itemLabels} onOpenHeatmap={onOpenHeatmap} />
         </>
       ) : (
-        <div className="lg:col-span-2">
-          <EmptyState />
-        </div>
+        <>
+          <ClientInterest analytics={analytics} answer={answer} className="lg:col-span-2" />
+          <div className="lg:col-span-2">
+            <EmptyState />
+          </div>
+        </>
       )}
       <Timeline analytics={analytics} />
     </div>

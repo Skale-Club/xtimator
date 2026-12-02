@@ -149,34 +149,6 @@ export function FunnelRow({
 }
 
 // ---------------------------------------------------------------------------
-// Progress ring
-// ---------------------------------------------------------------------------
-
-export function ProgressRing({ ratio, className }: { ratio: number; className?: string }) {
-  const r = 16
-  const c = 2 * Math.PI * r
-  const pct = Math.max(0, Math.min(1, ratio))
-  return (
-    <svg viewBox="0 0 40 40" className={cn('size-10 shrink-0', className)} aria-hidden>
-      <circle cx={20} cy={20} r={r} fill="none" stroke="hsl(var(--muted))" strokeWidth={5} />
-      {pct > 0 && (
-        <circle
-          cx={20}
-          cy={20}
-          r={r}
-          fill="none"
-          stroke="hsl(var(--primary))"
-          strokeWidth={5}
-          strokeLinecap="round"
-          strokeDasharray={`${pct * c} ${c}`}
-          transform="rotate(-90 20 20)"
-        />
-      )}
-    </svg>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Two-segment devices bar
 // ---------------------------------------------------------------------------
 

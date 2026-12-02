@@ -1,22 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { BarChart3, Check, Flame, PenLine, X } from 'lucide-react'
+import { Check, Flame, PenLine, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { formatDate } from '@/lib/utils/format-date'
 import { fillTemplate, relativeTimeParts } from '@/lib/utils/relative-time-key'
 import { INTEREST_REASON_LABELS } from '@/lib/estimate/analytics/contracts'
-import type { EstimateListState, EstimateListStatus } from '@/lib/queries/estimate-list-status'
+import type { EstimateListStatus } from '@/lib/queries/estimate-list-status'
 import { EstimateAnalyticsDrawer } from '@/components/workspace/estimate/analytics/estimate-analytics-drawer'
-
-/** Icon color and ring per state: grey not opened, blue opened, green accepted, red declined. */
-const BUTTON_TONE: Record<EstimateListState, string> = {
-  unopened: 'border-border text-muted-foreground/70',
-  viewed: 'border-primary/40 text-primary',
-  accepted: 'border-[hsl(var(--success)/0.5)] text-[hsl(var(--success))]',
-  declined: 'border-[hsl(var(--destructive-text)/0.5)] text-[hsl(var(--destructive-text))]',
-}
 
 /** Translated "2h ago" / "Nov 6" for an ISO time. */
 export function useRelativeLabel() {
@@ -55,21 +47,38 @@ export function useEstimateStatusSummary() {
   }
 }
 
-/** Corner glyph, strongest first: the answer, then signing, then Hot. */
-function cornerGlyph(status: EstimateListStatus): { Icon: typeof Check; tone: string; testId: string } | null {
-  if (status.state === 'accepted') return { Icon: Check, tone: 'bg-[hsl(var(--success))]', testId: 'glyph-accepted' }
-  if (status.state === 'declined') return { Icon: X, tone: 'bg-[hsl(var(--destructive-text))]', testId: 'glyph-declined' }
-  if (status.signStarted) return { Icon: PenLine, tone: 'bg-amber-500', testId: 'glyph-signing' }
-  if (status.hot) return { Icon: Flame, tone: 'bg-orange-500', testId: 'glyph-hot' }
-  return null
+interface Signal {
+  /** Filled bars, 0 to 3. */
+  level: 0 | 1 | 2 | 3
+  tone: string
+  glyph: { Icon: typeof Check; testId: string } | null
+  showCount: boolean
 }
 
+/** What the icon says, strongest first: the answer, then signing, then Hot, then how often it was opened. */
+function estimateSignal(status: EstimateListStatus): Signal {
+  if (status.state === 'accepted') {
+    return { level: 3, tone: 'text-[hsl(var(--success))]', glyph: { Icon: Check, testId: 'glyph-accepted' }, showCount: false }
+  }
+  if (status.state === 'declined') {
+    return { level: 3, tone: 'text-[hsl(var(--destructive-text))]', glyph: { Icon: X, testId: 'glyph-declined' }, showCount: false }
+  }
+  if (status.signStarted) {
+    return { level: 3, tone: 'text-orange-500', glyph: { Icon: PenLine, testId: 'glyph-signing' }, showCount: false }
+  }
+  if (status.hot) return { level: 3, tone: 'text-orange-500', glyph: { Icon: Flame, testId: 'glyph-hot' }, showCount: true }
+  if (status.state === 'viewed') return { level: status.views > 1 ? 2 : 1, tone: 'text-primary', glyph: null, showCount: true }
+  return { level: 0, tone: 'text-muted-foreground', glyph: null, showCount: false }
+}
+
+const BAR_HEIGHTS = ['h-1.5', 'h-[11px]', 'h-4']
+
 /**
- * Projects list analytics button (beside the row menu, desktop and phone).
- * The icon's color is the state, the top badge counts opens and the bottom
- * glyph flags the strongest signal; a click opens the estimate's analytics
- * drawer over the list. Renders an empty slot when the project has no estimate
- * yet, so the row menus stay aligned.
+ * Projects list analytics button (beside the row menu on desktop, above it on
+ * the phone card). Three bars fill up with the client's interest; the color and
+ * the small glyph say what happened and the number counts opens. A click opens
+ * the estimate's analytics drawer over the list. Renders an empty slot when the
+ * project has no estimate yet, so the row menus stay aligned.
  */
 export function EstimateAnalyticsButton({
   status,
@@ -84,11 +93,10 @@ export function EstimateAnalyticsButton({
   const summarize = useEstimateStatusSummary()
   const [open, setOpen] = useState(false)
 
-  if (!status || !status.estimateId) return <span aria-hidden className={cn('inline-block size-9 shrink-0', className)} />
+  if (!status || !status.estimateId) return <span aria-hidden className={cn('inline-block h-9 w-16 shrink-0', className)} />
 
   const summary = summarize(status)
-  const glyph = cornerGlyph(status)
-  const showCount = status.state === 'viewed' && status.views > 0
+  const signal = estimateSignal(status)
 
   return (
     <>
@@ -102,32 +110,27 @@ export function EstimateAnalyticsButton({
         aria-label={`${t('Estimate analytics')}: ${summary}`}
         data-testid="estimate-analytics-button"
         data-state={status.state}
+        data-level={signal.level}
         className={cn(
-          'relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border bg-background transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          BUTTON_TONE[status.state],
+          'inline-flex h-9 w-16 shrink-0 items-center gap-1 rounded-lg px-1.5 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          signal.tone,
           className,
         )}
       >
-        <BarChart3 className="size-4" aria-hidden />
-        {showCount && (
-          <span
-            aria-hidden
-            data-testid="estimate-analytics-count"
-            className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10.5px] font-semibold leading-none text-primary-foreground tabular-nums"
-          >
-            {status.views > 99 ? '99+' : status.views}
-          </span>
+        <span aria-hidden className="inline-flex h-4 shrink-0 items-end gap-0.5">
+          {BAR_HEIGHTS.map((height, i) => (
+            <span
+              key={height}
+              className={cn('w-1 rounded-[1px]', height, i < signal.level ? 'bg-current' : 'bg-muted-foreground/40')}
+            />
+          ))}
+        </span>
+        {signal.glyph && (
+          <signal.glyph.Icon aria-hidden data-testid={signal.glyph.testId} className="size-3.5 shrink-0" strokeWidth={2.5} />
         )}
-        {glyph && (
-          <span
-            aria-hidden
-            data-testid={glyph.testId}
-            className={cn(
-              'absolute -bottom-1 -right-1.5 flex size-[17px] items-center justify-center rounded-full text-white ring-2 ring-background',
-              glyph.tone,
-            )}
-          >
-            <glyph.Icon className="size-2.5" strokeWidth={3} />
+        {signal.showCount && (
+          <span aria-hidden data-testid="estimate-analytics-count" className="text-xs font-semibold leading-none tabular-nums">
+            {status.views > 99 ? '99+' : `${status.views}×`}
           </span>
         )}
       </button>

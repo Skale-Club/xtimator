@@ -95,7 +95,7 @@ beforeEach(() => {
 })
 
 describe('EstimateAnalyticsDrawer', () => {
-  it('shows a skeleton while loading, then the verdict, KPIs, charts and timeline', async () => {
+  it('shows a skeleton while loading, then the KPIs, interest, charts and timeline', async () => {
     let resolve!: (v: unknown) => void
     mockAnalytics.mockReturnValue(new Promise((r) => (resolve = r)))
     renderDrawer()
@@ -109,8 +109,9 @@ describe('EstimateAnalyticsDrawer', () => {
     expect(screen.getByText('Kitchen remodel · #1042 · $12,500.00')).toBeTruthy()
 
     const verdict = screen.getByTestId('analytics-summary')
-    expect(within(verdict).getByText('Hot, a good moment to follow up')).toBeTruthy()
-    expect(within(verdict).getByTestId('interest-meter')).toBeTruthy()
+    expect(within(verdict).getByText('Client interest')).toBeTruthy()
+    expect(within(verdict).getByText('Hot')).toBeTruthy()
+    expect(within(verdict).getByTestId('interest-meter').getAttribute('data-level')).toBe('hot')
     expect(within(verdict).getByText('Downloaded or printed it')).toBeTruthy()
 
     const kpis = screen.getAllByTestId('analytics-kpi')
@@ -118,12 +119,14 @@ describe('EstimateAnalyticsDrawer', () => {
     expect(within(kpis[0]).getByText('Opens')).toBeTruthy()
     expect(within(kpis[0]).getByText('3')).toBeTruthy()
     expect(within(kpis[0]).getByText('by 2 people')).toBeTruthy()
-    expect(within(kpis[1]).getByText('Reading time')).toBeTruthy()
-    expect(within(kpis[1]).getByText('4m 00s')).toBeTruthy()
-    expect(within(kpis[2]).getByText('Read to the end')).toBeTruthy()
-    expect(within(kpis[2]).getByText('1/3')).toBeTruthy()
-    expect(within(kpis[3]).getByText('Last opened')).toBeTruthy()
-    expect(within(kpis[3]).getByText('1 h ago')).toBeTruthy()
+    expect(within(kpis[1]).getByText('Last opened')).toBeTruthy()
+    expect(within(kpis[1]).getByText('1 h ago')).toBeTruthy()
+    expect(within(kpis[2]).getByText('Reading time')).toBeTruthy()
+    expect(within(kpis[2]).getByText('4m 00s')).toBeTruthy()
+    expect(within(kpis[3]).getByText('Read to the end')).toBeTruthy()
+    expect(within(kpis[3]).getByText('1 of 3')).toBeTruthy()
+    // numbers come before the interest block
+    expect(kpis[0].compareDocumentPosition(verdict) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     // timeline
     expect(screen.getByText('What happened')).toBeTruthy()
@@ -182,10 +185,10 @@ describe('EstimateAnalyticsDrawer', () => {
     expect(screen.getByTestId('devices-legend').textContent).toBe('Computer 2Phone 1')
   })
 
-  it('offers Call, Text and Email only when the client has them', async () => {
+  it('offers Call, Text and Email in the header only when the client has them', async () => {
     mockAnalytics.mockResolvedValue(richAnalytics())
     const { unmount } = renderDrawer()
-    await waitFor(() => expect(screen.getByTestId('analytics-followup')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('analytics-contact')).toBeTruthy())
     expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe('tel:5550102020')
     expect(screen.getByRole('link', { name: 'Text' }).getAttribute('href')).toBe('sms:5550102020')
     expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe('mailto:ava@example.com')
@@ -198,7 +201,7 @@ describe('EstimateAnalyticsDrawer', () => {
     expect(screen.queryByRole('link', { name: 'Text' })).toBeNull()
   })
 
-  it('shows the answer instead of a verdict, and no follow-up buttons, once answered', async () => {
+  it('shows the answer instead of the interest level once answered, and keeps the contact', async () => {
     mockAnalytics.mockResolvedValue(
       buildEstimateAnalytics({
         events: [
@@ -219,7 +222,7 @@ describe('EstimateAnalyticsDrawer', () => {
     const verdict = screen.getByTestId('analytics-summary')
     expect(within(verdict).getByText('Answered')).toBeTruthy()
     expect(within(verdict).getByText(/^Accepted · /)).toBeTruthy()
-    expect(screen.queryByTestId('analytics-followup')).toBeNull()
+    expect(screen.getByTestId('analytics-contact')).toBeTruthy()
     expect(screen.queryByTestId('interest-meter')).toBeNull()
   })
 
@@ -227,7 +230,7 @@ describe('EstimateAnalyticsDrawer', () => {
     [
       'warm',
       [ev('s1', 'view', 3 * HOUR, { device: 'mobile' }), ev('s1', 'heartbeat', 3 * HOUR - 1000, { metadata: { seconds: 30 } })],
-      'Warm, keep an eye on it',
+      'Warm',
     ],
     [
       'cold',
@@ -235,9 +238,9 @@ describe('EstimateAnalyticsDrawer', () => {
         ev('s1', 'view', 20 * 24 * HOUR, { device: 'mobile' }),
         ev('s1', 'heartbeat', 20 * 24 * HOUR - 1000, { metadata: { seconds: 30 } }),
       ],
-      'Cold, a friendly check-in could help',
+      'Cold',
     ],
-  ])('headlines a %s estimate', async (_level, events, headline) => {
+  ])('labels a %s estimate', async (_level, events, headline) => {
     mockAnalytics.mockResolvedValue(
       buildEstimateAnalytics({
         events,
@@ -249,7 +252,7 @@ describe('EstimateAnalyticsDrawer', () => {
     await waitFor(() => expect(screen.getByText(headline)).toBeTruthy())
   })
 
-  it('shows the not-opened verdict and a friendly card, with no charts, when never opened', async () => {
+  it('shows the not-opened label and a friendly card, with no charts, when never opened', async () => {
     mockAnalytics.mockResolvedValue(
       buildEstimateAnalytics({
         events: [],

@@ -3,7 +3,7 @@ import { deriveInterest } from '@/lib/estimate/analytics/contracts'
 import { signalsFromEvents, type EngagementSignals } from '@/lib/queries/estimate-list-status'
 
 /**
- * Dashboard "Client activity": what clients did with the estimates lately
+ * "Client activity" tab of Notifications: what clients did with the estimates lately
  * (opened the share page, downloaded or printed the PDF, started signing,
  * accepted or declined), newest first, across the active company.
  *

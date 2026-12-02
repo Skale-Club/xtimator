@@ -7,9 +7,6 @@
 
 import type { EstimateListState, EstimateListStatus } from '@/lib/queries/estimate-list-status'
 
-/** The status-tab values that filter by estimate state (everything else filters by project status). */
-export const ESTIMATE_STATE_TABS: ReadonlyArray<EstimateListState> = ['unopened', 'viewed', 'accepted', 'declined']
-
 export interface EstimateStateCarrier {
   status: string
   estimate_status?: Pick<EstimateListStatus, 'state'> | null
@@ -19,12 +16,4 @@ export interface EstimateStateCarrier {
 export function projectEstimateState(project: EstimateStateCarrier): EstimateListState | null {
   if (project.status === 'awaiting_credits') return null
   return project.estimate_status?.state ?? null
-}
-
-/** Status-tab filter: an estimate-state tab matches on the derived state, any other value on project.status. */
-export function matchesStatusTab(tabValue: string, project: EstimateStateCarrier): boolean {
-  if ((ESTIMATE_STATE_TABS as ReadonlyArray<string>).includes(tabValue)) {
-    return projectEstimateState(project) === tabValue
-  }
-  return project.status === tabValue
 }

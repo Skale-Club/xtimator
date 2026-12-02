@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { FolderOpen, Loader2, Pencil } from 'lucide-react'
-import { DataTable, type ActiveFilter, type Column, type DataTableProps } from '@/components/ui/data-table'
+import { DataTable, type ActiveFilter, type Column } from '@/components/ui/data-table'
 import { ClientSheet } from '@/components/clients/client-sheet'
 import { ClientPicker } from '@/components/clients/client-picker'
 import { formatMoney } from '@/lib/money/currency'
@@ -17,10 +18,20 @@ import { computeMovedSortOrder } from '@/lib/projects/order'
 import type { ClientDetail } from '@/lib/queries/clients'
 import { useBackgroundGeneration } from '@/hooks/use-background-generations'
 import { EstimateAnalyticsButton } from '@/components/projects/estimate-list-status'
-import { AwaitingAnswerToggle } from '@/components/projects/awaiting-answer-filter'
+import { ClientFilter } from '@/components/projects/client-filter'
+import { ProjectFilterFields } from '@/components/projects/project-filter-fields'
 import type { EstimateListStatus } from '@/lib/queries/estimate-list-status'
 import { ProjectThumb } from '@/components/projects/project-thumb'
-import { matchesStatusTab } from '@/lib/projects/estimate-state'
+import {
+  INTEREST_OPTIONS,
+  NO_PROJECT_FILTERS,
+  PERIOD_OPTIONS,
+  STATUS_OPTIONS,
+  matchesProjectFilters,
+  readProjectFilters,
+  writeProjectFilters,
+  type ProjectListFilters,
+} from '@/lib/projects/list-filters'
 
 export interface ProjectTableRow {
   id: string
@@ -52,13 +63,12 @@ interface ProjectTableProps<TProject extends ProjectTableRow> {
   projects: TProject[]
   renderActions: (project: TProject, extra?: { clientAction?: ProjectClientMenuAction }) => ReactNode
   searchPlaceholder?: string
-  /** Client-side status tabs; the first one ("All") shows everything. */
-  statusTabs?: ReadonlyArray<{ value: string; label: string }>
   /** Server-side view tabs the caller owns (Projects: Active / Archived). */
   viewTabs?: ReadonlyArray<{ value: string; label: string }>
   viewValue?: string
   onViewChange?: (value: string) => void
-  filters?: DataTableProps<TProject>['filters']
+  /** Client picker of a caller that filters by client on the server; omitted, the list builds its own. */
+  clientFilter?: ReactNode
   activeFilters?: ActiveFilter[]
   onClearFilters?: () => void
   emptyTitle?: string
@@ -158,12 +168,11 @@ export function ProjectTable<TProject extends ProjectTableRow>({
   projects,
   renderActions,
   searchPlaceholder,
-  statusTabs,
   viewTabs,
   viewValue,
   onViewChange,
-  filters,
-  activeFilters,
+  clientFilter,
+  activeFilters = [],
   onClearFilters,
   emptyTitle,
   emptyDescription,
@@ -188,12 +197,72 @@ export function ProjectTable<TProject extends ProjectTableRow>({
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<ClientDetail | null>(null)
   const [createClientForProjectId, setCreateClientForProjectId] = useState<string | null>(null)
-  // Status column + "Opened, no answer yet" filter: only when the caller loaded
-  // estimate statuses (the Projects page does; the dashboard list does not).
+  // Analytics icon, Status and Client interest filters: only when the caller loaded estimate statuses.
   const hasEstimateStatus = projects.some((project) => project.estimate_status)
-  const [awaitingOnly, setAwaitingOnly] = useState(false)
-  const awaiting = hasEstimateStatus && awaitingOnly
-  const visibleProjects = awaiting ? projects.filter((project) => project.estimate_status?.openedNoAnswer) : projects
+  const searchParams = useSearchParams()
+  const [storedFilters, setStoredFilters] = useState<ProjectListFilters>(() => readProjectFilters(searchParams))
+  const ownClients = useMemo(() => {
+    const byId = new Map<string, { id: string; name: string }>()
+    for (const project of projects) if (project.client) byId.set(project.client.id, project.client)
+    return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name))
+  }, [projects])
+  // A filter whose control is not on this list never narrows it.
+  const listFilters: ProjectListFilters = {
+    ...storedFilters,
+    ...(hasEstimateStatus ? {} : { statuses: [], interest: [] }),
+    ...(clientFilter ? { clientId: null } : {}),
+  }
+
+  function setListFilters(next: ProjectListFilters) {
+    setStoredFilters(next)
+    const url = new URL(window.location.href)
+    writeProjectFilters(url.searchParams, next)
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url)
+  }
+
+  const amountLabel = (amount: number) =>
+    formatMoney(amount, fallbackCurrencyCode ?? projects[0]?.currency_code, {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    })
+  const ownActiveFilters: ActiveFilter[] = [
+    ...STATUS_OPTIONS.filter((o) => listFilters.statuses.includes(o.value)).map((o) => ({
+      key: `status:${o.value}`,
+      label: t(o.label),
+      onRemove: () => setListFilters({ ...listFilters, statuses: listFilters.statuses.filter((v) => v !== o.value) }),
+    })),
+    ...INTEREST_OPTIONS.filter((o) => listFilters.interest.includes(o.value)).map((o) => ({
+      key: `interest:${o.value}`,
+      label: t(o.label),
+      onRemove: () => setListFilters({ ...listFilters, interest: listFilters.interest.filter((v) => v !== o.value) }),
+    })),
+    ...(listFilters.clientId
+      ? [{
+          key: `client:${listFilters.clientId}`,
+          label: ownClients.find((c) => c.id === listFilters.clientId)?.name ?? t('Unknown client'),
+          onRemove: () => setListFilters({ ...listFilters, clientId: null }),
+        }]
+      : []),
+    ...PERIOD_OPTIONS.filter((o) => o.value === listFilters.days).map((o) => ({
+      key: `days:${o.value}`,
+      label: t(o.label),
+      onRemove: () => setListFilters({ ...listFilters, days: null }),
+    })),
+    ...(listFilters.min !== null
+      ? [{
+          key: `min:${listFilters.min}`,
+          label: `≥ ${amountLabel(listFilters.min)}`,
+          onRemove: () => setListFilters({ ...listFilters, min: null }),
+        }]
+      : []),
+    ...(listFilters.max !== null
+      ? [{
+          key: `max:${listFilters.max}`,
+          label: `≤ ${amountLabel(listFilters.max)}`,
+          onRemove: () => setListFilters({ ...listFilters, max: null }),
+        }]
+      : []),
+  ]
 
   function orderOf(project: ProjectTableRow | undefined): number | null {
     if (!project) return null
@@ -317,7 +386,7 @@ export function ProjectTable<TProject extends ProjectTableRow>({
       key: 'actions',
       header: actionsHeader ?? t('Actions'),
       // The analytics icon sits beside the row menu (it replaced the Status column).
-      className: hasEstimateStatus ? 'w-[96px]' : 'w-[50px]',
+      className: hasEstimateStatus ? 'w-[120px]' : 'w-[50px]',
       cell: (project) =>
         hasEstimateStatus ? (
           <div className="flex items-center justify-end gap-1.5">
@@ -333,7 +402,7 @@ export function ProjectTable<TProject extends ProjectTableRow>({
   return (
     <>
       <DataTable<TProject>
-        data={visibleProjects}
+        data={projects}
         columns={columns}
         getRowKey={(project) => project.id}
         searchPlaceholder={searchPlaceholder ?? t('Search projects...')}
@@ -410,33 +479,31 @@ export function ProjectTable<TProject extends ProjectTableRow>({
           ? { sortValue: 'custom', onMove: handleMove, disabledHint: t('Clear the search and filters to reorder.') }
           : undefined}
         rememberSortKey={customOrder ? 'projects:list:sort' : undefined}
-        filterTabs={
-          viewTabs?.map((tab) => ({ key: tab.value, label: t(tab.label) })) ??
-          statusTabs?.map((tab, index) => ({
-            key: tab.value,
-            label: t(tab.label),
-            match: index === 0 ? undefined : (project: TProject) => matchesStatusTab(tab.value, project),
-          }))
-        }
+        filterPanel
+        filterTabs={viewTabs?.map((tab) => ({ key: tab.value, label: t(tab.label) }))}
         filterValue={viewTabs ? viewValue : undefined}
         onFilterChange={viewTabs ? onViewChange : undefined}
-        filterTabsLabel={viewTabs ? t('View') : t('Status')}
-        filters={hasEstimateStatus
-          ? (placement) => (
-              <>
-                {filters?.(placement)}
-                <AwaitingAnswerToggle
-                  active={awaitingOnly}
-                  onToggle={() => setAwaitingOnly((v) => !v)}
-                  fullWidth={placement === 'sheet'}
-                />
-              </>
-            )
-          : filters}
-        activeFilters={awaiting
-          ? [...(activeFilters ?? []), { key: 'awaiting', label: t('Opened, no answer yet'), onRemove: () => setAwaitingOnly(false) }]
-          : activeFilters}
-        onClearFilters={hasEstimateStatus ? () => { setAwaitingOnly(false); onClearFilters?.() } : onClearFilters}
+        filterTabsLabel={t('View')}
+        rowFilter={ownActiveFilters.length > 0 ? (project) => matchesProjectFilters(project, listFilters) : undefined}
+        filters={() => (
+          <ProjectFilterFields
+            value={listFilters}
+            onChange={setListFilters}
+            showEstimateFilters={hasEstimateStatus}
+            clientFilter={clientFilter ?? (ownClients.length > 0 && (
+              <ClientFilter
+                clients={ownClients}
+                clientId={listFilters.clientId}
+                onChange={(clientId) => setListFilters({ ...listFilters, clientId })}
+              />
+            ))}
+          />
+        )}
+        activeFilters={[...activeFilters, ...ownActiveFilters]}
+        onClearFilters={() => {
+          setListFilters(NO_PROJECT_FILTERS)
+          onClearFilters?.()
+        }}
         emptyTitle={emptyTitle ?? t('No projects yet')}
         emptyDescription={emptyDescription ?? t('Create your first project to get started')}
         emptyActionLabel={emptyActionLabel}
@@ -454,6 +521,7 @@ export function ProjectTable<TProject extends ProjectTableRow>({
             project={project}
             renderActions={renderActions}
             fallbackCurrencyCode={fallbackCurrencyCode}
+            showAnalytics={hasEstimateStatus}
             onCreateNew={companyId ? () => setCreateClientForProjectId(project.id) : undefined}
           />
         )}
@@ -486,11 +554,14 @@ function ProjectTableCard<TProject extends ProjectTableRow>({
   project,
   renderActions,
   fallbackCurrencyCode,
+  showAnalytics,
   onCreateNew,
 }: {
   project: TProject
   renderActions: ProjectTableProps<TProject>['renderActions']
   fallbackCurrencyCode?: unknown
+  /** The list has estimate statuses: keep the analytics slot so the menus line up. */
+  showAnalytics: boolean
   onCreateNew?: () => void
 }) {
   const { t } = useTranslation()
@@ -505,38 +576,47 @@ function ProjectTableCard<TProject extends ProjectTableRow>({
     onSelect: () => window.setTimeout(() => setPickerOpen(true), 60),
   }
   return (
-    <div className="relative flex items-center gap-2 border-b border-border/50 py-3 last:border-0">
+    // Two lines (thumbnail + title, then value, date and client) and, behind a
+    // light divider, a column with analytics above the row menu.
+    <div data-testid="project-card" className="relative flex items-stretch gap-3 border-b border-border/50 py-2 last:border-0">
       <Link href={`/projects/${project.id}`} className="absolute inset-0" aria-hidden tabIndex={-1} />
-      <ProjectThumb name={project.name} thumbPath={project.cover_thumb_path} size={40} className="mr-1" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 truncate font-medium">{project.name}</span>
-          {project.status === 'awaiting_credits' && <PausedForCreditsBadge project={project} />}
-          <ProjectGeneratingBadge projectId={project.id} />
-          <ProjectPaidBadge project={project} />
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <ProjectThumb name={project.name} thumbPath={project.cover_thumb_path} size={40} />
+          <span className="line-clamp-2 min-w-0 text-base font-medium leading-snug [overflow-wrap:anywhere]">{project.name}</span>
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          {/* nowrap: the date must never break across two lines on a 360px phone */}
-          <span className="shrink-0 whitespace-nowrap">
+        {/* nowrap: only the client name gives way on a narrow phone */}
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
+          <span className="shrink-0 text-sm font-semibold text-foreground">
+            {formatMoney(project.total, project.currency_code ?? fallbackCurrencyCode, {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 0,
+            })}
+          </span>
+          <span className="shrink-0 text-muted-foreground/40" aria-hidden>·</span>
+          <span className="shrink-0">
             {formatDate(project.created_at, { month: 'short', day: 'numeric', year: 'numeric' })}
           </span>
           {project.client && (
             <>
-              <span className="shrink-0 text-muted-foreground/30">·</span>
+              <span className="shrink-0 text-muted-foreground/40" aria-hidden>·</span>
               <span className="min-w-0 truncate">{project.client.name}</span>
             </>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden [&>*]:ml-0">
+          {project.status === 'awaiting_credits' && <PausedForCreditsBadge project={project} />}
+          <ProjectGeneratingBadge projectId={project.id} />
+          <ProjectPaidBadge project={project} />
+        </div>
       </div>
-      <span className="shrink-0 font-semibold text-sm">
-        {formatMoney(project.total, project.currency_code ?? fallbackCurrencyCode, {
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
-        })}
-      </span>
-      <div className="relative z-10 flex shrink-0 items-center gap-1">
-        {project.estimate_status !== undefined && (
-          <EstimateAnalyticsButton status={project.estimate_status} clientName={project.client?.name ?? null} />
+      <div className="relative z-10 flex shrink-0 flex-col items-center justify-center border-l border-border/50 pl-2">
+        {showAnalytics && (
+          <EstimateAnalyticsButton
+            status={project.estimate_status}
+            clientName={project.client?.name ?? null}
+            className="h-10 w-12 justify-center px-0"
+          />
         )}
         {renderActions(project, { clientAction })}
       </div>

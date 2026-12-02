@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { ListCard } from '@/components/ui/list-page'
-import { ListHeaderSkeleton, ListRowsSkeleton, ListToolbarSkeleton } from '@/components/ui/list-skeleton'
+import { ListPanelToolbarSkeleton, ListRowsSkeleton } from '@/components/ui/list-skeleton'
 
 /**
  * Dashboard placeholders, shared by app/(app)/dashboard/loading.tsx (whole
@@ -25,15 +25,18 @@ export function StatCardsSkeleton() {
   )
 }
 
-/** Mirrors ProjectList in its card: title + "View all", 5 status tabs, rows. */
+/** Mirrors ProjectList in its card: title, search + Filters, "View all", rows. */
 export function RecentProjectsSkeleton() {
   return (
     <ListCard>
       <div className="space-y-3">
-        {/* "View all" is a small text link, not a button */}
-        <ListHeaderSkeleton titleWidth="w-48" actions={1} lastActionClass="h-5 w-16" />
-        <ListToolbarSkeleton tabs={5} />
-        <ListRowsSkeleton rows={6} columns={4} />
+        {/* One row on desktop; below lg the search and Filters wrap under the title. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+          <div className="flex min-h-9 min-w-0 flex-1 items-center lg:flex-none"><Skeleton className="h-7 w-48" /></div>
+          <ListPanelToolbarSkeleton className="order-last w-full lg:order-none lg:w-auto lg:flex-1 lg:justify-end" />
+          <Skeleton className="h-5 w-16" />
+        </div>
+        <ListRowsSkeleton rows={6} columns={4} projectCards />
       </div>
     </ListCard>
   )

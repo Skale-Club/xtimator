@@ -1,11 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { ProjectStatusBadge } from '@/components/projects/project-status-badge'
-import { matchesStatusTab, projectEstimateState } from '@/lib/projects/estimate-state'
-import { STATUS_TABS } from '@/components/dashboard/project-list'
-
-vi.mock('@/components/dashboard/project-actions', () => ({ ProjectActions: () => null }))
-vi.mock('@/components/projects/project-table', () => ({ ProjectTable: () => null }))
+import { projectEstimateState } from '@/lib/projects/estimate-state'
 
 describe('ProjectStatusBadge with an estimate', () => {
   it('shows the estimate states for a sent project', () => {
@@ -30,18 +26,8 @@ describe('ProjectStatusBadge with an estimate', () => {
   })
 })
 
-describe('status tabs', () => {
-  it('uses the estimate vocabulary', () => {
-    expect(STATUS_TABS.map((t) => t.label)).toEqual(['All', 'Not opened yet', 'Viewed', 'Accepted', 'Declined'])
-  })
-
-  it('filters by the derived estimate state, not project.status', () => {
-    const viewed = { status: 'sent', estimate_status: { state: 'viewed' as const } }
-    const unopened = { status: 'sent', estimate_status: { state: 'unopened' as const } }
-    const none = { status: 'recording' }
-    expect(matchesStatusTab('viewed', viewed)).toBe(true)
-    expect(matchesStatusTab('viewed', unopened)).toBe(false)
-    expect(matchesStatusTab('unopened', none)).toBe(false)
+describe('projectEstimateState', () => {
+  it('is null while the project is paused for credits', () => {
     expect(projectEstimateState({ status: 'awaiting_credits', estimate_status: { state: 'viewed' } })).toBeNull()
   })
 })

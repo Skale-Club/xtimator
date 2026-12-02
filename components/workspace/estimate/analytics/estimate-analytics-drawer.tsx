@@ -14,7 +14,7 @@ import type { EstimateAnalytics } from '@/lib/estimate/analytics/contracts'
 import type { EstimateAnalyticsContext } from '@/lib/queries/engagement'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { EngagementHeatmap } from '../engagement-heatmap'
-import { AnalyticsBody, AnalyticsError, AnalyticsSkeleton } from './analytics-content'
+import { AnalyticsBody, AnalyticsError, AnalyticsSkeleton, ContactButtons } from './analytics-content'
 import {
   EstimateStatusSummary,
   type EstimateStatusSummaryProps,
@@ -112,16 +112,20 @@ export function EstimateAnalyticsDrawer({
   const header = (
     <div
       data-sheet-drag=""
-      className="flex shrink-0 touch-none items-center justify-between gap-3 border-b border-border/60 py-2 pl-5 pr-3 sm:touch-auto sm:py-4"
+      className="grid shrink-0 touch-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border/60 pb-3 pl-5 pr-3 pt-1 sm:touch-auto sm:py-4"
     >
-      <div className="min-w-0">
-        {/* Dialog* parts work under both roots: Sheet is the same Radix Dialog. */}
-        <DialogTitle className="truncate text-xl font-semibold leading-tight tracking-tight">
-          {name ?? t('Estimate analytics')}
-        </DialogTitle>
-        <DialogDescription className="mt-0.5 truncate text-[13px]">{subtitle}</DialogDescription>
+      {/* Dialog* parts work under both roots: Sheet is the same Radix Dialog. */}
+      <DialogTitle className="line-clamp-2 text-xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:self-end">
+        {name ?? t('Estimate analytics')}
+      </DialogTitle>
+      <div className="flex items-center sm:row-span-2">
+        <ContactButtons phone={context?.clientPhone} email={context?.clientEmail} />
+        <BottomSheetCloseButton label={t('Close')} />
       </div>
-      <BottomSheetCloseButton label={t('Close')} />
+      {/* Phones: the estimate takes the whole line below the name and buttons. */}
+      <DialogDescription className="col-span-2 mt-1 line-clamp-2 pr-2 text-[13px] sm:col-span-1 sm:mt-0.5 sm:self-start sm:pr-0">
+        {subtitle}
+      </DialogDescription>
     </div>
   )
 
@@ -136,7 +140,6 @@ export function EstimateAnalyticsDrawer({
           analytics={load.analytics}
           itemLabels={itemLabels}
           onOpenHeatmap={() => setHeatmapOpen(true)}
-          contact={{ name, phone: context?.clientPhone, email: context?.clientEmail }}
         />
       )}
     </div>

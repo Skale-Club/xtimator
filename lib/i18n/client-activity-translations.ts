@@ -1,6 +1,6 @@
 /**
  * Static pt/es copy for client visibility outside the estimate: the Projects
- * list Status column and filters, and the dashboard "Client activity" card.
+ * list analytics icon and filters, and the "Client activity" tab of Notifications.
  * Keys are the exact English strings passed to t(). Spread into staticDict in
  * translations.ts, so these never wait on the async translation batch.
  */
@@ -12,6 +12,32 @@ export const clientActivityTranslations: Record<'pt' | 'es', Dict> = {
     'Hot': 'Quente',
     'Last client activity': 'Última atividade do cliente',
     'Opened, no answer yet': 'Aberto, sem resposta',
+    // Filters panel
+    'Client interest': 'Interesse do cliente',
+    'Period': 'Período',
+    'Value': 'Valor',
+    'Minimum': 'Mínimo',
+    'Maximum': 'Máximo',
+    'Last 7 days': 'Últimos 7 dias',
+    'Last 30 days': 'Últimos 30 dias',
+    'Last 90 days': 'Últimos 90 dias',
+    'Clear filters': 'Limpar filtros',
+    'Clear search': 'Limpar busca',
+    'Filter and sort this list': 'Filtre e ordene esta lista',
+    'Remove filter': 'Remover filtro',
+    'Show 1 result': 'Mostrar 1 resultado',
+    'Show {n} results': 'Mostrar {n} resultados',
+    'Sort by': 'Ordenar por',
+    '{shown} of {total}': '{shown} de {total}',
+    'Search projects...': 'Buscar projetos...',
+    'No projects match your filters': 'Nenhum projeto corresponde aos filtros',
+    'Lowest Value': 'Menor valor',
+    'Z → A': 'Z → A',
+    'Unknown client': 'Cliente desconhecido',
+    'Client not found. Please reload the page.': 'Cliente não encontrado. Recarregue a página.',
+    'All clients': 'Todos os clientes',
+    'Search clients...': 'Buscar clientes...',
+    'No clients found.': 'Nenhum cliente encontrado.',
     // Relative time
     'just now': 'agora mesmo',
     '{n} min ago': 'há {n} min',
@@ -27,10 +53,8 @@ export const clientActivityTranslations: Record<'pt' | 'es', Dict> = {
     'Downloaded or printed it': 'Baixou ou imprimiu',
     'Opened in the last 2 days': 'Abriu nos últimos 2 dias',
     'No visits in the last 7 days': 'Sem visitas nos últimos 7 dias',
-    // Dashboard card
+    // Notifications: Client activity tab
     'Client activity': 'Atividade dos clientes',
-    'See all': 'Ver tudo',
-    'What clients did with your estimates lately.': 'O que os clientes fizeram com seus orçamentos recentemente.',
     "When a client opens an estimate, you'll see it here.": 'Quando um cliente abrir um orçamento, você verá aqui.',
     'A client': 'Um cliente',
     'phone': 'celular',
@@ -48,6 +72,32 @@ export const clientActivityTranslations: Record<'pt' | 'es', Dict> = {
     'Hot': 'Caliente',
     'Last client activity': 'Última actividad del cliente',
     'Opened, no answer yet': 'Abierto, sin respuesta',
+    // Filters panel
+    'Client interest': 'Interés del cliente',
+    'Period': 'Período',
+    'Value': 'Valor',
+    'Minimum': 'Mínimo',
+    'Maximum': 'Máximo',
+    'Last 7 days': 'Últimos 7 días',
+    'Last 30 days': 'Últimos 30 días',
+    'Last 90 days': 'Últimos 90 días',
+    'Clear filters': 'Limpiar filtros',
+    'Clear search': 'Limpiar búsqueda',
+    'Filter and sort this list': 'Filtra y ordena esta lista',
+    'Remove filter': 'Quitar filtro',
+    'Show 1 result': 'Mostrar 1 resultado',
+    'Show {n} results': 'Mostrar {n} resultados',
+    'Sort by': 'Ordenar por',
+    '{shown} of {total}': '{shown} de {total}',
+    'Search projects...': 'Buscar proyectos...',
+    'No projects match your filters': 'Ningún proyecto coincide con los filtros',
+    'Lowest Value': 'Menor valor',
+    'Z → A': 'Z → A',
+    'Unknown client': 'Cliente desconocido',
+    'Client not found. Please reload the page.': 'Cliente no encontrado. Recarga la página.',
+    'All clients': 'Todos los clientes',
+    'Search clients...': 'Buscar clientes...',
+    'No clients found.': 'No se encontraron clientes.',
     // Relative time
     'just now': 'ahora mismo',
     '{n} min ago': 'hace {n} min',
@@ -63,10 +113,8 @@ export const clientActivityTranslations: Record<'pt' | 'es', Dict> = {
     'Downloaded or printed it': 'Lo descargó o imprimió',
     'Opened in the last 2 days': 'Lo abrió en los últimos 2 días',
     'No visits in the last 7 days': 'Sin visitas en los últimos 7 días',
-    // Dashboard card
+    // Notifications: Client activity tab
     'Client activity': 'Actividad de los clientes',
-    'See all': 'Ver todo',
-    'What clients did with your estimates lately.': 'Lo que los clientes hicieron con sus presupuestos recientemente.',
     "When a client opens an estimate, you'll see it here.": 'Cuando un cliente abra un presupuesto, lo verá aquí.',
     'A client': 'Un cliente',
     'phone': 'celular',

@@ -3,45 +3,48 @@ import { cn } from '@/lib/utils'
 
 /**
  * Loading placeholders built from the same measurements as the real list
- * (list-toolbar.tsx + data-table.tsx): 36px controls, the one-row toolbar from
- * lg, search + Filters below it, table rows from md, cards below. Used by every
- * list screen's loading.tsx so a skeleton can't drift from what it stands for.
+ * (list-toolbar.tsx + data-table.tsx): 36px controls, search + Filters, table
+ * rows from md, cards below. Shared by the list screens so a skeleton can't
+ * drift from what it stands for.
  */
 
 const control = 'h-9 rounded-lg'
 
-/** Title row: heading on the left, `actions` button-sized blocks on the right. */
-export function ListHeaderSkeleton({ actions = 0, titleWidth = 'w-40', lastActionClass = 'w-28' }: { actions?: number; titleWidth?: string; lastActionClass?: string }) {
+/** Toolbar of a panel list (projects): search + Filters on every width. */
+export function ListPanelToolbarSkeleton({ className }: { className?: string }) {
   return (
-    <div className="flex min-h-9 items-center justify-between gap-3">
-      <Skeleton className={cn('h-7', titleWidth)} />
-      <div className="flex items-center gap-2">
-        {Array.from({ length: actions }).map((_, i) => (
-          <Skeleton key={i} className={cn(control, i === actions - 1 ? lastActionClass : 'hidden w-32 lg:block')} />
-        ))}
-      </div>
+    <div className={cn('flex items-center gap-2', className)}>
+      <Skeleton className={cn(control, 'min-w-0 flex-1 lg:max-w-80')} />
+      <Skeleton className={cn(control, 'w-24')} />
     </div>
   )
 }
 
-/**
- * The toolbar row. `tabs` = number of status tabs (0 for none), `filter` adds
- * a picker like "All clients". Phone/tablet: search + Filters button.
- */
-export function ListToolbarSkeleton({ tabs = 0, filter = false, sort = true }: { tabs?: number; filter?: boolean; sort?: boolean }) {
+/** Phone rows of the project lists: thumbnail + title, meta line, then analytics above the menu. */
+export function ProjectCardsSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="flex items-center gap-2">
-      {tabs > 0 && <Skeleton className={cn(control, 'hidden shrink-0 lg:block')} style={{ width: `${tabs * 68}px` }} />}
-      {filter && <Skeleton className={cn(control, 'hidden w-36 shrink-0 lg:block')} />}
-      <Skeleton className={cn(control, 'min-w-0 flex-1 lg:ml-auto lg:max-w-64')} />
-      {sort && <Skeleton className={cn(control, 'hidden w-28 lg:block')} />}
-      {(tabs > 0 || filter || sort) && <Skeleton className={cn(control, 'w-24 lg:hidden')} />}
+    <div className="md:hidden">
+      {Array.from({ length: rows }).map((_, r) => (
+        <div key={r} className="flex items-stretch gap-3 border-b border-border/50 py-2 last:border-0">
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+            <div className="flex items-center gap-2.5">
+              <Skeleton className="size-10 shrink-0 rounded-md" />
+              <Skeleton className="h-5" style={{ width: `${50 + ((r * 17) % 30)}%` }} />
+            </div>
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+          <div className="flex h-20 w-14 shrink-0 flex-col items-center justify-around border-l border-border/50 pl-2">
+            <Skeleton className="h-4 w-8" />
+            <Skeleton className="h-4 w-6" />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
 
 /** Table rows (md+) and card rows (phone). `leading` draws an avatar/thumbnail. */
-export function ListRowsSkeleton({ rows = 6, columns = 4, leading = false }: { rows?: number; columns?: number; leading?: boolean }) {
+export function ListRowsSkeleton({ rows = 6, columns = 4, leading = false, projectCards = false }: { rows?: number; columns?: number; leading?: boolean; projectCards?: boolean }) {
   return (
     <>
       <div className="hidden md:block">
@@ -64,7 +67,7 @@ export function ListRowsSkeleton({ rows = 6, columns = 4, leading = false }: { r
           </div>
         ))}
       </div>
-      <div className="md:hidden">
+      {projectCards ? <ProjectCardsSkeleton /> : <div className="md:hidden">
         {Array.from({ length: Math.min(rows, 5) }).map((_, r) => (
           <div key={r} className="flex items-center gap-3 border-b border-border/50 py-3 last:border-0">
             {leading && <Skeleton className="size-9 shrink-0 rounded-full" />}
@@ -76,7 +79,7 @@ export function ListRowsSkeleton({ rows = 6, columns = 4, leading = false }: { r
             <Skeleton className="size-6 shrink-0 rounded-md" />
           </div>
         ))}
-      </div>
+      </div>}
     </>
   )
 }

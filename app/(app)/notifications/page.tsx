@@ -6,7 +6,11 @@ import {
   EVENT_CATEGORIES,
   type EventCategory,
 } from '@/lib/notifications/event-types'
+import { getActiveCompany } from '@/lib/queries/active-company'
+import { getClientActivity } from '@/lib/queries/client-activity'
+import { ClientActivityList } from '@/components/notifications/client-activity-list'
 import { NotificationList } from '@/components/notifications/NotificationList'
+import { NotificationTabs } from '@/components/notifications/notification-tabs'
 
 export const metadata = { title: 'Notifications' }
 
@@ -23,6 +27,7 @@ function parseCategory(raw: string | undefined): EventCategory | null {
 
 interface PageProps {
   searchParams?: Promise<{
+    tab?: string
     category?: string
     unread?: string
     cursor?: string
@@ -33,7 +38,21 @@ export default async function NotificationsPage({ searchParams }: PageProps) {
   const claims = await getAuthClaims()
   if (!claims) redirect('/?auth=login')
 
+  const sp = (await searchParams) ?? {}
   const supabase = await createClient()
+
+  if (sp.tab === 'activity') {
+    const activeCompany = await getActiveCompany()
+    if (!activeCompany) redirect('/onboarding')
+    const rows = await getClientActivity(supabase, activeCompany.id, 30)
+    return (
+      <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+        <NotificationTabs active="activity" />
+        <ClientActivityList rows={rows} />
+      </div>
+    )
+  }
+
   const { data: company } = await supabase
     .from('companies')
     .select('id')
@@ -41,7 +60,6 @@ export default async function NotificationsPage({ searchParams }: PageProps) {
     .single()
   if (!company) redirect('/onboarding')
 
-  const sp = (await searchParams) ?? {}
   const category = parseCategory(sp.category)
   const unreadOnly = sp.unread === '1'
   const cursor = sp.cursor ?? null
@@ -57,6 +75,7 @@ export default async function NotificationsPage({ searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+      <NotificationTabs active="notifications" />
       <NotificationList
         items={items}
         nextCursor={nextCursor}

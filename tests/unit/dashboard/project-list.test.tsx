@@ -91,17 +91,26 @@ describe('ProjectList', () => {
     expect(screen.queryAllByText('Kitchen Remodel').length).toBe(0)
   })
 
-  it('status filter shows only matching projects', () => {
+  it('keeps the bar clean: no status tabs or sort menu outside the Filters panel', () => {
     render(<ProjectList projects={sampleProjects} />)
-    const acceptedFilter = screen.getByRole('radio', { name: 'Accepted' })
-    fireEvent.click(acceptedFilter)
-    expect(acceptedFilter.getAttribute('aria-checked')).toBe('true')
+    expect(screen.queryByRole('radio', { name: 'Accepted' })).toBeNull()
+    expect(screen.queryByText('Opened, no answer yet')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Filters/ })).toBeDefined()
+  })
+
+  it('status filter in the panel shows only matching projects and a removable chip', () => {
+    render(<ProjectList projects={sampleProjects} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Accepted' }))
 
     // Deck Build is accepted
     expect(screen.getAllByText('Deck Build').length).toBeGreaterThanOrEqual(1)
     // Others should be filtered out
     expect(screen.queryAllByText('Kitchen Remodel').length).toBe(0)
     expect(screen.queryAllByText('Bathroom Tile').length).toBe(0)
+
+    fireEvent.click(screen.getByLabelText(/Remove filter.*Accepted/))
+    expect(screen.getAllByText('Kitchen Remodel').length).toBeGreaterThanOrEqual(1)
   })
 
   it('shows no-results empty state when search matches nothing', () => {

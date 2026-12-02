@@ -15,7 +15,7 @@
  *    tab, and the caller's own filters through onClearFilters);
  *  - the search is trimmed, so a stray space no longer hides one-word names.
  */
-import { useEffect, useMemo, useState, type ReactNode, type TouchEventHandler } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEventHandler } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Search, FolderOpen, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react'
 import {
@@ -114,6 +114,14 @@ export interface DataTableProps<T> {
   filters?: (placement: 'toolbar' | 'sheet') => ReactNode
   /** The caller's filters that are currently narrowing the list (chips + count). */
   activeFilters?: ActiveFilter[]
+  /** Client-side predicate for the caller's own filters (keeps "3 of 12" and the empty states right). */
+  rowFilter?: (row: T) => boolean
+  /**
+   * Clean toolbar: search plus one Filters button on every width. Tabs, extra
+   * filters and sort live in the panel (`filters` is only asked for 'sheet'),
+   * and a controlled tab other than the first shows as a removable chip.
+   */
+  filterPanel?: boolean
   /** Called by "Clear filters" after search and tabs are reset. */
   onClearFilters?: () => void
   emptyTitle?: string
@@ -182,6 +190,8 @@ export function DataTable<T>({
   filterTabsLabel,
   filters,
   activeFilters = [],
+  rowFilter,
+  filterPanel = false,
   onClearFilters,
   emptyTitle = 'No items',
   emptyDescription = '',
@@ -254,6 +264,16 @@ export function DataTable<T>({
   const tabIsFilter = !tabsControlled && !!filterTabs?.length && activeFilter !== firstTabKey
   const isFiltered = term !== '' || tabIsFilter || activeFilters.length > 0
 
+  // The caller's filters live outside this component: changing them starts over at page 1.
+  const callerFilterKey = activeFilters.map((f) => f.key).join('|')
+  const lastCallerFilterKey = useRef(callerFilterKey)
+  useEffect(() => {
+    if (lastCallerFilterKey.current === callerFilterKey) return
+    lastCallerFilterKey.current = callerFilterKey
+    setPage(1)
+    url.write({ page: null })
+  }, [callerFilterKey, url])
+
   function updateSearch(value: string) {
     setSearch(value)
     setPage(1)
@@ -311,13 +331,15 @@ export function DataTable<T>({
       if (tab?.match) result = result.filter(tab.match)
     }
 
+    if (rowFilter) result = result.filter(rowFilter)
+
     if (sortOptions) {
       const sortOption = sortOptions.find((s) => s.value === activeSort)
       if (sortOption) result = [...result].sort(sortOption.sort)
     }
 
     return result
-  }, [data, term, activeFilter, activeSort, searchFn, filterTabs, sortOptions, tabsControlled, firstTabKey])
+  }, [data, term, activeFilter, activeSort, searchFn, filterTabs, rowFilter, sortOptions, tabsControlled, firstTabKey])
 
   const totalPages = pageSize ? Math.max(1, Math.ceil(displayData.length / pageSize)) : 1
   // Clamp: after a delete (or an old link) the stored page may not exist anymore.
@@ -363,7 +385,8 @@ export function DataTable<T>({
   const hasSort = sortMenuOptions.length > 0
   // Searching an empty list is pointless; keep the box while a term is set so it can be cleared.
   const showSearch = !!searchFn && (data.length > 0 || term !== '')
-  const tabChip: ActiveFilter[] = tabIsFilter
+  const viewIsChip = filterPanel && tabsControlled && activeFilter !== firstTabKey
+  const tabChip: ActiveFilter[] = tabIsFilter || viewIsChip
     ? [{ key: '__tab', label: tabOptions.find((o) => o.value === activeFilter)?.label ?? activeFilter, onRemove: () => updateFilter(firstTabKey) }]
     : []
   const chips = [...tabChip, ...activeFilters]
@@ -375,18 +398,19 @@ export function DataTable<T>({
     <>
       {showSearch && (
         <ListSearch
-          className="min-w-0 flex-1 lg:ml-auto lg:max-w-64"
+          className={cn('min-w-0 flex-1', filterPanel && !title ? 'lg:max-w-80' : 'lg:ml-auto lg:max-w-64')}
           value={search}
           onChange={updateSearch}
           placeholder={searchPlaceholder}
         />
       )}
-      {hasSort && data.length > 1 && (
+      {hasSort && !filterPanel && data.length > 1 && (
         <ListSortMenu className="hidden lg:inline-flex" options={sortMenuOptions} value={activeSort} onChange={updateSort} />
       )}
       {sheetHasContent && (
         <ListFiltersSheet
-          className={cn('lg:hidden', !showSearch && 'ml-auto')}
+          popover={filterPanel}
+          className={cn(!filterPanel && 'lg:hidden', !showSearch && 'ml-auto')}
           tabs={hasTabs ? tabOptions : undefined}
           tabValue={activeFilter}
           onTabChange={updateFilter}
@@ -403,10 +427,10 @@ export function DataTable<T>({
     </>
   )
 
-  // A list without tabs or extra filters (Clients) gets a single row on
+  // A list without tabs or extra filters (Clients), or with the panel, gets a single row on
   // desktop: title, search, sort, actions. On a phone the controls wrap to
   // their own full-width line under the title.
-  const singleRow = !hasTabs && !filters && !!(title || headerRight)
+  const singleRow = (filterPanel || (!hasTabs && !filters)) && !!(title || headerRight)
 
   const header = singleRow ? (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
@@ -427,12 +451,24 @@ export function DataTable<T>({
 
   const toolbar = !singleRow && hasControls ? (
     <div className="flex items-center gap-2">
-      {hasTabs && (
+      {hasTabs && !filterPanel && (
         <ListTabs className="hidden shrink-0 lg:flex" label={filterTabsLabel ?? t('Filters')} options={tabOptions} value={activeFilter} onChange={updateFilter} />
       )}
-      {filters && <div className="hidden shrink-0 items-center gap-2 lg:flex">{filters('toolbar')}</div>}
+      {filters && !filterPanel && <div className="hidden shrink-0 items-center gap-2 lg:flex">{filters('toolbar')}</div>}
       {searchAndSort}
     </div>
+  ) : null
+
+  // Panel lists always name what is on; other lists only while rows are shown.
+  const narrowed = isFiltered && displayData.length > 0
+  const summary = narrowed || (filterPanel && chips.length > 0) ? (
+    <ListFilterSummary
+      chips={chips}
+      shown={displayData.length}
+      total={data.length}
+      onClear={narrowed ? clearFilters : undefined}
+      alwaysShowChips={filterPanel}
+    />
   ) : null
 
   // Empty data state (no items at all — or none in this server-side view)
@@ -441,6 +477,7 @@ export function DataTable<T>({
       <div className="space-y-3">
         {header}
         {toolbar}
+        {summary}
         <EmptyState
           icon={emptyIcon ?? FolderOpen}
           title={emptyTitle}
@@ -458,9 +495,7 @@ export function DataTable<T>({
     <div className="space-y-3">
       {header}
       {toolbar}
-      {isFiltered && displayData.length > 0 && (
-        <ListFilterSummary chips={chips} shown={displayData.length} total={data.length} onClear={clearFilters} />
-      )}
+      {summary}
       {showReorderHint && (
         <p className="text-xs text-muted-foreground" data-testid="reorder-disabled-hint">
           {reorder?.disabledHint}

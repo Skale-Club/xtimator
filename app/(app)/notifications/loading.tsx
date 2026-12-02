@@ -4,11 +4,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 export default function NotificationsLoading() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      {/* Header */}
-      <header className="flex flex-col gap-1">
-        <Skeleton className="h-9 w-48 rounded-md" />
-        <Skeleton className="h-4 w-80" />
-      </header>
+      {/* Notifications | Client activity tabs */}
+      <div className="flex h-11 items-center gap-5 border-b border-border">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-4 w-28" />
+      </div>
 
       {/* Filter chips */}
       <div className="flex flex-wrap items-center gap-2">
