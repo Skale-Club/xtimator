@@ -2,6 +2,12 @@
 @plugin "@tailwindcss/typography";
 @source not "../.planning";
 
+/* `dark:` follows the APP theme, not the device (Tailwind's default is
+   prefers-color-scheme). The dark scopes are the ones that set dark tokens
+   below. Surfaces that stay light inside a dark app opt out: data-theme="light"
+   (public pages) and data-scheme="light" (the estimate and change order paper). */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="admin-dark"], [data-theme="admin-dark"] *, [data-theme="dark-auth"], [data-theme="dark-auth"] *):not(:where([data-theme="light"], [data-theme="light"] *, [data-scheme="light"], [data-scheme="light"] *)));
+
 /* How It Works card backgrounds — animated waveform bars (Record audio),
    camera flash (Upload photos), and speech-bubble typing dots (Describe the
    job). Gated at render time by the admin "Card background animations" toggle

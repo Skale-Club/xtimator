@@ -104,7 +104,7 @@ export function CreditHistoryList({
                   className={cn(
                     'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
                     positive
-                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                       : 'bg-[var(--glass-bg-light)] text-muted-foreground'
                   )}
                 >
@@ -124,7 +124,7 @@ export function CreditHistoryList({
                   data-testid="activity-delta"
                   className={cn(
                     'whitespace-nowrap font-medium [font-variant-numeric:tabular-nums]',
-                    positive ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
+                    positive ? 'text-emerald-700 dark:text-emerald-400' : 'text-foreground'
                   )}
                 >
                   {positive ? '+' : '−'}

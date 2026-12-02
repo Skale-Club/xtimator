@@ -2089,6 +2089,7 @@ export function EstimateDocument({
       // Subtle 8px corner and no outline: the old 24px radius with a 4px grey
       // border read as a heavy frame around the page.
       className="rounded-[8px] shadow-lg overflow-hidden"
+      data-scheme="light"
       style={{
         backgroundColor: '#ffffff',
         colorScheme: 'light',

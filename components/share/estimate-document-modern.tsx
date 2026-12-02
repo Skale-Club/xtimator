@@ -160,6 +160,7 @@ export function EstimateDocumentModern({
   return (
     <div
       className="font-sans rounded-[8px] shadow-lg overflow-hidden"
+      data-scheme="light"
       // The paper is always light: pin the theme tokens it uses, exactly like the
       // Classic document (estimate-document.tsx). Without this a dark app or OS
       // theme leaked in: item totals rendered near-white on white and the

@@ -359,6 +359,7 @@ function PageSheet({
     <div className="flex flex-col items-center" style={{ marginTop: pageIndex === 0 ? 0 : PAGE_GAP_PX }}>
       <div
         data-page-sheet={pageIndex}
+        data-scheme="light"
         // flex column like a react-pdf <Page>: vertical margins between blocks
         // ADD (as in the PDF) instead of collapsing the way block margins do.
         className={`flex flex-col overflow-hidden rounded-[8px] bg-white shadow-xl ${tpl.sheetClassName}`.trim()}
@@ -391,6 +392,7 @@ function SkeletonSheet() {
     <div className="flex justify-center">
       <div
         className="rounded-[8px] bg-white shadow-xl animate-pulse"
+        data-scheme="light"
         style={{ width: LETTER_WIDTH_PX, minHeight: LETTER_HEIGHT_PX, ...LIGHT_PIN_STYLE }}
       >
         <div className="p-10 space-y-6">

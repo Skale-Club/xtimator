@@ -160,8 +160,7 @@ const LEVELS: readonly Level[] = ['cold', 'warm', 'hot']
 
 const LEVEL_LABEL: Record<Level, string> = { hot: 'Hot', warm: 'Warm', cold: 'Cold' }
 
-// The text stays `foreground`: `dark:` follows the device, not the app theme, so
-// a tinted text would lose contrast whenever the two differ.
+// The text stays `foreground`, so it keeps its contrast on every tint and theme.
 const LEVEL_BADGE: Record<Level, string> = { cold: 'bg-sky-500/15', warm: 'bg-amber-500/15', hot: 'bg-orange-500/15' }
 
 const METER_FILL: Record<Level, string> = { cold: 'bg-sky-500', warm: 'bg-amber-500', hot: 'bg-orange-500' }

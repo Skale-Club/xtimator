@@ -450,6 +450,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         <div className="isolate rounded-xl bg-[hsl(var(--doc-stage))] p-[var(--doc-stage-pad)]">
           <article
             data-testid="change-order-paper"
+            data-scheme="light"
             className="mx-auto w-full max-w-3xl overflow-hidden rounded-lg bg-white text-neutral-900 shadow-sm"
           >
             {/* Company header */}
