@@ -15,6 +15,8 @@ beforeAll(async () => {
   db = new PGlite()
   await db.exec(`
     CREATE ROLE authenticated;
+    CREATE ROLE anon;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon;
     CREATE TABLE projects(id uuid PRIMARY KEY, total numeric);
     CREATE TABLE estimates(id uuid PRIMARY KEY, company_id uuid, project_id uuid,
       sent_at timestamptz, client_response text, is_current boolean, updated_at timestamptz DEFAULT now(),
@@ -38,11 +40,23 @@ beforeAll(async () => {
     INSERT INTO estimates (id, company_id, project_id, is_current, total)
       VALUES ('${estimate}', '${company}', '${project}', true, 0);
   `)
-  for (const file of ['20261203180000_estimate_item_minimum_price.sql', '20261203180100_adjust_catalog_components.sql']) {
+  for (const file of [
+    '20261203180000_estimate_item_minimum_price.sql',
+    '20261203180100_adjust_catalog_components.sql',
+    '20261203180200_restrict_catalog_adjustment.sql',
+  ]) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'))
   }
 }, 30_000)
 afterAll(async () => { await db?.close() })
+
+it('restricts folder adjustments to authenticated users despite legacy default grants', async () => {
+  const { rows: [access] } = await db.query(`
+    SELECT has_function_privilege('anon', 'public.adjust_price_book_folder(uuid,uuid,numeric)', 'EXECUTE') AS anon,
+           has_function_privilege('authenticated', 'public.adjust_price_book_folder(uuid,uuid,numeric)', 'EXECUTE') AS authenticated
+  `)
+  expect(access).toEqual({ anon: false, authenticated: true })
+})
 
 it('preserves the rate and floor through insert, read-back, quantity edit and manual override', async () => {
   const original = {
