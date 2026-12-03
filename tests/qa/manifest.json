@@ -319,6 +319,15 @@
       "expectedEvidence": "One UI replacement sets quantity3 and unit price125.50. Item, section, estimate and project total must equal376.50 with zero tax/discount. Reloaded width/page editor, semantic owner PDF and anonymous document show the same amount and original scope in all browser projects."
     },
     {
+      "id": "ESTIMATE-AREA-MINIMUM",
+      "titleToken": "[QA:ESTIMATE-AREA-MINIMUM]",
+      "requiredForExecution": true,
+      "requiredForLaunch": true,
+      "routes": ["/projects/[id]", "/estimate/[token]"],
+      "hypothesis": "A measured rate and its service minimum survive a quantity edit and document delivery.",
+      "expectedEvidence": "An estimate for 31 square feet has a total of 150 with a rate of 2. At 100 square feet, the saved minimum remains 150 and the editor, owner PDF and anonymous document show 200."
+    },
+    {
       "id": "ESTIMATE-LOCK",
       "titleToken": "[QA:ESTIMATE-LOCK]",
       "requiredForExecution": true,

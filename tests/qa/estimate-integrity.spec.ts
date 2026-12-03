@@ -144,7 +144,7 @@ test('[QA:ESTIMATE-TOTALS] quantity and price edits persist the same total acros
   })
 })
 
-test('[QA:ESTIMATE-TOTALS] keeps an area minimum through editing, a public reload and PDF download', async ({ page, baseURL }, info) => {
+test('[QA:ESTIMATE-AREA-MINIMUM] keeps an area minimum through editing, a public reload and PDF download', async ({ page, baseURL }, info) => {
   await withTenant(page, baseURL!, async fixture => {
     const desktop = info.project.name === 'chromium'
     await page.context().addCookies(fixture.cookies())
