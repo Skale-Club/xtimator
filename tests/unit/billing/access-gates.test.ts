@@ -121,7 +121,7 @@ vi.mock('@/lib/inngest/job-ownership', () => ({ recordJobOwnership: vi.fn() }))
 
 import { createBlankEstimate, saveEstimate } from '@/lib/actions/estimate'
 import { createProjectAction, renameProjectAction, duplicateProjectAction } from '@/lib/actions/project'
-import { createClientAction, updateClientAction } from '@/lib/actions/client'
+import { createClientAction, updateClientAction, updateClientFieldsAction } from '@/lib/actions/client'
 import { createFolder } from '@/lib/actions/price-book'
 import { createEstimate } from '@/lib/agent-tools/create-estimate'
 import { createProject as createAgentProject } from '@/lib/agent-tools/create-project'
@@ -163,6 +163,7 @@ const editGates: Array<[string, () => Promise<unknown>]> = [
   ['saveEstimate', () => saveEstimate(estimatePayload)],
   ['renameProjectAction', () => renameProjectAction('p1', 'New name')],
   ['updateClientAction', () => updateClientAction('c1', clientForm)],
+  ['updateClientFieldsAction', () => updateClientFieldsAction('c1', { notes: 'Follow up' })],
   ['createFolder (price book write)', () => createFolder('Plumbing')],
 ]
 

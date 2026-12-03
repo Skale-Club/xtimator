@@ -6,7 +6,8 @@ import type { EditorFrame } from './frame'
 interface EditorFrameCtx {
   frame: EditorFrame
   /**
-   * v2 only: the docked bar's mount point at the bottom of the workspace. The
+   * v2 only: the action bar's mount point, above the paper on phones and at
+   * the bottom of the workspace on desktop. The
    * estimate editor owns every action handler, so it portals its dock in here
    * instead of lifting all of them up. null until the workspace has mounted.
    */

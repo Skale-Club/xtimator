@@ -116,7 +116,7 @@ function ClientSheetForm({ open, onOpenChange, client, onCreated, returnFocus }:
           }
         }
 
-        toast.success(t('Client updated'))
+        toast.success(t('Client updated'), { id: `client-updated-${client.id}`, position: 'top-center' })
       } else {
         const result = await createClientAction(values)
         if (result.error) {
@@ -127,7 +127,7 @@ function ClientSheetForm({ open, onOpenChange, client, onCreated, returnFocus }:
         // uploadClientLogoAction persists logo_url itself (server-side WebP conversion)
         if (logoFile && result.data?.id) await uploadLogo(result.data.id, logoFile)
 
-        toast.success(t('Client created'))
+        toast.success(t('Client created'), { id: `client-created-${result.data?.id ?? 'new'}`, position: 'top-center' })
         if (result.data?.id && onCreated) {
           try {
             await onCreated(result.data.id)

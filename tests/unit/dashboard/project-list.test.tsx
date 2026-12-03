@@ -21,7 +21,6 @@ vi.mock('next/navigation', () => ({
 // Mock server actions
 vi.mock('@/lib/actions/project', () => ({
   deleteProjectAction: vi.fn(),
-  duplicateProjectAction: vi.fn(),
 }))
 
 // Mock sonner toast
@@ -58,10 +57,11 @@ const sampleProjects: ProjectWithClient[] = [
 ]
 
 describe('ProjectList', () => {
-  it('renders empty state when projects array is empty', () => {
+  it('links to Projects from the empty state without opening project creation', () => {
     render(<ProjectList projects={[]} />)
     expect(screen.getByText('No projects yet')).toBeDefined()
-    expect(screen.getByText('New Project')).toBeDefined()
+    expect(screen.getByRole('link', { name: 'View projects' }).getAttribute('href')).toBe('/projects')
+    expect(screen.queryByRole('link', { name: /new project|create project/i })).toBeNull()
   })
 
   it('renders project names when projects provided', () => {
@@ -70,6 +70,15 @@ describe('ProjectList', () => {
     expect(screen.getAllByText('Kitchen Remodel').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Bathroom Tile').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Deck Build').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('does not offer project duplication in the dashboard action menu', () => {
+    render(<ProjectList projects={[sampleProjects[0]]} />)
+    const [menu] = screen.getAllByRole('button', { name: 'Actions' })
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false })
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'View' }).getAttribute('href')).toBe('/projects/1')
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull()
   })
 
   it('search filters projects by name', () => {

@@ -111,6 +111,31 @@ describe.each(['classic', 'modern'] as const)('PaginatedPreview editing — %s',
   it('without dispatch: no editable affordance at all', () => {
     const { container } = renderPreview({ templateId })
     expect(sheet(container).querySelectorAll('[role="button"], input, textarea, button').length).toBe(0)
+    expect(sheet(container).querySelector('[data-edit-pencil]')).toBeNull()
+  })
+
+  it('identifies editable values with a leading decorative pencil and keeps it while typing', () => {
+    const dispatch = vi.fn()
+    const { container } = renderPreview({ templateId, dispatch })
+    const r = row(container, 'item-0')
+    for (const name of ['Description', 'Qty', 'Unit', 'Unit Price']) {
+      const control = within(r).getByRole('button', { name })
+      const pencil = control.querySelector('[data-edit-pencil]')
+      expect(pencil, name).toBeTruthy()
+      expect(pencil!.getAttribute('aria-hidden')).toBe('true')
+      expect(pencil!.getAttribute('focusable')).toBe('false')
+    }
+    for (const name of ['Summary', 'Payment Terms', 'Edit discount, tax and deposit']) {
+      expect(within(sheet(container)).getByRole('button', { name }).querySelector('[data-edit-pencil]'), name).toBeTruthy()
+    }
+    // Computed row totals remain plain values, not editing targets.
+    expect(r.lastElementChild?.querySelector('[data-edit-pencil]')).toBeNull()
+    fireEvent.focus(within(r).getByRole('button', { name: 'Qty' }))
+    const field = within(r).getByRole('textbox')
+    expect(field.parentElement?.querySelector('[data-edit-pencil]')).toBeTruthy()
+    fireEvent.change(field, { target: { value: '3' } })
+    fireEvent.blur(field)
+    expect(dispatch).toHaveBeenCalledWith({ type: 'UPDATE_ITEM', sectionId: SECTION_ID, itemId: 'item-0', field: 'quantity', value: 3 })
   })
 
   it('description: edits in place and dispatches once, on Enter', () => {

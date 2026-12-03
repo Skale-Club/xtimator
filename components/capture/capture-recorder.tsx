@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useClientReady } from '@/hooks/use-client-ready'
 import Link from 'next/link'
@@ -12,6 +12,7 @@ import { CaptureProcessingOverlay } from '@/components/capture/capture-processin
 import { CaptureFailure } from '@/components/capture/capture-failure'
 import { CaptureNeedsDetails } from '@/components/capture/capture-needs-details'
 import { CapturePaused } from '@/components/capture/capture-paused'
+import { CaptureClientControl } from '@/components/capture/capture-client-control'
 import { VoiceRecorder } from '@/components/workspace/audio/voice-recorder'
 import { startRecordingPipeline, createTextRecording, reportClientPipelineFailure } from '@/lib/actions/recording'
 import { createBlankEstimate } from '@/lib/actions/estimate'
@@ -399,6 +400,14 @@ export function CaptureRecorder({
   initialText,
 }: CaptureRecorderProps) {
   const { t } = useTranslation()
+  const sourceClientId = project.client?.id ?? null
+  // Keep the confirmed selection above the composer: processing/review unmount
+  // its controls, while the popup's original project props can still be stale.
+  const [clientSelection, setClientSelection] = useState({ projectId, sourceClientId, id: sourceClientId })
+  if (clientSelection.projectId !== projectId || clientSelection.sourceClientId !== sourceClientId) {
+    setClientSelection({ projectId, sourceClientId, id: sourceClientId })
+  }
+  const setLinkedClientId = (id: string | null) => setClientSelection({ projectId, sourceClientId, id })
   const { language: appLanguage } = useLanguage()
   // The APP language, not the popup's scoped estimate language: a push
   // notification is read by the operator, like the processing screen.
@@ -2036,6 +2045,7 @@ export function CaptureRecorder({
             </div>
           )}
           {(!pendingCanResume || !pendingResume?.dispatch) && <RecorderBody
+            clientControl={<CaptureClientControl projectId={projectId} companyId={companyId} currentClientId={clientSelection.id} onClientChange={setLinkedClientId} />}
             analyser={analyser}
             isRecording={isRecording}
             isPaused={isPaused}
@@ -2217,6 +2227,7 @@ export function CaptureRecorder({
 // The popup composer (isHorizontal) and the stacked layout are separate
 // components so each keeps its own hooks.
 export interface RecorderBodyProps {
+  clientControl?: ReactNode
   analyser: AnalyserNode | null
   isRecording: boolean
   // 260707-ru5: pause state (popup-only feature — see onPause below)
@@ -2274,7 +2285,7 @@ const PRIMARY_GRADIENT = { backgroundImage: 'linear-gradient(135deg, hsl(219 92%
 const ROUND_BUTTON =
   'relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors hover:bg-primary/15 disabled:pointer-events-none disabled:opacity-50 sm:h-[50px] sm:w-[50px]'
 const PRIMARY_BUTTON =
-  'relative flex h-14 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-[18px] text-base font-semibold text-white shadow-[0_10px_24px_-10px_hsl(224_86%_50%/0.8)] transition-opacity hover:opacity-90 sm:h-[50px] sm:text-[15px]'
+  'relative flex h-14 min-w-0 flex-1 max-[420px]:basis-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-[18px] text-base font-semibold text-white shadow-[0_10px_24px_-10px_hsl(224_86%_50%/0.8)] transition-opacity hover:opacity-90 sm:h-[50px] sm:text-[15px]'
 const TIP_ROTATE_MS = 4200
 const TEXTAREA_MAX_PX = 172
 
@@ -2293,6 +2304,7 @@ function useMediaQuery(query: string): boolean {
 }
 
 function PopupBody({
+  clientControl,
   analyser, isRecording, isPaused, elapsedMs, onToggle, onPause, onDiscard,
   descriptionText, setDescriptionText, isUploadingPhotos, photoItems, onRemovePhoto,
   photoInputRef, onPhotoFileChange, onPhotoFiles, hasAnyInput, onGenerate,
@@ -2555,7 +2567,7 @@ function PopupBody({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5 px-4 pt-2.5 pb-4 sm:px-5 sm:pb-5">
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5 px-4 pt-2.5 pb-4 sm:px-5 sm:pb-5">
         <input
           ref={photoInputRef}
           type="file"
@@ -2564,6 +2576,7 @@ function PopupBody({
           className="hidden"
           onChange={onPhotoFileChange}
         />
+        {clientControl}
         <button
           type="button"
           className={ROUND_BUTTON}
@@ -2656,7 +2669,7 @@ function PopupBody({
 }
 
 // Stacked layout — single-mode popup (audio | text | photos) or legacy fullscreen route
-function StackedBody({ analyser, isRecording, elapsedMs, ringColorClass, progress, onToggle, descriptionText, setDescriptionText, uploadedPhotos, isUploadingPhotos, photoInputRef, onPhotoFileChange, hasAnyInput, onGenerate, refineMode = false, estimateLanguage, setEstimateLanguage, mode }: RecorderBodyProps) {
+function StackedBody({ clientControl, analyser, isRecording, elapsedMs, ringColorClass, progress, onToggle, descriptionText, setDescriptionText, uploadedPhotos, isUploadingPhotos, photoInputRef, onPhotoFileChange, hasAnyInput, onGenerate, refineMode = false, estimateLanguage, setEstimateLanguage, mode }: RecorderBodyProps) {
   const { t } = useTranslation()
   const clientReady = useClientReady()
   return (
@@ -2702,33 +2715,32 @@ function StackedBody({ analyser, isRecording, elapsedMs, ringColorClass, progres
         </div>
       )}
 
-      {(mode === 'photos' || mode === undefined) && (
-        <div className="px-4 pt-3">
-          <input
-            ref={photoInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            onChange={onPhotoFileChange}
-          />
-          <Button
-            variant="outline"
-            size="lg"
-            className="w-full"
-            onClick={() => photoInputRef.current?.click()}
-            disabled={isUploadingPhotos}
-            data-testid="capture-add-photos"
-          >
-            {isUploadingPhotos ? (
-              <LoadingDots className="mr-1.5" />
-            ) : (
-              <Camera className="h-4 w-4 mr-1.5" />
-            )}
-            {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} ${t('photos')}` : t('Add Photos')}
-          </Button>
-        </div>
-      )}
+      <div className="flex items-center gap-2.5 px-4 pt-3">
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={onPhotoFileChange}
+        />
+        {clientControl}
+        <Button
+          variant="outline"
+          size="lg"
+          className="min-w-0 flex-1"
+          onClick={() => photoInputRef.current?.click()}
+          disabled={isUploadingPhotos}
+          data-testid="capture-add-photos"
+        >
+          {isUploadingPhotos ? (
+            <LoadingDots className="mr-1.5" />
+          ) : (
+            <Camera className="h-4 w-4 mr-1.5" />
+          )}
+          {uploadedPhotos.length > 0 ? `${uploadedPhotos.length} ${t('photos')}` : t('Add Photos')}
+        </Button>
+      </div>
 
       <div className="px-4 pt-4 pb-2">
         <EstimateLanguageSelector value={estimateLanguage} onChange={setEstimateLanguage} />

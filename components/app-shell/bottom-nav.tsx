@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { openModalParam } from '@/lib/utils/modal-url'
+import { openModalParam, openNewProjectModal } from '@/lib/utils/modal-url'
 import { NAV_ITEMS } from './nav-items'
 import { NavigationPending } from './navigation-pending'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -29,7 +29,8 @@ export function BottomNav({ isDemo }: { isDemo?: boolean }) {
 
   function openModal(modalValue: string) {
     // History API → flips the dialog instantly with no RSC page re-render.
-    openModalParam(modalValue)
+    if (modalValue === 'new-project') openNewProjectModal()
+    else openModalParam(modalValue)
   }
 
   // Split visible items into the ones shown directly on the bar and the ones
@@ -67,7 +68,7 @@ export function BottomNav({ isDemo }: { isDemo?: boolean }) {
         const Icon = item.icon
         const dataTour = TOUR_TARGET[item.href] ?? undefined
         const itemClass = cn(
-          'relative flex flex-1 basis-0 min-h-[44px] min-w-[44px] flex-col items-center justify-center px-3 py-2 transition-colors duration-150 has-[[data-navigation-pending]]:text-primary',
+          'relative flex flex-1 basis-0 min-h-[44px] min-w-[44px] flex-col items-center justify-center px-3 py-2 transition-colors duration-150',
           isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
           item.primary && 'relative'
         )
@@ -132,7 +133,7 @@ export function BottomNav({ isDemo }: { isDemo?: boolean }) {
             {iconEl}
             {labelEl}
             {indicatorEl}
-            <NavigationPending label={t('Loading...')} className="right-1 top-1 translate-y-0" />
+            <NavigationPending label={t('Loading...')} placement="screen" />
           </Link>
         )
       })}
@@ -160,7 +161,7 @@ export function BottomNav({ isDemo }: { isDemo?: boolean }) {
                   <Link href={item.href} prefetch={false}>
                     <Icon className="h-4 w-4" />
                     {t(item.label)}
-                    <NavigationPending label={t('Loading...')} />
+                    <NavigationPending label={t('Loading...')} placement="screen" />
                   </Link>
                 </DropdownMenuItem>
               )

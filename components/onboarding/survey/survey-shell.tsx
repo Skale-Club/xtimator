@@ -84,7 +84,6 @@ export function SurveyShell({
     setLogoPreview,
     logoUploadStatus,
     onRetryLogo,
-    onNext: isLast ? onComplete : () => goNext(),
   }
 
   useLayoutEffect(() => {

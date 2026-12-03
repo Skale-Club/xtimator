@@ -155,7 +155,7 @@ export function ClientList({ clients, companyId, currencyCode = DEFAULT_CURRENCY
           icon={Users}
           title={t('No clients yet')}
           description={t('Add your first client to get started')}
-          actionLabel={t('Add Client')}
+          actionLabel={t('New client')}
           onAction={openAddClient}
         />
         {sheet}

@@ -3,10 +3,11 @@
 import * as React from 'react'
 import { useState, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, Pencil, UserPlus, X } from 'lucide-react'
+import { Check, ChevronRight, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { linkProjectToClient, unlinkProjectFromClient } from '@/lib/actions/project'
+import { EditPencil } from '@/components/workspace/estimate/edit-pencil'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardContent, CardTitle } from '@/components/ui/card'
 import {
@@ -43,7 +44,7 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 // or capabilities must land as first-class props with their own tests.
 // ---------------------------------------------------------------------------
 
-export type ClientPickerVariant = 'card' | 'button' | 'inline' | 'billTo' | 'cell' | 'anchor'
+export type ClientPickerVariant = 'card' | 'button' | 'inline' | 'billTo' | 'cell' | 'anchor' | 'capture'
 
 export interface ClientPickerProps {
   projectId: string
@@ -63,6 +64,8 @@ export interface ClientPickerProps {
    *  reads as "outside" to the parent layer and collapses it mid-selection. */
   modal?: boolean
   className?: string
+  /** Capture toolbar: restore focus after the new-client form closes. */
+  triggerRef?: React.RefObject<HTMLButtonElement | null>
   /** Controlled open state. Used by the `anchor` variant, which has no
    *  trigger of its own: something else (a menu item) opens it, and the popover
    *  hangs off the bottom edge of the picker's relatively positioned parent. */
@@ -77,7 +80,7 @@ interface ClientSearchItem {
   phone: string | null
 }
 
-export function ClientPicker(props: ClientPickerProps): React.JSX.Element {
+export function ClientPicker({ triggerRef, ...props }: ClientPickerProps): React.JSX.Element {
   const { t } = useTranslation()
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -124,6 +127,27 @@ export function ClientPicker(props: ClientPickerProps): React.JSX.Element {
   // -------------------------------------------------------------------------
   let trigger: React.JSX.Element
   switch (props.variant) {
+    case 'capture':
+      trigger = (
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            ref={triggerRef}
+            aria-label={t(props.currentClientId ? 'Change client' : 'Add client')}
+            title={props.currentClientId ? t('Client linked') : t('Add client')}
+            className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-[50px] sm:w-[50px]"
+            data-testid="capture-client"
+          >
+            <UserPlus className="h-[22px] w-[22px]" aria-hidden />
+            {props.currentClientId && (
+              <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground">
+                <Check className="size-3" aria-hidden />
+              </span>
+            )}
+          </button>
+        </PopoverTrigger>
+      )
+      break
     case 'anchor':
       trigger = <PopoverAnchor aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-0" />
       break
@@ -187,14 +211,10 @@ export function ClientPicker(props: ClientPickerProps): React.JSX.Element {
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={t('Change client')}
-            className={
-              'inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground/40 ' +
-              'hover:text-foreground hover:bg-muted transition-colors ' +
-              'opacity-0 group-hover:opacity-100 focus:opacity-100'
-            }
+            aria-label={t(props.currentClientId ? 'Change client' : 'Link a client')}
+            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-md p-2 text-foreground transition-colors hover:bg-muted focus-visible:bg-muted"
           >
-            <Pencil className="h-4 w-4" />
+            <EditPencil />
           </button>
         </PopoverTrigger>
       )

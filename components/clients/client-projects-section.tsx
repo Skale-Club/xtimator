@@ -23,14 +23,12 @@ export interface ClientProjectRow {
 
 interface ClientProjectsSectionProps {
   clientId: string
-  clientName: string
   projects: ClientProjectRow[]
   currencyCode: string
 }
 
 export function ClientProjectsSection({
   clientId,
-  clientName,
   projects,
   currencyCode,
 }: ClientProjectsSectionProps) {
@@ -83,7 +81,7 @@ export function ClientProjectsSection({
 
   return (
     // Same glass panel as the header, without backdrop blur (blurred tall
-    // panels froze scrolling on phones). New Project lives in the page header.
+    // panels froze scrolling on phones).
     <section
       aria-labelledby="client-projects-heading"
       className="min-w-0 rounded-[var(--radius-lg)] border border-[var(--glass-border)] bg-[var(--glass-bg)] p-4 shadow-[var(--shadow-glass)] sm:p-5"
@@ -130,8 +128,8 @@ export function ClientProjectsSection({
         defaultSort="newest"
         emptyTitle={t('No projects yet')}
         emptyDescription={t('This client has no projects')}
-        emptyActionLabel={t('Create project')}
-        emptyActionHref={`/projects/new?client=${clientId}`}
+        emptyActionLabel={t('View projects')}
+        emptyActionHref={`/projects?client=${encodeURIComponent(clientId)}`}
         noResultsTitle={t('No projects match your search')}
         emptyIcon={FolderOpen}
         renderMobileCard={(project) => (

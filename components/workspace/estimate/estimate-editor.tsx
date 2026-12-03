@@ -541,6 +541,9 @@ export function EstimateEditor({
   // after a failed save, one toast each time).
   const tRef = useRef(t)
   tRef.current = t
+  const notifySaved = useCallback((estimateId: string, message = 'Changes saved') => {
+    toast.success(tRef.current(message), { id: `estimate-saved-${estimateId}`, duration: 2500, position: 'top-center' })
+  }, [])
 
   // The estimate's content version as the editor knows it RIGHT NOW. state.updated_at
   // only catches up after the next render, so an async continuation that runs right
@@ -661,6 +664,7 @@ export function EstimateEditor({
     // — MARK_SAVED below will then see a mismatch and correctly leave the
     // editor dirty instead of falsely marking it clean (audit B4).
     const savedEpoch = stateRef.current.editEpoch
+    const savedEstimateId = stateRef.current.id
     setSaveStatus('saving')
     let result: Awaited<ReturnType<typeof saveEstimate>>
     try {
@@ -733,10 +737,12 @@ export function EstimateEditor({
       },
       savedEpoch,
     })
-    setSaveStatus('saved')
+    const latestEditsSaved = stateRef.current.id === savedEstimateId && stateRef.current.editEpoch === savedEpoch
+    setSaveStatus(latestEditsSaved ? 'saved' : 'dirty')
+    if (latestEditsSaved) notifySaved(savedEstimateId)
     setTimeout(() => setSaveStatus((s) => (s === 'saved' ? 'idle' : s)), 2500)
     return true
-  }, [isContentReadOnly, dispatch, draftKey, noteSaveFailure, resetSaveFailures, showConflictToast])
+  }, [isContentReadOnly, dispatch, draftKey, noteSaveFailure, resetSaveFailures, showConflictToast, notifySaved])
 
   // Phase 165 Plan 02 (SAVE-05) — "Keep my changes": fires exactly ONCE per
   // keepMineRequestId bump (the toast action above); handledKeepMineIdRef
@@ -847,7 +853,7 @@ export function EstimateEditor({
     const pending = consumePendingRefinement(estimate.id)
     if (!pending) return
     void refineHandlersRef.current.apply(pending).then((outcome) => {
-      if (outcome === 'saved') toast.success(t('AI changes applied'))
+      if (outcome === 'saved') notifySaved(estimate.id, 'AI changes applied')
       else if (outcome === 'blocked') {
         toast.error(t('This estimate is locked, so it cannot be changed. If the client declined it, use Revise and reopen; if they accepted it, add a change order.'))
       }
@@ -989,10 +995,11 @@ export function EstimateEditor({
       } else {
         dispatch({ type: 'MARK_SAVED', updated_at: result.data.updated_at, savedEpoch })
       }
+      if (stateRef.current.editEpoch === savedEpoch) notifySaved(estimateId, 'Display settings saved')
       return true
     })
     presentationQueueRef.current = { estimateId, editEpoch: savedEpoch, hadUnsavedContent, saved }
-  }, [presentationRequest, state.id, state.hasSignature, state.presentation_settings, state.editEpoch, dispatch])
+  }, [presentationRequest, state.id, state.hasSignature, state.presentation_settings, state.editEpoch, dispatch, notifySaved])
 
   // SEED-056 Phase D: "+ Add block". Turns ONE block on for this estimate through
   // the same single presentation-settings path as the gear panel (so it also
@@ -1030,9 +1037,8 @@ export function EstimateEditor({
   )
 
   const handleSaveDraft = useCallback(async () => {
-    const ok = await runSave()
-    if (ok) toast.success(t('Saved'))
-  }, [runSave, t])
+    await runSave()
+  }, [runSave])
 
   const handleSend = useCallback(async () => {
     if (conflictPending || translatingRef.current) return
@@ -1096,9 +1102,10 @@ export function EstimateEditor({
         updated_at: result.data.updated_at,
       })
       if (response === null) setLockedByServer(false)
+      notifySaved(stateRef.current.id)
       router.refresh()
     },
-    [dispatch, router]
+    [dispatch, router, notifySaved]
   )
 
   const recordResponseRef = useRef(handleRecordClientResponse)
@@ -1115,12 +1122,14 @@ export function EstimateEditor({
       throw new Error(result.error)
     }
     setLocalProjectName(name)
+    if (result.data?.renamed) toast.success(tRef.current('Changes saved'), { id: `project-saved-${projectId}`, duration: 2500, position: 'top-center' })
     router.refresh()
   }, [projectId, router])
 
   const handleDetachPhoto = useCallback(async (photoId: string) => {
+    const estimateId = stateRef.current.id
     dispatch({ type: 'DETACH_PHOTO', photoId })
-    const result = await removePhotoFromEstimate(stateRef.current.id, photoId)
+    const result = await removePhotoFromEstimate(estimateId, photoId)
     if ('error' in result) {
       toast.error('Failed to remove photo')
       return
@@ -1131,7 +1140,8 @@ export function EstimateEditor({
     if (result.updated_at && result.previous_updated_at === tokenRef.current) {
       adoptToken(result.updated_at)
     }
-  }, [dispatch, adoptToken])
+    notifySaved(estimateId, 'Photo removed')
+  }, [dispatch, adoptToken, notifySaved])
 
   // cmd/ctrl + S
   useEffect(() => {

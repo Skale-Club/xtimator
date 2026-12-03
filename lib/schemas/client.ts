@@ -23,3 +23,8 @@ export const clientSchema = z.object({
 })
 
 export type ClientFormValues = z.infer<typeof clientSchema>
+
+export const clientPatchSchema = clientSchema.partial().strict().refine(
+  (patch) => Object.values(patch).some((value) => value !== undefined),
+  'At least one client field is required',
+)

@@ -74,7 +74,7 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
     setSentTo(target); setCode(''); setNow(Date.now()); setRetryAt(Date.now() + 30_000)
   }
 
-  async function confirm(value: string) {
+  async function confirm(value: string, advance = false) {
     if (!sentTo) return
     const idToken = await confirmPhoneCode(sentTo, value)
     const response = await fetch('/api/auth/identity', {
@@ -87,7 +87,10 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
     if (!alive.current) return
     setValue('phone', sentTo)
     onVerified?.(sentTo)
-    onNext()
+    setSentTo(null)
+    setCode('')
+    // Filling the final SMS digit can verify the number, but only Next navigates.
+    if (advance) onNext()
   }
 
   function next() {
@@ -98,7 +101,7 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
     if (target === verifiedPhone) { onNext(); return }
     if (!sentTo) { void run(() => send(target)); return }
     if (code.length !== 6) { setError(t('Enter the 6-digit code.')); return }
-    void run(() => confirm(code))
+    void run(() => confirm(code, true))
   }
   useImperativeHandle(ref, () => ({ next }))
 
@@ -136,8 +139,7 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
         id="survey-phone"
         value={values.phone}
         onChange={(formatted) => setValue('phone', formatted)}
-        onEnter={next}
-        enterKeyHint="next"
+        enterKeyHint="done"
         placeholder="(555) 123-4567"
         autoFocus
         disabled={busy}

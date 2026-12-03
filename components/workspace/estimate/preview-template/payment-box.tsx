@@ -11,6 +11,7 @@ import { LINE_HEIGHT, ESTIMATE_DESIGN_TOKENS, PAYMENT_BOX } from '@/lib/estimate
 import type { EstimateTemplateId } from '@/lib/estimate/templates/registry'
 import { font, pt, tracking } from './units'
 import type { RenderCtx } from './types'
+import { EditableTotalsLabel } from './editable'
 
 export function PaymentBoxView({
   ctx,
@@ -61,8 +62,8 @@ export function PaymentBoxView({
       </p>
       <div className={rowClassName} style={rowStyle}>
         <span className={`${mutedClassName} select-none`}>
-          {L.depositRequired}
-          {depositPct}
+          <EditableTotalsLabel ctx={ctx}>{L.depositRequired}
+          {depositPct}</EditableTotalsLabel>
         </span>
         <span>{fmt(dep.depositAmount)}</span>
       </div>

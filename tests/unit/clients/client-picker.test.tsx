@@ -87,14 +87,11 @@ describe('ClientPicker (DOCUX-02, DOCUX-03)', () => {
     expect(button!.querySelector('svg')).toBeTruthy()
   })
 
-  it('renders billTo variant — Pencil icon with opacity-0 group-hover:opacity-100 focus:opacity-100 (NEW — for DOCUX-02)', () => {
-    render(<ClientPicker projectId="p1" currentClientId={null} variant="billTo" />)
+  it('renders the billTo pencil without requiring hover or focus', () => {
+    render(<ClientPicker projectId="p1" currentClientId="c1" variant="billTo" />)
     const button = screen.getByRole('button', { name: /change client/i })
-    expect(button.className).toContain('opacity-0')
-    expect(button.className).toContain('group-hover:opacity-100')
-    expect(button.className).toContain('focus:opacity-100')
-    // Pencil icon SVG
-    expect(button.querySelector('svg')).toBeTruthy()
+    expect(button.className).not.toContain('opacity-0')
+    expect(button.querySelector('[data-edit-pencil][aria-hidden="true"]')).toBeTruthy()
     // NO UserPlus in billTo variant — verify no "Link Client" or "No client linked" text on this trigger
     expect(screen.queryByText('Link Client')).toBeNull()
     expect(screen.queryByText('No client linked')).toBeNull()
@@ -116,7 +113,7 @@ describe('ClientPicker (DOCUX-02, DOCUX-03)', () => {
   it('shows Unlink footer button only when currentClientId is non-null', async () => {
     // Case 1: currentClientId=null → NO unlink button
     render(<ClientPicker projectId="p1" currentClientId={null} variant="billTo" />)
-    fireEvent.click(screen.getByRole('button', { name: /change client/i }))
+    fireEvent.click(screen.getByRole('button', { name: /link a client/i }))
     await screen.findByText('Acme')
     expect(screen.queryByText('Unlink client')).toBeNull()
     cleanup()

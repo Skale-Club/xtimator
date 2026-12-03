@@ -263,6 +263,9 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
       savedVersionRef.current = startedVersion
       setSavedVersion(startedVersion)
       setSaveStatus('idle')
+      if (dirtyVersionRef.current === startedVersion && fieldsRef.current === f) {
+        toast.success(t('Changes saved'), { id: `change-order-saved-${changeOrder.id}`, duration: 2500, position: 'top-center' })
+      }
       return true
     } catch {
       setSaveStatus('error')
@@ -445,7 +448,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         reopening={busy === 'reopen'}
       />
 
-      <div className={cn('min-w-0 flex-1 pt-3 pb-5 md:pt-5', CO_GUTTER)}>
+      <div data-editor-content className={cn('order-2 min-w-0 flex-1 pt-3 pb-5 md:pt-5', CO_GUTTER)}>
         {/* Same backdrop as the estimate editor's document stage. */}
         <div className="isolate rounded-xl bg-[hsl(var(--doc-stage))] p-[var(--doc-stage-pad)]">
           <article
@@ -635,11 +638,11 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         </div>
       </div>
 
-      {/* Docked actions */}
-      <div data-editor-dock data-hide-on-keyboard className="sticky bottom-0 z-30">
+      {/* Actions above the paper on phones; bottom dock on desktop. */}
+      <div data-editor-dock data-hide-on-keyboard className="order-1 z-20 md:sticky md:bottom-0 md:order-3 md:z-30">
         <div
           data-testid="change-order-dock"
-          className="flex items-center gap-1 border-t border-border bg-background/95 px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] backdrop-blur md:gap-2 md:px-5 md:py-2.5"
+          className="flex items-center gap-1 border-b border-border bg-background/95 px-2.5 py-2 backdrop-blur md:gap-2 md:border-b-0 md:border-t md:px-5 md:py-2.5"
         >
           <div className="hidden flex-1 md:block" />
           <DockButton icon={<FileText size={20} />} onClick={() => void handlePdf()}>

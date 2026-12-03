@@ -1047,10 +1047,23 @@ body:has([data-editor-frame='v2']) [data-shell='main'] {
   --editor-dock-h: 4rem;
 }
 @media (max-width: 767.98px) {
+  /* The editor's actions sit above the paper on phones. Reserve the same
+     bottom clearance as other app routes for the persistent main navigation. */
+  body:has([data-editor-frame='v2']) [data-shell='main'] {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+  [data-editor-frame='v2'] {
+    --editor-dock-h: 0px;
+  }
   body:has([data-editor-frame='v2']) [data-shell='mobile-header'],
-  body:has([data-editor-frame='v2']) [data-shell='bottom-nav'],
   body:has([data-editor-frame='v2']) [data-shell='chat-launcher'] {
     display: none;
+  }
+  /* The editor's primary navigation stays reachable above the phone keyboard.
+     Other routes retain their existing data-hide-on-keyboard behavior. */
+  html[data-keyboard='open'] body:has([data-editor-frame='v2']) [data-shell='bottom-nav'] {
+    display: flex !important;
+    bottom: var(--app-kb, 0px);
   }
 }
 @media (min-width: 768px) {

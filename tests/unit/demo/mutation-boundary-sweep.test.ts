@@ -862,6 +862,7 @@ const MUTATION_BOUNDARY_MANIFEST: Coverage[] = [
     'patchClientContactAction',
     'removeClientLogo',
     'updateClientAction',
+    'updateClientFieldsAction',
     'uploadClientLogoAction',
   ]),
   ...guarded('lib/actions/company-knowledge.ts', 'assertWritable', [

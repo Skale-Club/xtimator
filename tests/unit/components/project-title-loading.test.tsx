@@ -7,12 +7,15 @@ import { WorkspaceSkeletonFrame } from '@/components/workspace/editor-frame/work
 import { ProjectHeader } from '@/components/workspace/project-header'
 import type { ProjectDetail } from '@/lib/queries/project'
 
-const { currentFrame, refresh, renameProject } = vi.hoisted(() => ({
+const { currentFrame, refresh, renameProject, toastError, toastSuccess } = vi.hoisted(() => ({
   currentFrame: vi.fn<() => 'v1' | 'v2'>(),
   refresh: vi.fn(),
   renameProject: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
 }))
 
+vi.mock('sonner', () => ({ toast: { error: toastError, success: toastSuccess } }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh }),
 }))
@@ -88,10 +91,12 @@ describe('project title while the workspace streams', () => {
     expect(screen.getByRole('heading', { name: project.name })).toBeTruthy()
     expect(document.activeElement).toBe(rename())
     expect(renameProject).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
 
     fireEvent.keyDown(enterEdit(), { key: 'Enter' })
     expect(document.activeElement).toBe(rename())
     expect(renameProject).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
 
     const input = enterEdit()
     fireEvent.change(input, { target: { value: 'Replace porch railing' } })
@@ -100,7 +105,30 @@ describe('project title while the workspace streams', () => {
     expect(await screen.findByRole('heading', { name: 'Replace porch railing' })).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(rename()))
     expect(renameProject).toHaveBeenCalledExactlyOnceWith(project.id, 'Replace porch railing')
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', {
+      id: 'project-saved-project-one', duration: 2500, position: 'top-center',
+    })
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps a rejected rename in edit mode and never confirms the pending or failed request', async () => {
+    let resolveRename!: (result: { error: string }) => void
+    renameProject.mockReturnValueOnce(new Promise<{ error: string }>((resolve) => {
+      resolveRename = resolve
+    }))
+    render(<BreadcrumbProvider><EditorTopBar project={project} /></BreadcrumbProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Rename project' }))
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Project name' })
+    fireEvent.change(input, { target: { value: 'Replace porch railing' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(renameProject).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).not.toHaveBeenCalled()
+
+    await act(async () => resolveRename({ error: 'Rename rejected' }))
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Rename rejected')
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(input.value).toBe(project.name)
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('keeps focus on the next control when leaving the input saves the draft', async () => {

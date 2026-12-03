@@ -3,17 +3,17 @@
 import { Phone, MessageSquare, Mail } from 'lucide-react'
 import { ClientAvatarUpload } from '@/components/clients/client-avatar-upload'
 import { ClientDetailActions } from '@/components/clients/client-detail-actions'
-import { ClientNewProjectButton } from '@/components/clients/client-new-project-button'
 import { formatShortDate, localeFor } from '@/components/clients/client-list'
 import { formatMoney } from '@/lib/money/currency'
 import type { ClientDetail } from '@/lib/queries/clients'
 import { useClientReady } from '@/hooks/use-client-ready'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { cn } from '@/lib/utils'
+import { ClientInlineField } from './client-inline-field'
 
 interface ClientHeaderProps {
   client: ClientDetail
-  companyId: string
+  onClientUpdated: (patch: Partial<ClientDetail>) => void
   currencyCode: string
   totalValue: number
   activeCount: number
@@ -22,11 +22,10 @@ interface ClientHeaderProps {
 
 /**
  * Top of the client page. Desktop: avatar, name and place on the left; call /
- * message / email, ⋯ (edit, delete) and New project on the right; a slim stats
- * strip underneath. Phone: name with ⋯, three big contact buttons, the stats
- * as a 2x2 grid and New project full width.
+ * message / email and ⋯ (delete) on the right, with stats underneath.
+ * Phone: name with ⋯, three contact buttons, and a 2x2 stats grid.
  */
-export function ClientHeader({ client, companyId, currencyCode, totalValue, activeCount, lastActivityAt }: ClientHeaderProps) {
+export function ClientHeader({ client, onClientUpdated, currencyCode, totalValue, activeCount, lastActivityAt }: ClientHeaderProps) {
   const { t, language } = useTranslation()
   const locale = localeFor(language)
   const place = [client.city, client.state].filter(Boolean).join(', ')
@@ -56,14 +55,14 @@ export function ClientHeader({ client, companyId, currencyCode, totalValue, acti
         <div className="flex min-w-0 items-center gap-4">
           <ClientAvatarUpload clientId={client.id} clientName={client.name} logoUrl={client.logo_url} className="size-14 sm:size-16" />
           <div className="min-w-0 flex-1">
-            <h1 className="break-words text-[clamp(22px,3vw,32px)] font-semibold leading-tight tracking-[-0.02em]">{client.name}</h1>
+            <div className="break-words text-[clamp(22px,3vw,32px)] font-semibold leading-tight tracking-[-0.02em]"><ClientInlineField client={client} field="name" label="Name" heading onSaved={onClientUpdated} className="-ml-2 font-semibold">{client.name}</ClientInlineField></div>
             <p className="mt-0.5 text-sm text-muted-foreground">
               {place ? `${place} · ` : ''}{t('Client since')} {since}
             </p>
           </div>
-          {/* Phone: edit/delete next to the name */}
+          {/* Phone: destructive actions next to the name */}
           <div className="self-start md:hidden">
-            <ClientDetailActions client={client} companyId={companyId} />
+            <ClientDetailActions client={client} />
           </div>
         </div>
 
@@ -79,8 +78,7 @@ export function ClientHeader({ client, companyId, currencyCode, totalValue, acti
               {c.label}
             </a>
           ))}
-          <ClientDetailActions client={client} companyId={companyId} />
-          <ClientNewProjectButton clientId={client.id} clientName={client.name} />
+          <ClientDetailActions client={client} />
         </div>
 
         {/* Phone: big contact buttons */}
@@ -117,11 +115,6 @@ export function ClientHeader({ client, companyId, currencyCode, totalValue, acti
           </div>
         ))}
       </dl>
-
-      {/* Phone: New project full width */}
-      <div className="border-t border-[var(--glass-border)] p-4 md:hidden [&_button]:w-full">
-        <ClientNewProjectButton clientId={client.id} clientName={client.name} />
-      </div>
     </section>
   )
 }

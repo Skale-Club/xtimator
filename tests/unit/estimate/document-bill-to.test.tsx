@@ -133,31 +133,12 @@ function queryPencilButton(): HTMLElement | null {
 }
 
 describe('Bill To pencil affordance (DOCUX-02)', () => {
-  it('pencil is hidden by default (opacity-0) when the Bill To block is not hovered/focused', () => {
+  it('shows the pencil before the client name without hovering', () => {
     render(<EstimateDocument {...baseProps()} />)
-    const pencil = queryPencilButton()
-    expect(pencil).toBeTruthy()
-    expect(pencil!.className).toContain('opacity-0')
-  })
-
-  it('pencil reveals on hover of the Bill To block (group-hover:opacity-100)', () => {
-    render(<EstimateDocument {...baseProps()} />)
-    const pencil = queryPencilButton()
-    expect(pencil).toBeTruthy()
-    expect(pencil!.className).toContain('group-hover:opacity-100')
-    // The wrapping Bill To block carries `group` — the CSS trigger for
-    // opacity-100 on group-hover.
-    const wrapper = pencil!.closest('.group')
-    expect(wrapper).toBeTruthy()
-    // Sanity: the wrapper contains the Bill To label (i.e. the group class
-    // is on the correct block, not on a stray ancestor).
-    expect(wrapper!.textContent).toContain('Bill To')
-  })
-
-  it('pencil reveals on focus (focus:opacity-100)', () => {
-    render(<EstimateDocument {...baseProps()} />)
-    const pencil = queryPencilButton()
-    expect(pencil!.className).toContain('focus:opacity-100')
+    const pencil = queryPencilButton()!
+    expect(pencil.className).not.toContain('opacity-0')
+    expect(pencil.querySelector('[data-edit-pencil]')).toBeTruthy()
+    expect(pencil.nextElementSibling?.textContent).toBe(baseProps().client?.name)
   })
 
   it('clicking the pencil opens the ClientPicker Popover (search input becomes visible)', async () => {

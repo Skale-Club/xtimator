@@ -29,6 +29,20 @@ async function getAuthContext() {
   return { supabase, company: { id: activeCompanyId } }
 }
 
+async function getCompanyClientSummary(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  companyId: string,
+  clientId: string,
+): Promise<ProjectDetail['client']> {
+  const { data, error } = await supabase
+    .from('clients')
+    .select('id, name, email, phone')
+    .eq('company_id', companyId)
+    .eq('id', clientId)
+    .maybeSingle()
+  return error ? null : data
+}
+
 // ---------------------------------------------------------------------------
 // Security-hardening S3 (audit finding A) — evidence-retention pre-check.
 // ---------------------------------------------------------------------------
@@ -139,6 +153,8 @@ export async function resumeOrCreateDraftProjectAction(
       .from('projects')
       .select('*, client:clients(id, name, email, phone)')
       .eq('id', savedProjectId)
+      .eq('company_id', company.id)
+      .eq('client.company_id', company.id)
       .maybeSingle()
     const reusable =
       existing &&
@@ -149,15 +165,17 @@ export async function resumeOrCreateDraftProjectAction(
     if (reusable) return { data: existing as ProjectDetail }
   }
 
-  // Nothing reusable — create a fresh draft (mirrors createProjectAction).
-  // Build ProjectDetail from the insert row itself (client is always null on a
-  // brand-new draft) instead of a follow-up getProjectById — saves a round-trip.
+  // When starting from a client, validate the association before inserting.
+  // Reuse that summary in the response so the capture UI can show it immediately.
+  const client = clientId === undefined ? null : await getCompanyClientSummary(supabase, company.id, clientId)
+  if (clientId !== undefined && !client) return { error: 'Client not found' }
+
   const placeholderName = `${PLACEHOLDER_PREFIX}${new Date().toLocaleDateString()}`
   const { data: created, error: insertError } = await supabase
     .from('projects')
     .insert({
       company_id: company.id,
-      client_id: clientId ?? null,
+      client_id: client?.id ?? null,
       name: placeholderName,
       project_type: null,
       input_mode: null,
@@ -187,7 +205,7 @@ export async function resumeOrCreateDraftProjectAction(
     })
   })
 
-  return { data: { ...created, client: null } as ProjectDetail }
+  return { data: { ...created, client } as ProjectDetail }
 }
 
 /**
@@ -342,14 +360,19 @@ export async function linkProjectToClient(projectId: string, clientId: string) {
   if (denied) return denied
   const billingDenied = await billingEditDenied(ctx.company.id)
   if (billingDenied) return billingDenied
-  const { supabase } = ctx
+  const { supabase, company } = ctx
+  const client = await getCompanyClientSummary(supabase, company.id, clientId)
+  if (!client) return { error: 'Client not found' }
 
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from('projects')
-    .update({ client_id: clientId })
+    .update({ client_id: client.id })
     .eq('id', projectId)
+    .eq('company_id', company.id)
+    .select('id')
+    .maybeSingle()
 
-  if (error) return { error: 'Failed to link client. Please try again.' }
+  if (error || !updated) return { error: 'Failed to link client. Please try again.' }
 
   revalidatePath(`/projects/${projectId}`, 'layout')
   return { data: { linked: true } }
@@ -362,14 +385,17 @@ export async function unlinkProjectFromClient(projectId: string) {
   if (denied) return denied
   const billingDenied = await billingEditDenied(ctx.company.id)
   if (billingDenied) return billingDenied
-  const { supabase } = ctx
+  const { supabase, company } = ctx
 
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from('projects')
     .update({ client_id: null })
     .eq('id', projectId)
+    .eq('company_id', company.id)
+    .select('id')
+    .maybeSingle()
 
-  if (error) return { error: 'Failed to unlink client. Please try again.' }
+  if (error || !updated) return { error: 'Failed to unlink client. Please try again.' }
 
   revalidatePath(`/projects/${projectId}`, 'layout')
   return { data: { unlinked: true } }

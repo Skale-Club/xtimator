@@ -65,13 +65,11 @@ vi.mock('@/lib/actions/estimate', () => ({
   getEstimateUpdatedAtAction: (...args: unknown[]) => mockGetEstimateUpdatedAtAction(...args),
 }))
 
-vi.mock('@/lib/actions/estimate-photo', () => ({
-  removePhotoFromEstimate: vi.fn(),
-}))
+const mockRemovePhoto = vi.fn()
+vi.mock('@/lib/actions/estimate-photo', () => ({ removePhotoFromEstimate: (...args: unknown[]) => mockRemovePhoto(...args) }))
 
-vi.mock('@/lib/actions/project', () => ({
-  renameProjectAction: vi.fn(),
-}))
+const mockRenameProject = vi.fn()
+vi.mock('@/lib/actions/project', () => ({ renameProjectAction: (...args: unknown[]) => mockRenameProject(...args) }))
 
 vi.mock('@/lib/deploy/stale-build', () => ({
   isReloadingForNewBuild: () => false,
@@ -87,7 +85,8 @@ vi.mock('@/lib/deploy/stale-build', () => ({
 // only imports TYPES from this module besides the component itself (erased at
 // compile time), so no other runtime export needs to be preserved here.
 vi.mock('@/components/workspace/estimate/estimate-document', () => ({
-  EstimateDocument: (props: { dispatch: (action: unknown) => void }) => (
+  EstimateDocument: (props: { dispatch: (action: unknown) => void; onRenameProject?: (name: string) => Promise<void>; onDetachPhoto?: (id: string) => void }) => (
+    <>
     <button
       data-testid="edit-btn"
       onClick={() =>
@@ -96,6 +95,9 @@ vi.mock('@/components/workspace/estimate/estimate-document', () => ({
     >
       Edit
     </button>
+    <button onClick={() => { void props.onRenameProject?.('Updated project').catch(() => {}) }}>Rename project</button>
+    <button onClick={() => props.onDetachPhoto?.('photo-1')}>Remove photo</button>
+    </>
   ),
 }))
 
@@ -144,6 +146,8 @@ beforeEach(() => {
   mockCreateBlankEstimate.mockReset()
   mockGetEstimateByIdAction.mockReset()
   mockGetEstimateUpdatedAtAction.mockReset()
+  mockRemovePhoto.mockReset()
+  mockRenameProject.mockReset()
 })
 
 afterEach(() => {
@@ -265,6 +269,72 @@ function lastSlotCall(): { isDirty: boolean; isReadOnly: boolean } {
 // ---------------------------------------------------------------------------
 
 describe('EstimateEditor — conflict/not-current UX (SAVE-05) + dirty-epoch (SAVE-04)', () => {
+  it.each([
+    ['Rename project', mockRenameProject, { data: { renamed: true } }, 'Changes saved', 'project-saved-proj-1'],
+    ['Remove photo', mockRemovePhoto, { updated_at: '2026-01-02T00:00:00.000Z' }, 'Photo removed', 'estimate-saved-est-1'],
+  ] as const)('waits for the confirmed independent write: %s', async (button, save, result, message, id) => {
+    let finish!: (value: unknown) => void
+    save.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    renderEditor()
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    await act(async () => finish(result))
+    expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith(message, { id, duration: 2500, position: 'top-center' })
+  })
+
+  it.each([
+    ['Rename project', mockRenameProject],
+    ['Remove photo', mockRemovePhoto],
+  ] as const)('does not confirm a failed independent write: %s', async (button, save) => {
+    save.mockResolvedValue({ error: 'Rejected' })
+    renderEditor()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: button })))
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('announces each confirmed autosave once, without stacking successes or notifying on mount', async () => {
+    vi.useFakeTimers()
+    let finish!: (value: unknown) => void
+    mockSaveEstimate.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    mockSaveEstimate.mockResolvedValueOnce(successResult())
+    renderEditor()
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    await act(async () => finish(successResult()))
+    expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', { id: 'estimate-saved-est-1', duration: 2500, position: 'top-center' })
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(mockToastSuccess).toHaveBeenCalledTimes(2)
+    expect(mockToastSuccess.mock.calls[1]).toEqual(mockToastSuccess.mock.calls[0])
+  })
+
+  it('shows only one confirmation for a keyboard save', async () => {
+    mockSaveEstimate.mockResolvedValue(successResult())
+    renderEditor()
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => fireEvent.keyDown(window, { key: 's', ctrlKey: true }))
+    expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+    expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', { id: 'estimate-saved-est-1', duration: 2500, position: 'top-center' })
+  })
+
+  it.each([
+    { error: 'Invalid estimate' },
+    { error: 'Changed elsewhere', conflict: true },
+    { error: 'estimate_locked' },
+    { error: 'estimate_not_current' },
+    {},
+  ])('does not announce success for a rejected or unconfirmed save: %j', async result => {
+    mockSaveEstimate.mockResolvedValue(result)
+    renderEditor()
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })))
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+  })
+
   it('a conflict pauses autosave (no repeated saveEstimate calls while conflictPending) and shows ONE non-stacking notice with both resolutions', async () => {
     vi.useFakeTimers()
     mockSaveEstimate.mockResolvedValue({
@@ -543,6 +613,7 @@ describe('EstimateEditor — conflict/not-current UX (SAVE-05) + dirty-epoch (SA
     expect(lastSlotCall().isDirty).toBe(true)
 
     // Because isDirty is still true, the autosave effect (re-triggered by
+    expect(mockToastSuccess).not.toHaveBeenCalled()
     // edit #2's state change) scheduled a SECOND save -- advance to fire it.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3000)
@@ -551,6 +622,7 @@ describe('EstimateEditor — conflict/not-current UX (SAVE-05) + dirty-epoch (SA
     // This second save's savedEpoch (2) now matches the current editEpoch (2,
     // no further edits landed) -> isDirty finally clears.
     expect(lastSlotCall().isDirty).toBe(false)
+    expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', { id: 'estimate-saved-est-1', duration: 2500, position: 'top-center' })
 
     // No more edits -> no further autosave firing.
     await act(async () => {
@@ -673,6 +745,7 @@ describe('EstimateEditor — Share preflight', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hide timeline' })))
     expect(mockSavePresentationSettings).toHaveBeenCalledTimes(1)
     await act(async () => finishFirst())
+    expect(mockToastSuccess).not.toHaveBeenCalled()
     expect(mockSavePresentationSettings).toHaveBeenNthCalledWith(2, 'est-1', {
       sections: { summary: false, timeline: false },
     }, afterFirst)
@@ -684,6 +757,8 @@ describe('EstimateEditor — Share preflight', () => {
 
     expect(lastSlotCall().isDirty).toBe(!shares)
     expect(onSend).toHaveBeenCalledTimes(shares ? 1 : 0)
+    if (shares) expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Display settings saved', { id: 'estimate-saved-est-1', duration: 2500, position: 'top-center' })
+    else expect(mockToastSuccess).not.toHaveBeenCalled()
     if (!shares) {
       expect(mockToastError).toHaveBeenCalledWith('Save your latest changes before sharing.')
     }

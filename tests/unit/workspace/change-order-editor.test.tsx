@@ -40,6 +40,7 @@ afterEach(() => {
   push.mockClear()
   refresh.mockClear()
   toastError.mockClear()
+  toastSuccess.mockClear()
 })
 
 const MINUS = '−'
@@ -214,6 +215,7 @@ describe('ChangeOrderEditor', () => {
       await vi.advanceTimersByTimeAsync(1499)
     })
     expect(actions.saveChangeOrder).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1)
     })
@@ -228,6 +230,9 @@ describe('ChangeOrderEditor', () => {
         { id: undefined, description: 'Skip trim', quantity: 1, unit: null, unit_price: -50, taxable: true, sort_order: 0 },
       ],
     })
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', {
+      id: 'change-order-saved-co-1', duration: 2500, position: 'top-center',
+    })
 
     // The next save compares against the updated_at the server returned.
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Garage painting 2' } })
@@ -236,6 +241,45 @@ describe('ChangeOrderEditor', () => {
     })
     expect(actions.saveChangeOrder).toHaveBeenCalledTimes(2)
     expect(vi.mocked(actions.saveChangeOrder).mock.calls[1][0].expectedUpdatedAt).toBe('2026-11-16T08:00:05.000Z')
+    expect(toastSuccess).toHaveBeenCalledTimes(2)
+    expect(toastSuccess).toHaveBeenLastCalledWith('Changes saved', {
+      id: 'change-order-saved-co-1', duration: 2500, position: 'top-center',
+    })
+  })
+
+  it('confirms only the save that includes the latest draft', async () => {
+    type SaveResult = Awaited<ReturnType<ChangeOrderActions['saveChangeOrder']>>
+    let resolveFirstSave!: (result: SaveResult) => void
+    const response = {
+      data: { updated_at: '2026-11-16T08:00:05.000Z', subtotal: 0, tax_amount: 0, total: 0 },
+    }
+    const saveChangeOrder = vi.fn<ChangeOrderActions['saveChangeOrder']>()
+      .mockReturnValueOnce(new Promise<SaveResult>((resolve) => {
+        resolveFirstSave = resolve
+      }))
+      .mockResolvedValue(response)
+    renderEditor(buildChangeOrder(), fakeActions({ saveChangeOrder }))
+    const title = screen.getByLabelText('Title')
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    expect(saveChangeOrder).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
+
+    fireEvent.change(title, { target: { value: 'First draft' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    expect(saveChangeOrder).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).not.toHaveBeenCalled()
+
+    fireEvent.change(title, { target: { value: 'Latest draft' } })
+    await act(async () => resolveFirstSave(response))
+    expect(toastSuccess).not.toHaveBeenCalled()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    expect(saveChangeOrder).toHaveBeenCalledTimes(2)
+    expect(saveChangeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Latest draft' }))
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', {
+      id: 'change-order-saved-co-1', duration: 2500, position: 'top-center',
+    })
   })
 
   it('a conflict shows one Reload toast and pauses autosave', async () => {
@@ -251,6 +295,7 @@ describe('ChangeOrderEditor', () => {
     })
     expect(actions.saveChangeOrder).toHaveBeenCalledTimes(1)
     expect(toastError).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).not.toHaveBeenCalled()
     const [, options] = toastError.mock.calls[0]
     expect(options.id).toBe('change-order-conflict')
     expect(options.action.label).toBe('Reload')

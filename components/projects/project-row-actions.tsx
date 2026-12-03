@@ -26,6 +26,7 @@ import {
   archiveProjectAction,
   unarchiveProjectAction,
   deleteProjectAction,
+  duplicateProjectAction,
 } from '@/lib/actions/project'
 import type { ProjectListStatus } from '@/lib/queries/project'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -47,7 +48,6 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
   const [isPending, startTransition] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [coverOpen, setCoverOpen] = useState(false)
-  // A paywalled account is read-only: the server refuses thumbnail writes.
   const readOnly = usePaywallReadOnly()
 
   function run(
@@ -91,6 +91,14 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
           )}
           {status === 'active' && (
             <>
+              {!readOnly && (
+                <DropdownMenuItem
+                  disabled={isPending}
+                  onSelect={() => run(() => duplicateProjectAction(projectId), t('Project duplicated'))}
+                >
+                  {t('Duplicate')}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 disabled={isPending}
                 onClick={() =>

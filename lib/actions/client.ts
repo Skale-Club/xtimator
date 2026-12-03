@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import type { ClientFormValues } from '@/lib/schemas/client'
+import { clientPatchSchema, type ClientFormValues } from '@/lib/schemas/client'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { assertWritable } from '@/lib/demo/guard'
 import { billingEditDenied } from '@/lib/billing/access-guard'
@@ -93,6 +93,34 @@ export async function updateClientAction(clientId: string, formData: ClientFormV
     .single()
 
   if (error) return { error: 'Failed to update client. Please try again.' }
+
+  revalidatePath('/clients')
+  revalidatePath(`/clients/${clientId}`)
+  return { data: client }
+}
+
+export async function updateClientFieldsAction(clientId: string, patch: Partial<ClientFormValues>) {
+  const parsed = clientPatchSchema.safeParse(patch)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+
+  const ctx = await getAuthContext()
+  if ('error' in ctx) return { error: ctx.error, code: ctx.code }
+  const { supabase, company } = ctx
+
+  const changes = Object.fromEntries(
+    Object.entries(parsed.data)
+      .filter(([, value]) => value !== undefined)
+      .map(([field, value]) => [field, value === '' ? null : value]),
+  )
+  const { data: client, error } = await supabase
+    .from('clients')
+    .update(changes)
+    .eq('id', clientId)
+    .eq('company_id', company.id)
+    .select()
+    .single()
+
+  if (error || !client) return { error: 'Failed to update client. Please try again.' }
 
   revalidatePath('/clients')
   revalidatePath(`/clients/${clientId}`)

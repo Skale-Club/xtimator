@@ -5,10 +5,11 @@ import { useSyncExternalStore } from 'react'
 /**
  * The estimate editor has two frames around the same document:
  *
- * - 'v2' — docked frame: one top bar (back, project, client, live total,
- *   status, save state), the paper in the middle, a docked action bar at the
- *   bottom. On phones the app header, the bottom nav and the chat bubble are
- *   hidden while the editor is open.
+ * - 'v2' — one top bar (back, project, client, live total, status, save state),
+ *   the paper, and actions above it on phones or docked below on desktop.
+ *   On phones the app header and chat bubble are hidden; the main
+ *   navigation stays available at the bottom, with estimate actions above the
+ *   document.
  * - 'v1' — the previous frame: ProjectHeader + the floating action pill.
  *
  * Both stay in the codebase on purpose, so going back is one line.

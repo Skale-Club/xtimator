@@ -1,6 +1,8 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Link from 'next/link'
+import { NavigationPending } from '@/components/app-shell/navigation-pending'
 
 const route = vi.hoisted(() => ({ pathname: '/price-book', pendingHref: null as string | null }))
 vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }))
@@ -19,7 +21,8 @@ vi.mock('next/link', async () => {
 
 import { BottomNav } from '@/components/app-shell/bottom-nav'
 
-afterEach(() => { cleanup(); route.pathname = '/price-book'; route.pendingHref = null })
+beforeEach(() => { vi.useFakeTimers(); window.history.replaceState(null, '', '/') })
+afterEach(() => { cleanup(); vi.useRealTimers(); route.pathname = '/price-book'; route.pendingHref = null })
 
 describe('navigation feedback', () => {
   it('renders mobile navigation in the initial server HTML', () => {
@@ -28,11 +31,16 @@ describe('navigation feedback', () => {
     expect(html).toContain('href="/projects"')
   })
 
-  it('shows loading only on the destination and clears it when navigation finishes', () => {
+  it('shows delayed loading outside the fixed bar and clears it when navigation finishes', async () => {
     route.pendingHref = '/clients'
     const { rerender } = render(<BottomNav />)
     const clients = screen.getByRole('link', { name: 'Clients' })
-    expect(within(clients).getByRole('status', { name: 'Loading...' })).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    const loader = screen.getByRole('status', { name: 'Loading...' })
+    expect(loader.closest('[data-navigation-loader]')?.parentElement).toBe(document.body)
+    expect(within(screen.getByTestId('bottom-nav')).queryByRole('status')).toBeNull()
+    expect(within(clients).queryByRole('status')).toBeNull()
     expect(within(screen.getByRole('link', { name: 'Projects' })).queryByRole('status')).toBeNull()
     expect(screen.getByRole('link', { name: 'Prices · Price Book' }).getAttribute('aria-current')).toBe('page')
 
@@ -43,15 +51,52 @@ describe('navigation feedback', () => {
     expect(clients.getAttribute('aria-current')).toBe('page')
   })
 
-  it('clears loading after a cancelled navigation without changing the current page', () => {
+  it('clears loading after a cancelled navigation without changing the current page', async () => {
     route.pendingHref = '/clients'
     const { rerender } = render(<BottomNav />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
     expect(screen.getByRole('status')).toBeTruthy()
 
     route.pendingHref = null
     rerender(<BottomNav />)
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.getByRole('link', { name: 'Prices · Price Book' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('does not flash a loader for a quick navigation or a cancelled delay', async () => {
+    route.pendingHref = '/clients'
+    const { rerender } = render(<BottomNav />)
+    route.pendingHref = null
+    rerender(<BottomNav />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it.each([false, true])('removes pending timers and the portal on unmount (visible: %s)', async visible => {
+    route.pendingHref = '/clients'
+    const { unmount } = render(<BottomNav />)
+    if (visible) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+      expect(screen.getByRole('status')).toBeTruthy()
+    }
+    unmount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('keeps the sidebar-compatible default inline', () => {
+    route.pendingHref = '/clients'
+    render(<Link href="/clients">Clients<NavigationPending label="Loading..." /></Link>)
+    expect(within(screen.getByRole('link', { name: /Clients/ })).getByRole('status')).toBeTruthy()
+    expect(document.querySelector('[data-navigation-loader]')).toBeNull()
+  })
+
+  it('opens the new-estimate modal without a route loader', async () => {
+    render(<BottomNav />)
+    fireEvent.click(screen.getByRole('button', { name: 'New Xtimate' }))
+    expect(new URLSearchParams(window.location.search).get('modal')).toBe('new-project')
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 

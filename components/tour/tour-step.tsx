@@ -9,9 +9,9 @@ export interface TourStep {
 export const TOUR_STEPS: TourStep[] = [
   {
     id: 'new-project',
-    target: '[data-tour="new-project"]',
+    target: '[data-tour="new-project"], [data-tour="projects"]',
     title: 'Start here',
-    description: 'Create a project for each job site. Takes 10 seconds.',
+    description: 'Start a project with the + button or from Projects.',
   },
   {
     id: 'projects',

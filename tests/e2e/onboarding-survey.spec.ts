@@ -20,19 +20,24 @@ test.describe('Onboarding survey — keyboard + progress + back', () => {
     }
     const next = page.getByRole('button', { name: 'Next' })
     await next.click()
-    // Still on step 1 — progress text unchanged
-    await expect(page.getByText(/Step 1 of \d+/)).toBeVisible()
+    await next.click()
+    await expect(page.getByRole('heading', { name: "What's your company name?" })).toBeVisible()
+    await expect(page.getByText(/Step 2 of \d+/)).toBeVisible()
   })
 
-  test('Enter key advances when current step is valid', async ({ page }) => {
+  test('Enter in an answer does not advance until Next is activated', async ({ page }) => {
     await page.goto('/onboarding')
     if (page.url().includes('auth=login')) {
       test.skip(true, 'No test auth helper configured for /onboarding')
     }
+    await page.getByRole('button', { name: 'Next' }).click()
     const input = page.locator('#survey-company-name')
     await input.fill('Acme Co')
     await page.keyboard.press('Enter')
     await expect(page.getByText(/Step 2 of \d+/)).toBeVisible()
+    await expect(input).toBeVisible()
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(input).not.toBeVisible()
   })
 
   test('Back button preserves previously entered value', async ({ page }) => {
@@ -40,9 +45,10 @@ test.describe('Onboarding survey — keyboard + progress + back', () => {
     if (page.url().includes('auth=login')) {
       test.skip(true, 'No test auth helper configured for /onboarding')
     }
+    await page.getByRole('button', { name: 'Next' }).click()
     const input = page.locator('#survey-company-name')
     await input.fill('Acme Co')
-    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Next' }).click()
     await page.getByRole('button', { name: 'Back' }).click()
     await expect(page.locator('#survey-company-name')).toHaveValue('Acme Co')
   })

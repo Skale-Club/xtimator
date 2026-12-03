@@ -109,6 +109,10 @@ describe('ClientList', () => {
     render(<ClientList clients={[]} companyId="c1" />)
     expect(screen.getByText('No clients yet')).toBeDefined()
     expect(screen.getByText('Add your first client to get started')).toBeDefined()
+    const create = screen.getByRole('button', { name: 'New client' })
+    expect(screen.queryByText('New Project')).toBeNull()
+    fireEvent.click(create)
+    expect(screen.getByTestId('client-sheet')).toBeTruthy()
   })
 
   it('renders client names when clients provided', () => {

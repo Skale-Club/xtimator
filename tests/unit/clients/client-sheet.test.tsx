@@ -2,11 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientDetail } from '@/lib/queries/clients'
 
-const { refresh, updateClient, createClient, toastError } = vi.hoisted(() => ({
-  refresh: vi.fn(), updateClient: vi.fn(), createClient: vi.fn(), toastError: vi.fn(),
+const { refresh, updateClient, createClient, toastError, toastSuccess } = vi.hoisted(() => ({
+  refresh: vi.fn(), updateClient: vi.fn(), createClient: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: toastError } }))
+vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
 vi.mock('@/lib/actions/client', () => ({
   updateClientAction: updateClient,
   createClientAction: createClient,
@@ -93,6 +93,7 @@ describe('ClientSheet', () => {
       address: client.address, notes: client.notes, preferred_language: 'pt',
     }))
     expect(refresh).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).toHaveBeenCalledWith('Client updated', { id: `client-updated-${client.id}`, position: 'top-center' })
   })
 
   it('keeps the editor open without refreshing when saving fails', async () => {
@@ -117,6 +118,7 @@ describe('ClientSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Client' }))
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-client'))
+    expect(toastSuccess).toHaveBeenCalledWith('Client created', { id: 'client-created-new-client', position: 'top-center' })
     expect(refresh).not.toHaveBeenCalled()
     expect(onOpenChange).not.toHaveBeenCalled()
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)

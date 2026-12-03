@@ -5,9 +5,7 @@ import { notFound, useSearchParams } from 'next/navigation'
 import { ProjectList } from '@/components/dashboard/project-list'
 import { ClientList } from '@/components/clients/client-list'
 import { PriceBookList } from '@/components/price-book/price-book-list'
-import { ClientHeader } from '@/components/clients/client-header'
-import { ClientInfoGrid } from '@/components/clients/client-info-grid'
-import { ClientProjectsSection } from '@/components/clients/client-projects-section'
+import { ClientDetailView } from '@/components/clients/client-detail-view'
 import { ListCard, ListPage } from '@/components/ui/list-page'
 import DashboardLoading from '@/app/(app)/dashboard/loading'
 import ProjectsLoading from '@/app/(app)/projects/loading'
@@ -135,13 +133,5 @@ function ClientPageFixture() {
     { id: 'p1', name: 'Kitchen Update Budget Estimate', project_type: 'Remodel', status: 'sent', total: 2412, created_at: '2026-11-09T12:00:00Z' },
     { id: 'p2', name: 'Bathroom Repaint', project_type: 'Painting', status: 'draft', total: 1621, created_at: '2026-10-20T12:00:00Z' },
   ]
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <ClientHeader client={client} companyId="demo" currencyCode="USD" totalValue={4033} activeCount={2} lastActivityAt={projects[0].created_at} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <ClientProjectsSection clientId={client.id} clientName={client.name} projects={projects as never} currencyCode="USD" />
-        <div className="lg:sticky lg:top-4"><ClientInfoGrid client={client} /></div>
-      </div>
-    </div>
-  )
+  return <ClientDetailView client={client} projects={projects as never} currencyCode="USD" />
 }

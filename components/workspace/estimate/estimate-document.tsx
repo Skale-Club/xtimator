@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useState, useRef, useEffect, useTransition } from 'react'
+import { EditPencil } from './edit-pencil'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { AiPriceMark, RowReviewBar, UnpricedSlot } from './row-review-marks'
@@ -266,8 +267,9 @@ export function DatePopover({
     <button
       type="button"
       onClick={isPhone ? () => setOpen(true) : undefined}
-      className="text-base text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none transition-colors tabular-nums"
+      className="inline-flex items-center gap-1.5 text-base text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none transition-colors tabular-nums"
     >
+      <EditPencil />
       {parsed ? formatDate(value, lang) : '—'}
     </button>
   )
@@ -494,58 +496,64 @@ function SortableDocumentItemRow({
           </DropdownMenu>
         </div>
       </td>
-      {/* description — pl-0 + the input's own p-1 puts the text at 40px */}
+      {/* The pencil starts on the description rail. */}
       <td data-desc-cell className="py-1.5 pl-0 pr-1 align-middle">
-        <PriceBookCombobox
-          // Wraps and grows instead of cutting a long description at one line.
-          multiline
-          value={item.description}
-          onChange={(next) =>
-            dispatch({
-              type: 'UPDATE_ITEM',
-              sectionId,
-              itemId: item.id,
-              field: 'description',
-              value: next,
-            })
-          }
-          onSelectPriceBookItem={(pb) =>
-            dispatch({
-              type: 'APPLY_PRICE_BOOK_ITEM',
-              sectionId,
-              itemId: item.id,
-              item: { name: pb.name, unit: pb.unit, unit_price: pb.unit_price },
-            })
-          }
-          items={priceBookItems}
-          currencyCode={currencyCode}
-          placeholder="Item description"
-          className={EDIT_DESC_FIELD_CLS}
-          noMatchesLabel={L.noMatches}
-        />
+        <div className="flex min-w-0 items-start gap-1.5 [&>*:last-child]:min-w-0 [&>*:last-child]:flex-1">
+          <EditPencil className="mt-2.5" />
+          <PriceBookCombobox
+            // Wraps and grows instead of cutting a long description at one line.
+            multiline
+            value={item.description}
+            onChange={(next) =>
+              dispatch({
+                type: 'UPDATE_ITEM',
+                sectionId,
+                itemId: item.id,
+                field: 'description',
+                value: next,
+              })
+            }
+            onSelectPriceBookItem={(pb) =>
+              dispatch({
+                type: 'APPLY_PRICE_BOOK_ITEM',
+                sectionId,
+                itemId: item.id,
+                item: { name: pb.name, unit: pb.unit, unit_price: pb.unit_price },
+              })
+            }
+            items={priceBookItems}
+            currencyCode={currencyCode}
+            placeholder="Item description"
+            className={EDIT_DESC_FIELD_CLS}
+            noMatchesLabel={L.noMatches}
+          />
+        </div>
       </td>
-      {/* qty: w-20 fits 5 digits ("12500"); w-16 cut "5000" to "500" (QA 2026-11-20) */}
-      <td className={`${EDIT_CELL} w-20`}>
-        <input
-          type="number"
-          inputMode="decimal"
-          step="any"
-          min="0"
-          aria-label={L.qty}
-          value={item.quantity}
-          onChange={(e) =>
-            dispatch({
-              type: 'UPDATE_ITEM',
-              sectionId,
-              itemId: item.id,
-              field: 'quantity',
-              value: parseFloat(e.target.value) || 0,
-            })
-          }
-          // No browser spin buttons: in the 4rem column they ate the width and
-          // cut "146.5" down to "14" on desktop.
-          className={`${EDIT_FIELD_CLS} text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-        />
+      {/* Reserve space for the pencil without reducing the five-digit input. */}
+      <td className={`${EDIT_CELL} w-24`}>
+        <div className="flex items-center gap-1">
+          <EditPencil />
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            min="0"
+            aria-label={L.qty}
+            value={item.quantity}
+            onChange={(e) =>
+              dispatch({
+                type: 'UPDATE_ITEM',
+                sectionId,
+                itemId: item.id,
+                field: 'quantity',
+                value: parseFloat(e.target.value) || 0,
+              })
+            }
+            // No browser spin buttons: in the 4rem column they ate the width and
+            // cut "146.5" down to "14" on desktop.
+            className={`${EDIT_FIELD_CLS} min-w-0 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+          />
+        </div>
       </td>
       {/* unit */}
       <td className={`${EDIT_CELL} w-24`}>
@@ -562,7 +570,8 @@ function SortableDocumentItemRow({
           }
         >
           {/* Centred under its centred header; the chevron stays quiet. */}
-          <SelectTrigger aria-label={L.unit} className={`${EDIT_FIELD_CLS} data-[size=default]:h-8 justify-center gap-1 shadow-none [&_svg]:opacity-40`}>
+          <SelectTrigger aria-label={L.unit} className={`${EDIT_FIELD_CLS} data-[size=default]:h-8 justify-center gap-1 shadow-none [&>svg:last-child]:opacity-40`}>
+            <EditPencil />
             <SelectValue placeholder="—" />
           </SelectTrigger>
           <SelectContent>
@@ -573,7 +582,7 @@ function SortableDocumentItemRow({
         </Select>
       </td>
       {/* unit price */}
-      <td ref={priceCellRef} className={`${EDIT_CELL} w-28`}>
+      <td ref={priceCellRef} className={`${EDIT_CELL} w-32`}>
         <div className="flex items-center justify-end gap-1.5">
           {aiCheck && (
             <AiPriceMark
@@ -585,6 +594,7 @@ function SortableDocumentItemRow({
               onAdjust={focusPrice}
             />
           )}
+          <EditPencil />
           {unpriced && !editingPrice ? (
             <UnpricedSlot onClick={() => setEditingPrice(true)} />
           ) : (
@@ -602,7 +612,7 @@ function SortableDocumentItemRow({
                   value,
                 })
               }
-              className={EDIT_FIELD_CLS}
+              className={`${EDIT_FIELD_CLS} min-w-0`}
             />
           )}
         </div>
@@ -610,42 +620,46 @@ function SortableDocumentItemRow({
       {/* line discount + taxable — Disc. is hidden until the row has (or is
           drafting) a discount (see DocumentSectionBlock's showDiscountCol). */}
       {showDiscountCol && (
-        <td className={`${EDIT_CELL} w-24`}>
-          <MoneyInput
-            symbolPlacement="beside"
-            value={item.discount ?? 0}
-            currencyCode={currencyCode}
-            onValueChange={(value) =>
-              dispatch({
-                type: 'UPDATE_ITEM',
-                sectionId,
-                itemId: item.id,
-                field: 'discount',
-                value,
-              })
-            }
-            className={EDIT_FIELD_CLS}
-          />
+        <td className={`${EDIT_CELL} w-28`}>
+          <div className="flex min-w-0 items-center gap-1">
+            <EditPencil />
+            <MoneyInput
+              symbolPlacement="beside"
+              value={item.discount ?? 0}
+              currencyCode={currencyCode}
+              onValueChange={(value) =>
+                dispatch({
+                  type: 'UPDATE_ITEM',
+                  sectionId,
+                  itemId: item.id,
+                  field: 'discount',
+                  value,
+                })
+              }
+              className={`${EDIT_FIELD_CLS} min-w-0`}
+            />
+          </div>
         </td>
       )}
       {showTaxCol && (
       <td className={`${EDIT_CELL} w-14`}>
         {/* A 32px box like the fields, so the switch sits on the row's centre line. */}
-        <div className="flex h-8 items-center justify-center">
-        <Switch
-          checked={item.taxable ?? true}
-          onCheckedChange={(checked) =>
-            dispatch({
-              type: 'UPDATE_ITEM',
-              sectionId,
-              itemId: item.id,
-              field: 'taxable',
-              value: checked,
-            })
-          }
-          aria-label={L.taxable}
-          className={PAPER_SWITCH_CLASS}
-        />
+        <div className="flex h-8 items-center justify-center gap-1">
+          <EditPencil />
+          <Switch
+            checked={item.taxable ?? true}
+            onCheckedChange={(checked) =>
+              dispatch({
+                type: 'UPDATE_ITEM',
+                sectionId,
+                itemId: item.id,
+                field: 'taxable',
+                value: checked,
+              })
+            }
+            aria-label={L.taxable}
+            className={PAPER_SWITCH_CLASS}
+          />
         </div>
       </td>
       )}
@@ -853,7 +867,7 @@ function DocumentSectionBlock({
         // Phones: the handle sits INSIDE the 24px gutter (absolute), so the title
         // text starts on the same 24px rail as every item, label and total.
         className={`flex items-center py-2 group/header ${isEditable ? 'relative pl-6 pr-6 sm:pl-1 sm:pr-10' : SECTION_PX}`}
-        style={{ backgroundColor: brandColor }}
+        style={{ backgroundColor: brandColor, ...(isEditable && { color: brandOnFill }) }}
       >
         {isEditable && (
           <button
@@ -866,6 +880,7 @@ function DocumentSectionBlock({
           </button>
         )}
 
+        {isEditable && dispatch && <EditPencil className="order-2 ml-0.5 mr-1" />}
         {isEditable && dispatch ? (
           // Wrapping, auto-growing single-paragraph field (field-sizing-content): a long
           // section title is fully visible on a phone instead of cut off at one line.
@@ -988,12 +1003,12 @@ function DocumentSectionBlock({
                   <tr className="bg-muted/50 text-xs text-muted-foreground border-b border-border/50 select-none">
                     <th className="py-2 p-0 w-9" />
                     <th className="py-2 pl-1 pr-2 text-left font-medium">{L.description}</th>
-                    <th className="py-2 px-1 w-20 text-center font-medium">{L.qty}</th>
+                    <th className="py-2 px-1 w-24 text-center font-medium">{L.qty}</th>
                     <th className="py-2 px-1 w-24 text-center font-medium">{L.unit}</th>
-                    <th className={`py-2 ${EDIT_TH_PX} w-28 text-right font-medium`}>{L.unitPrice}</th>
+                    <th className={`py-2 ${EDIT_TH_PX} w-32 text-right font-medium`}>{L.unitPrice}</th>
                     {/* Disc. stays hidden until a row has (or drafts) a
                         discount — see showDiscountCol above. */}
-                    {showDiscountCol && <th className={`py-2 ${EDIT_TH_PX} w-24 text-right font-medium`}>{L.lineDiscount}</th>}
+                    {showDiscountCol && <th className={`py-2 ${EDIT_TH_PX} w-28 text-right font-medium`}>{L.lineDiscount}</th>}
                     {showTaxCol && <th className="py-2 px-1 w-14 text-center font-medium">{L.taxable}</th>}
                     <th className="py-2 pl-1 pr-6 sm:pr-10 w-36 text-right font-medium">{L.total}</th>
                   </tr>
@@ -1221,6 +1236,7 @@ function UnitValueField({
 
   return (
     <div ref={boxRef} className={TOTALS_FIELD_BOX} data-testid={testId}>
+      {clientReady && <EditPencil />}
       <input
         ref={inputRef}
         type="text"
@@ -1251,8 +1267,8 @@ function UnitValueField({
           aria-label={`${unit} → ${otherUnit}`}
           className="flex h-7 min-w-7 items-center justify-center gap-0.5 rounded px-1 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
         >
+          {clientReady && <EditPencil />}
           {unit}
-          <ChevronDown className="h-3 w-3" />
         </button>
       ) : (
         <span className="pr-1 text-muted-foreground">{unit}</span>
@@ -1653,16 +1669,19 @@ function TermsBlock({
         ) : null}
       </div>
       {isEditable && dispatch ? (
-        <textarea
-          value={value ?? ''}
-          aria-label={label}
-          onChange={(e) =>
-            dispatch({ type: 'UPDATE_FIELD', field, value: e.target.value || null })
-          }
-          rows={2}
-          autoFocus={autoFocus}
-          className={INLINE_TEXTAREA_CLS}
-        />
+        <div className="flex min-w-0 items-start gap-1.5">
+          <EditPencil className="mt-1.5" />
+          <textarea
+            value={value ?? ''}
+            aria-label={label}
+            onChange={(e) =>
+              dispatch({ type: 'UPDATE_FIELD', field, value: e.target.value || null })
+            }
+            rows={2}
+            autoFocus={autoFocus}
+            className={`${INLINE_TEXTAREA_CLS} min-w-0 flex-1`}
+          />
+        </div>
       ) : (
         <p className="text-base text-muted-foreground whitespace-pre-line leading-relaxed">
           {value}
@@ -1769,32 +1788,35 @@ export function InlineProjectName({
 
   if (editing) {
     return (
-      <input
-        ref={inputRef}
-        type="text"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            handleSubmit()
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            handleCancel()
-          }
-        }}
-        onBlur={handleSubmit}
-        disabled={isPending}
-        maxLength={200}
-        aria-label={t('Project name')}
-        className="text-xl font-bold bg-transparent border-b border-primary focus:outline-none w-full disabled:opacity-60"
-      />
+      <div className="flex items-center gap-1.5">
+        {!isPending && <EditPencil />}
+        <input
+          ref={inputRef}
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              handleSubmit()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              handleCancel()
+            }
+          }}
+          onBlur={handleSubmit}
+          disabled={isPending}
+          maxLength={200}
+          aria-label={t('Project name')}
+          className="text-xl font-bold bg-transparent border-b border-primary focus:outline-none w-full min-w-0 disabled:opacity-60"
+        />
+      </div>
     )
   }
 
   return (
     <p
-      className="text-xl font-bold cursor-pointer transition-colors border-b border-transparent hover:border-foreground/40 focus-visible:border-foreground/40 outline-none"
+      className="flex items-start gap-1.5 text-xl font-bold cursor-pointer transition-colors border-b border-transparent hover:border-foreground/40 focus-visible:border-foreground/40 outline-none"
       tabIndex={0}
       onClick={enterEdit}
       onKeyDown={(e) => {
@@ -1804,7 +1826,8 @@ export function InlineProjectName({
         }
       }}
     >
-      {name}
+      <EditPencil className="mt-2" />
+      <span className="min-w-0 break-words">{name}</span>
     </p>
   )
 }
@@ -2142,6 +2165,7 @@ export function EstimateDocument({
               ))}
           </span>
           <span className="mt-2 flex items-center gap-1 text-sm font-medium" style={{ color: brandText }}>
+            <EditPencil />
             {tUi('Show estimate details')}
             <ChevronDown className="h-4 w-4" />
           </span>
@@ -2255,15 +2279,16 @@ export function EstimateDocument({
             </p>
           )}
           {isEditable && dispatch ? (
-            <div className="mt-2 flex items-center text-base text-muted-foreground">
+            <div className="mt-2 flex items-center gap-1.5 text-base text-muted-foreground">
               <span className="shrink-0 select-none whitespace-pre">{L.estimateNum}</span>
+              <EditPencil />
               <input
                 value={data.estimate_number ?? defaultEstimateNumber}
                 aria-label={L.estimateNum}
                 onChange={(e) =>
                   dispatch({ type: 'UPDATE_FIELD', field: 'estimate_number', value: e.target.value || null })
                 }
-                className="bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none text-base w-28 tabular-nums"
+                className="bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none text-base w-28 min-w-0 tabular-nums"
               />
             </div>
           ) : (
@@ -2273,33 +2298,32 @@ export function EstimateDocument({
           )}
         </div>
 
-        {/* BILL TO — only renders when client is linked.
-            Phase 162-03 (DOCUX-02): `group` wrapper enables the pencil
-            affordance's `group-hover:opacity-100` reveal. The pencil
-            renders via the ClientPicker component's billTo variant (the consolidated
-            picker from Phase 162-02, edit-mode-only + projectId-guarded
-            so mode="view" (share page) never sees an edit affordance. */}
-        {client && (
+        {/* Bill To is printed only when a client is linked. */}
+        {(client || (isEditable && projectId)) && (
           <div className="group">
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground select-none">
                 {L.billTo}
               </p>
-              {isEditable && projectId && (
-                <ClientPicker
-                  projectId={projectId}
-                  currentClientId={client.id ?? null}
-                  variant="billTo"
-                  align="end"
-                />
-              )}
             </div>
             <div className="space-y-0.5">
-              <p className="text-xl font-bold">{client.name}</p>
-              {client.email && (
+              {isEditable && projectId ? (
+                <div className="flex min-w-0 items-start gap-1">
+                  <ClientPicker
+                    projectId={projectId}
+                    currentClientId={client?.id ?? null}
+                    variant="billTo"
+                    align="start"
+                  />
+                  <p className="min-w-0 break-words text-xl font-bold">{client?.name ?? L.noClient}</p>
+                </div>
+              ) : (
+                <p className="text-xl font-bold">{client?.name}</p>
+              )}
+              {client?.email && (
                 <p className="text-base text-muted-foreground mt-1 [overflow-wrap:anywhere]">{client.email}</p>
               )}
-              {client.phone && (
+              {client?.phone && (
                 <p className="text-base text-muted-foreground">
                   {formatPhoneForDisplay(client.phone)}
                 </p>
@@ -2324,20 +2348,23 @@ export function EstimateDocument({
             {L.summary}
           </p>
           {isEditable && dispatch ? (
-            <textarea
-              value={data.summary ?? ''}
-              aria-label={L.summary}
-              onChange={(e) =>
-                dispatch({
-                  type: 'UPDATE_FIELD',
-                  field: 'summary',
-                  value: e.target.value || null,
-                })
-              }
-              rows={3}
-              autoFocus={false}
-              className={INLINE_TEXTAREA_CLS}
-            />
+            <div className="flex min-w-0 items-start gap-1.5">
+              <EditPencil className="mt-1.5" />
+              <textarea
+                value={data.summary ?? ''}
+                aria-label={L.summary}
+                onChange={(e) =>
+                  dispatch({
+                    type: 'UPDATE_FIELD',
+                    field: 'summary',
+                    value: e.target.value || null,
+                  })
+                }
+                rows={3}
+                autoFocus={false}
+                className={`${INLINE_TEXTAREA_CLS} min-w-0 flex-1`}
+              />
+            </div>
           ) : (
             <p className="text-base text-muted-foreground whitespace-pre-line leading-relaxed">
               {data.summary}

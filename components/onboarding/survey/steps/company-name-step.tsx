@@ -8,10 +8,9 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 interface Props {
   values: OnboardingValues
   setValue: <K extends keyof OnboardingValues>(k: K, v: OnboardingValues[K]) => void
-  onNext: () => void
 }
 
-export function CompanyNameStep({ values, setValue, onNext }: Props) {
+export function CompanyNameStep({ values, setValue }: Props) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
@@ -24,14 +23,13 @@ export function CompanyNameStep({ values, setValue, onNext }: Props) {
         autoComplete="organization"
         maxLength={160}
         placeholder={t('e.g. Smith Painting LLC')}
-        enterKeyHint="next"
+        enterKeyHint="done"
         className="min-h-[44px] text-base"
         value={values.companyName}
         onChange={(e) => setValue('companyName', e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault()
-            onNext()
           }
         }}
       />

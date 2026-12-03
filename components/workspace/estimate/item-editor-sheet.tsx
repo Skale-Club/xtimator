@@ -17,6 +17,7 @@ import { DEFAULT_CURRENCY_CODE, formatMoney } from '@/lib/money/currency'
 import type { DocumentItem } from '@/lib/estimate/document/model'
 import type { PriceBookItem } from '@/lib/queries/price-book'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { EditPencil } from './edit-pencil'
 import { PriceBookCombobox } from './price-book-combobox'
 import { DEFAULT_UNIT_OPTIONS } from './item-card-mobile'
 
@@ -214,7 +215,8 @@ function ItemEditorBody({
         {/* Description, with price book search */}
         <div className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL}>{t('Description')}</span>
-          <div ref={descriptionRef} className={FIELD_BOX} data-item-description>
+          <div ref={descriptionRef} className={cn(FIELD_BOX, 'flex min-w-0 items-start gap-1.5 [&>*:last-child]:min-w-0 [&>*:last-child]:flex-1')} data-item-description>
+            <EditPencil className="mt-1.5" />
             <PriceBookCombobox
               value={item.description}
               onChange={(next) => onUpdate('description', next)}
@@ -234,7 +236,7 @@ function ItemEditorBody({
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
             <span className={FIELD_LABEL}>{t('Quantity')}</span>
-            <div className={cn(FIELD_BOX, 'flex items-center gap-1 px-1.5 py-1')}>
+            <div className={cn(FIELD_BOX, 'flex min-w-0 items-center px-1 py-1')}>
               <button
                 type="button"
                 onClick={() => stepQuantity(-1)}
@@ -244,6 +246,7 @@ function ItemEditorBody({
               >
                 <Minus className="h-4 w-4" />
               </button>
+              <EditPencil />
               <input
                 type="number"
                 inputMode="decimal"
@@ -266,13 +269,16 @@ function ItemEditorBody({
           </div>
           <div className="flex flex-col gap-1.5">
             <span className={FIELD_LABEL}>{t('Unit price')}</span>
-            <MoneyInput
-              name="unit_price"
-              value={item.unit_price}
-              currencyCode={currencyCode}
-              onValueChange={(value) => onUpdate('unit_price', value)}
-              className="h-11 text-right text-base tabular-nums"
-            />
+            <div className="flex min-w-0 items-center gap-1.5 [&>div]:min-w-0 [&>div]:flex-1">
+              <EditPencil />
+              <MoneyInput
+                name="unit_price"
+                value={item.unit_price}
+                currencyCode={currencyCode}
+                onValueChange={(value) => onUpdate('unit_price', value)}
+                className="h-11 text-right text-base tabular-nums"
+              />
+            </div>
           </div>
         </div>
 
@@ -280,6 +286,7 @@ function ItemEditorBody({
         <div className="flex flex-col gap-1.5">
           <span className={FIELD_LABEL}>{t('Unit')}</span>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('Unit')}>
+            <EditPencil className="mt-3" />
             {chips.map((u) => {
               const selected = item.unit === u && !otherUnitOpen
               return (
@@ -337,14 +344,17 @@ function ItemEditorBody({
                   </button>
                 ))}
               </div>
-              <input
-                type="text"
-                value={item.unit ?? ''}
-                onChange={(e) => onUpdate('unit', e.target.value.trim() ? e.target.value : null)}
-                placeholder={t('Type a unit')}
-                aria-label={t('Custom unit')}
-                className={cn(FIELD_BOX, 'text-base outline-none')}
-              />
+              <div className={cn(FIELD_BOX, 'flex min-w-0 items-center gap-1.5')}>
+                <EditPencil />
+                <input
+                  type="text"
+                  value={item.unit ?? ''}
+                  onChange={(e) => onUpdate('unit', e.target.value.trim() ? e.target.value : null)}
+                  placeholder={t('Type a unit')}
+                  aria-label={t('Custom unit')}
+                  className="min-w-0 flex-1 text-base outline-none"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -372,15 +382,19 @@ function ItemEditorBody({
             <div className="flex flex-col gap-3 border-t border-border px-3 py-3">
               <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
                 <span>{t('Charge tax')}</span>
-                <Switch
-                  checked={item.taxable ?? true}
-                  onCheckedChange={(checked) => onUpdate('taxable', checked)}
-                  aria-label={t('Charge tax')}
-                />
+                <span className="flex items-center gap-1.5">
+                  <EditPencil />
+                  <Switch
+                    checked={item.taxable ?? true}
+                    onCheckedChange={(checked) => onUpdate('taxable', checked)}
+                    aria-label={t('Charge tax')}
+                  />
+                </span>
               </label>
               <div className="flex items-center justify-between gap-3 text-sm">
                 <span>{t('Discount on this item')}</span>
-                <div className="w-32">
+                <div className="flex w-32 min-w-0 items-center gap-1.5 [&>div]:min-w-0 [&>div]:flex-1">
+                  <EditPencil />
                   <MoneyInput
                     name="discount"
                     value={item.discount ?? 0}

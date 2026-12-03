@@ -10,7 +10,6 @@ interface Props {
   setLogoFile: (f: File | null) => void
   logoPreview: string | null
   setLogoPreview: (p: string | null) => void
-  onNext: () => void
   logoUploadStatus?: 'uploading' | 'saved' | 'error'
   onRetryLogo?: () => void
 }

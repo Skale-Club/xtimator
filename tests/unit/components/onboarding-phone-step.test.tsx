@@ -22,18 +22,22 @@ function setup(phone: string, verifiedPhone: string | null = null) {
   const ref = createRef<PhoneStepHandle>()
   const values = { phone } as OnboardingValues
   const props = { setValue: vi.fn(), onNext: vi.fn(), onVerified: vi.fn() }
-  render(<PhoneStep ref={ref} values={values} verifiedPhone={verifiedPhone} {...props} />)
-  return { ref, ...props }
+  const view = render(<PhoneStep ref={ref} values={values} verifiedPhone={verifiedPhone} {...props} />)
+  return { ref, ...props, markVerified: (phone: string) => view.rerender(<PhoneStep ref={ref} values={{ phone } as OnboardingValues} verifiedPhone={phone} {...props} />) }
 }
 
 describe('onboarding phone step', () => {
-  it('texts a code, verifies it on the signed-in account and moves on', async () => {
-    const { ref, setValue, onNext, onVerified } = setup('+1 (508) 555-0100')
+  it('verifies the completed code but waits for Next before moving on', async () => {
+    const { ref, setValue, onNext, onVerified, markVerified } = setup('+1 (508) 555-0100')
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/config', expect.anything()))
     await act(async () => { ref.current!.next() })
     expect(sdk.send).toHaveBeenCalledWith(config, '+15085550100')
     fireEvent.change(await screen.findByLabelText('6-digit code'), { target: { value: '123456' } })
-    await waitFor(() => expect(onNext).toHaveBeenCalledOnce())
+    await waitFor(() => expect(onVerified).toHaveBeenCalledWith('+15085550100'))
+    expect(onNext).not.toHaveBeenCalled()
+    markVerified('+15085550100')
+    act(() => ref.current!.next())
+    expect(onNext).toHaveBeenCalledOnce()
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/identity', expect.objectContaining({ body: JSON.stringify({ idToken: 'signed-phone-token', purpose: 'link' }) }))
     expect(setValue).toHaveBeenCalledWith('phone', '+15085550100')
     expect(onVerified).toHaveBeenCalledWith('+15085550100')

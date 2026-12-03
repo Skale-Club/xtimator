@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { PriceBookCombobox } from '../price-book-combobox'
+import { EditPencil } from '../edit-pencil'
 import type { DocumentItem } from '@/lib/estimate/document/model'
 import { getCurrencySymbol } from '@/lib/money/currency'
 import type { PriceBookItem } from '@/lib/queries/price-book'
@@ -50,6 +51,14 @@ const HINT = `${OUTLINE_HINT} cursor-text`
 // Table-cell values (description, qty, unit, price) fill their cell, so a click
 // anywhere on the cell's line box edits it — not just on the glyphs.
 const CELL_TARGET = 'block w-full'
+
+/** Margin chrome does not change the text width the page engine measured. */
+function PencilValue({ children }: { children: ReactNode }) {
+  return <span className="relative inline-block max-w-full align-baseline">
+    <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
+    {children}
+  </span>
+}
 
 // The field itself inherits the surrounding type so the text does not jump
 // when a value turns into an input.
@@ -105,6 +114,7 @@ export function EditableText({
   placeholder,
   ariaLabel,
   className,
+  inlinePencil = false,
 }: {
   ctx: RenderCtx
   value: string
@@ -115,6 +125,8 @@ export function EditableText({
   placeholder?: string
   ariaLabel?: string
   className?: string
+  /** Values after an inline label need their own space for the leading cue. */
+  inlinePencil?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -141,7 +153,7 @@ export function EditableText({
           setEditing(true)
         }}
       >
-        {value || <span className="italic opacity-50">{placeholder}</span>}
+        {inlinePencil ? <><EditPencil className="mr-1 inline-block size-[0.8em] align-baseline" />{value || <span className="italic opacity-50">{placeholder}</span>}</> : <PencilValue>{value || <span className="italic opacity-50">{placeholder}</span>}</PencilValue>}
       </span>
     )
   }
@@ -152,6 +164,8 @@ export function EditableText({
   }
 
   return (
+    <span className="relative block">
+    <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
     <textarea
       ref={ref}
       aria-label={ariaLabel}
@@ -175,6 +189,7 @@ export function EditableText({
         }
       }}
     />
+    </span>
   )
 }
 
@@ -217,7 +232,7 @@ export function EditableNumber({
           setEditing(true)
         }}
       >
-        {format(value)}
+        <PencilValue>{format(value)}</PencilValue>
       </span>
     )
   }
@@ -230,6 +245,8 @@ export function EditableNumber({
   }
 
   return (
+    <span className="relative block">
+    <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
     <input
       ref={ref}
       autoFocus
@@ -249,6 +266,7 @@ export function EditableNumber({
         }
       }}
     />
+    </span>
   )
 }
 
@@ -299,6 +317,7 @@ function DescriptionField({
   return (
     <div
       ref={wrapRef}
+      className="relative"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) finish(() => onCommit(draft))
       }}
@@ -311,6 +330,7 @@ function DescriptionField({
         }
       }}
     >
+      <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
       <PriceBookCombobox
         value={draft}
         onChange={setDraft}
@@ -347,7 +367,7 @@ export function EditableDescription({
   if (!editing) {
     return (
       <span role="button" tabIndex={0} aria-label={ctx.L.description} className={`${HINT} ${CELL_TARGET}`} onFocus={() => setEditing(true)}>
-        {item.description}
+        <PencilValue>{item.description}</PencilValue>
       </span>
     )
   }
@@ -392,7 +412,7 @@ export function EditableUnit({ ctx, sectionId, item }: { ctx: RenderCtx; section
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <span role="button" tabIndex={0} aria-label={ctx.L.unit} className={`${OUTLINE_HINT} ${CELL_TARGET} cursor-pointer`}>
-          {item.unit ? displayUnit(item.unit, ctx.lang, item.quantity) : <span className="opacity-40">—</span>}
+          <PencilValue>{item.unit ? displayUnit(item.unit, ctx.lang, item.quantity) : <span className="opacity-40">—</span>}</PencilValue>
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="max-h-72 overflow-y-auto">
@@ -432,7 +452,7 @@ export function EditableDate({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <span role="button" tabIndex={0} aria-label={ctx.L.date} className={`${OUTLINE_HINT} cursor-pointer`}>
-          {display}
+          <EditPencil className="mr-1 inline-block size-[0.8em] align-baseline" />{display}
         </span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0 rounded-xl border shadow-xl">
@@ -523,6 +543,7 @@ function DraftNumberField({
   }
   return (
     <div className="relative">
+      <EditPencil className="absolute left-2 top-1/2 z-10 -translate-y-1/2" />
       <Input
         autoFocus={autoFocus}
         inputMode="decimal"
@@ -537,7 +558,7 @@ function DraftNumberField({
             commit()
           }
         }}
-        className="h-8 w-28 pr-7 text-right tabular-nums"
+        className="h-8 w-28 pl-7 pr-7 text-right tabular-nums"
       />
       {suffix && (
         <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
@@ -561,7 +582,8 @@ function Segmented<T extends string>({
   ariaLabel: string
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex rounded-md border border-border p-0.5">
+    <div role="radiogroup" aria-label={ariaLabel} className="relative inline-flex rounded-md border border-border p-0.5">
+      <EditPencil className="absolute right-full top-1/2 mr-1 -translate-y-1/2" />
       {options.map((o) => (
         <button
           key={o.value}
@@ -827,8 +849,8 @@ function AddSectionForm({
       }}
     >
       <p className="text-sm font-normal">{labels.addSection}</p>
-      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={labels.sectionTitle} />
-      <Input value={firstItem} onChange={(e) => setFirstItem(e.target.value)} placeholder={labels.firstLine} />
+      <div className="relative"><EditPencil className="absolute left-2 top-1/2 -translate-y-1/2" /><Input className="pl-7" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={labels.sectionTitle} /></div>
+      <div className="relative"><EditPencil className="absolute left-2 top-1/2 -translate-y-1/2" /><Input className="pl-7" value={firstItem} onChange={(e) => setFirstItem(e.target.value)} placeholder={labels.firstLine} /></div>
       <Button type="submit" size="sm" className="w-full" disabled={!firstItem.trim()}>
         {labels.addSection}
       </Button>
@@ -950,6 +972,10 @@ function TotalsEditor({ ctx }: { ctx: RenderCtx }) {
 
 /** The totals column. Read-only: a plain div. Editable: the same div, made a
  *  button that opens TotalsEditor (an outline on hover, no layout change). */
+export function EditableTotalsLabel({ ctx, children }: { ctx: RenderCtx; children: ReactNode }) {
+  return ctx.edit ? <PencilValue>{children}</PencilValue> : <>{children}</>
+}
+
 export function EditableTotals({
   ctx,
   className,
@@ -969,8 +995,9 @@ export function EditableTotals({
           tabIndex={0}
           aria-label={edit.labels.editTotals}
           title={edit.labels.editTotals}
-          className={`${className} ${OUTLINE_HINT} cursor-pointer`}
+          className={`${className} ${OUTLINE_HINT} relative cursor-pointer`}
         >
+          {ctx.data.discount_amount <= 0 && ctx.data.tax_amount <= 0 && !ctx.dep.showDeposit && <EditPencil className="absolute left-0 -top-4" />}
           {children}
         </div>
       </PopoverTrigger>
@@ -995,7 +1022,7 @@ export function ClientCell({ ctx, children }: { ctx: RenderCtx; children: ReactN
       tabIndex={0}
       aria-label={ctx.edit!.labels.editClient}
       title={ctx.edit!.labels.editClient}
-      className={`${OUTLINE_HINT} cursor-pointer`}
+      className={`${OUTLINE_HINT} relative cursor-pointer`}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -1004,6 +1031,7 @@ export function ClientCell({ ctx, children }: { ctx: RenderCtx; children: ReactN
         }
       }}
     >
+      <EditPencil className="absolute right-full top-0.5 mr-1" />
       {children}
     </div>
   )
@@ -1123,6 +1151,7 @@ export function EditableEstimateNumber({ ctx }: { ctx: RenderCtx }) {
   return (
     <EditableText
       ctx={ctx}
+      inlinePencil
       value={ctx.data.estimate_number ?? ctx.defaultEstimateNumber}
       ariaLabel={ctx.L.estimateNum.trim()}
       onCommit={(v) =>

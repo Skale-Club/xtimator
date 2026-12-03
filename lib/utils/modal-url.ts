@@ -14,6 +14,8 @@
  * modal doesn't need to change, so skipping its re-render is exactly right.
  */
 
+import { newProjectHref } from '@/lib/estimate/creation-href'
+
 function mutateUrl(
   mutate: (params: URLSearchParams) => void,
   mode: 'push' | 'replace',
@@ -30,6 +32,13 @@ function mutateUrl(
 /** Open a modal by setting `?modal=<value>` (preserves other params). */
 export function openModalParam(value: string): void {
   mutateUrl((params) => params.set('modal', value), 'push')
+}
+
+/** Open a fresh capture from the global shortcut or the Projects toolbar. */
+export function openNewProjectModal(): void {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  window.history.pushState(null, '', `${url.pathname}${newProjectHref(url.search)}${url.hash}`)
 }
 
 /**

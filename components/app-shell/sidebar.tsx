@@ -2,10 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Settings, LogOut, HelpCircle, GraduationCap } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { openModalParam } from '@/lib/utils/modal-url'
 import { NAV_ITEMS } from './nav-items'
 import { NavigationPending } from './navigation-pending'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -57,31 +56,11 @@ interface SidebarProps {
 const COLLAPSE_KEY = 'sidebar_collapsed_desktop'
 const DESKTOP_SIDEBAR_QUERY = '(min-width: 768px)'
 
-function useIsOffline(): boolean {
-  return useSyncExternalStore(
-    (onStoreChange) => {
-      const onOnline = () => onStoreChange()
-      const onOffline = () => onStoreChange()
-
-      window.addEventListener('online', onOnline)
-      window.addEventListener('offline', onOffline)
-
-      return () => {
-        window.removeEventListener('online', onOnline)
-        window.removeEventListener('offline', onOffline)
-      }
-    },
-    () => !navigator.onLine,
-    () => false,
-  )
-}
-
 // Map from href to data-tour value — used by the guided spotlight tour (Phase 74)
 const TOUR_TARGET: Record<string, string> = {
-  '/projects/new': 'new-project',
-  '/projects':     'projects',
-  '/clients':      'clients',
-  '/price-book':   'price-book',
+  '/projects': 'projects',
+  '/clients': 'clients',
+  '/price-book': 'price-book',
 }
 
 export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user, academyAvailable }: SidebarProps) {
@@ -143,14 +122,9 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
     </>
   )
 
-  function openModal(modalValue: string) {
-    // History API → flips the dialog instantly with no RSC page re-render.
-    openModalParam(modalValue)
-  }
   const logoUrl = branding.logoUrl
 
   const [collapsed, setCollapsed] = useState(false)
-  const offline = useIsOffline()
 
   // Publish the primary sidebar width so secondary sidebars can pin themselves
   // to its right edge using left-[var(--app-sidebar-width)].
@@ -231,8 +205,9 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
       <nav className={cn('flex-1 flex flex-col gap-1', collapsed ? 'px-0 py-2 items-center' : 'p-2')}>
         {/* quick-260725-dts: exclude `userMenu` items (Settings) from the
             desktop sidebar menu — they now live only inside the CompanySelector
-            (profile) dropdown via accountMenuSlot below. */}
-        {NAV_ITEMS.filter((item) => !(isDemo && item.demoHidden) && !item.userMenu).map((item) => {
+            (profile) dropdown via accountMenuSlot. The primary create button
+            belongs to the bottom nav. */}
+        {NAV_ITEMS.filter((item) => !(isDemo && item.demoHidden) && !item.userMenu && !item.primary).map((item) => {
           const matchedHref = NAV_ITEMS
             .filter((i) =>
               i.exact
@@ -244,22 +219,13 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
           const isActive = item.exact ? pathname === item.href : item.href === matchedHref
           const Icon = item.icon
 
-          const baseLayout =
-            'group relative flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-sm font-[var(--font-weight-medium)] transition-all duration-200 ease-in-out has-[[data-navigation-pending]]:bg-primary/10 has-[[data-navigation-pending]]:text-primary'
-
-          const linkClassName = item.primary
-            ? cn(
-                baseLayout,
-                'gradient-brand text-white shadow-xs hover:shadow-glow-brand hover:-translate-y-[0.5px] active:translate-y-0',
-                collapsed && 'w-9 h-9 mx-auto justify-center px-0 py-0 gap-0',
-              )
-            : cn(
-                baseLayout,
-                'text-muted-foreground hover:bg-[var(--glass-bg-light)] hover:text-foreground',
-                'data-[active]:bg-primary/10 data-[active]:text-foreground',
-                'data-[active]:before:content-[""] data-[active]:before:absolute data-[active]:before:left-0 data-[active]:before:top-1.5 data-[active]:before:bottom-1.5 data-[active]:before:w-[3px] data-[active]:before:rounded-full data-[active]:before:bg-[image:var(--gradient-brand)]',
-                collapsed && 'w-9 h-9 mx-auto justify-center px-0 py-0 gap-0',
-              )
+          const linkClassName = cn(
+            'group relative flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-sm font-[var(--font-weight-medium)] transition-all duration-200 ease-in-out has-[[data-navigation-pending]]:bg-primary/10 has-[[data-navigation-pending]]:text-primary',
+            'text-muted-foreground hover:bg-[var(--glass-bg-light)] hover:text-foreground',
+            'data-[active]:bg-primary/10 data-[active]:text-foreground',
+            'data-[active]:before:content-[""] data-[active]:before:absolute data-[active]:before:left-0 data-[active]:before:top-1.5 data-[active]:before:bottom-1.5 data-[active]:before:w-[3px] data-[active]:before:rounded-full data-[active]:before:bg-[image:var(--gradient-brand)]',
+            collapsed && 'w-9 h-9 mx-auto justify-center px-0 py-0 gap-0',
+          )
 
           const TOOLTIP_MAP: Record<string, { key: (typeof TOOLTIP_KEYS)[keyof typeof TOOLTIP_KEYS]; text: string }> = {
             '/clients':    { key: TOOLTIP_KEYS.clients,   text: 'Clients are saved automatically when you send an estimate' },
@@ -269,25 +235,7 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
           const tooltipConfig = TOOLTIP_MAP[item.href]
           const dataTour = TOUR_TARGET[item.href]
 
-          const linkEl = item.modal ? (
-            <button
-              key={item.href}
-              type="button"
-              data-tour={dataTour ?? undefined}
-              className={linkClassName}
-              onClick={() => openModal(item.modal!)}
-            >
-              <Icon className="h-5 w-5 shrink-0" />
-              <span
-                className={cn(
-                  'truncate transition-all duration-200 ease-in-out whitespace-nowrap overflow-hidden',
-                  collapsed ? 'opacity-0 max-w-0' : 'opacity-100 max-w-[160px]',
-                )}
-              >
-                {t(item.label)}
-              </span>
-            </button>
-          ) : (
+          const linkEl = (
             <Link
               key={item.href}
               href={item.href}
@@ -309,36 +257,6 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
               <NavigationPending label={t('Loading...')} className={collapsed ? 'right-0 top-0 translate-y-0' : undefined} />
             </Link>
           )
-
-          // When primary (New Project) and offline, render disabled button with tooltip
-          if (item.primary && offline) {
-            const offlineEl = (
-              <button
-                disabled
-                aria-disabled="true"
-                className={cn(
-                  linkClassName,
-                  'opacity-50 cursor-not-allowed pointer-events-none',
-                )}
-              >
-                <Icon className="h-5 w-5 shrink-0" />
-                <span
-                  className={cn(
-                    'truncate transition-all duration-200 ease-in-out whitespace-nowrap overflow-hidden',
-                    collapsed ? 'opacity-0 max-w-0' : 'opacity-100 max-w-[160px]',
-                  )}
-                >
-                  {t(item.label)}
-                </span>
-              </button>
-            )
-            return (
-              <Tooltip key={item.href}>
-                <TooltipTrigger asChild>{offlineEl}</TooltipTrigger>
-                <TooltipContent side="right">Requires internet connection</TooltipContent>
-              </Tooltip>
-            )
-          }
 
           // When collapsed, wrap in tooltip showing the label
           const withCollapsedTooltip = collapsed ? (

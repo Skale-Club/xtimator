@@ -86,6 +86,9 @@ export function ProjectTitle({ projectId, initialName, onRenameSuccess, size = '
       restoreRenameFocus.current = fromKeyboard
       setEditing(false)
       onRenameSuccess?.(trimmed)
+      if (result.data?.renamed) {
+        toast.success(t('Changes saved'), { id: `project-saved-${projectId}`, duration: 2500, position: 'top-center' })
+      }
       router.refresh()
     })
   }

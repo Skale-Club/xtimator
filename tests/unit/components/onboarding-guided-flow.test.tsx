@@ -34,7 +34,7 @@ describe('language-first guided onboarding', () => {
   it.each([
     ['Português (BR)', 'Próximo', 'Qual é o nome da sua empresa?', 'Nome da empresa', 'Quais serviços sua empresa oferece?', 'Voltar'],
     ['Español', 'Siguiente', '¿Cómo se llama su empresa?', 'Nombre de la empresa', '¿Qué servicios ofrece su empresa?', 'Atrás'],
-  ])('immediately follows %s, validates and advances with Enter', (language, next, question, companyLabel, serviceQuestion, back) => {
+  ])('immediately follows %s and advances only with Next', (language, next, question, companyLabel, serviceQuestion, back) => {
     render(<LanguageProvider><Survey /></LanguageProvider>)
     expect(screen.getByRole('heading', { name: 'Which language would you like to use Xtimator in?' })).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: language }))
@@ -42,10 +42,12 @@ describe('language-first guided onboarding', () => {
     expect(screen.getByRole('heading', { name: question })).toBeTruthy()
     const company = screen.getByRole('textbox', { name: companyLabel })
     expect(document.activeElement).toBe(company)
-    fireEvent.keyDown(company, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: next }))
     expect(screen.getByRole('alert').textContent).not.toContain('Company name must')
     fireEvent.change(company, { target: { value: 'Carter Home Services' } })
     fireEvent.keyDown(company, { key: 'Enter' })
+    expect(screen.getByRole('heading', { name: question })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: next }))
     expect(screen.getByRole('heading', { name: serviceQuestion })).toBeTruthy()
     expect(screen.getByRole('button', { name: back })).toBeTruthy()
     expect(localStorage.getItem('language')).toBe(language === 'Español' ? 'es' : 'pt')
@@ -58,6 +60,8 @@ describe('language-first guided onboarding', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
     expect(screen.queryByLabelText('Street address')).toBeNull()
     fireEvent.change(region, { target: { value: 'Greater Boston' } }); fireEvent.keyDown(region, { key: 'Enter' })
+    expect(screen.getByRole('heading', { name: 'Where do you work?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('heading', { name: 'Pick a brand color' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Upload company logo' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Start using Xtimator' })).toBeNull()
@@ -73,7 +77,7 @@ describe('language-first guided onboarding', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Company Name' }), { key: 'Enter', isComposing: true })
     expect(screen.getByRole('heading', { name: "What's your company name?" })).toBeTruthy()
   })
-  it('resumes an existing color draft, advances with Enter and finishes only on the logo screen', () => {
+  it('resumes an existing color draft and requires Next after editing the color', () => {
     localStorage.setItem('xtimator_onboarding', JSON.stringify({ version: 3, stepKey: 'brandColor', values: { ...INITIAL, companyName: 'Saved Company', logoUrl: '/storage/logos/saved.webp' } }))
     const complete = vi.fn()
     render(<LanguageProvider><Survey onComplete={complete} /></LanguageProvider>)
@@ -83,6 +87,8 @@ describe('language-first guided onboarding', () => {
     const color = screen.getByRole('textbox', { name: 'Hex color' })
     fireEvent.change(color, { target: { value: '123abc' } })
     fireEvent.keyDown(color, { key: 'Enter' })
+    expect(screen.getByRole('heading', { name: 'Pick a brand color' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('heading', { name: 'Upload your logo' })).toBeTruthy()
     expect(complete).not.toHaveBeenCalled()
     const draft = JSON.parse(localStorage.getItem('xtimator_onboarding')!)
@@ -91,6 +97,24 @@ describe('language-first guided onboarding', () => {
     expect(draft.values.brandPrimaryColor).toBe('#123ABC')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm logo and start' }))
     expect(complete).toHaveBeenCalledOnce()
+  })
+  it('keeps service and starter-price selections on the current step until Next is clicked', () => {
+    localStorage.setItem('xtimator_onboarding', JSON.stringify({ version: 3, stepKey: 'industry', values: { ...INITIAL, companyName: 'Carter Services' } }))
+    render(<LanguageProvider><Survey /></LanguageProvider>)
+    const title = 'Which services does your business offer?'
+    fireEvent.click(screen.getByRole('checkbox', { name: 'House Cleaning' }))
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    const toggle = screen.getByRole('switch', { name: 'Start with suggested prices.' })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('heading', { name: 'Where do you work?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('switch', { name: 'Start with suggested prices.' }).getAttribute('aria-checked')).toBe('false')
   })
   it('keeps draft syncing silent: no status line or retry action is shown to the owner', () => {
     function ErrorSurvey() {const state = useSurveyState(INITIAL); return <SurveyShell appName="Xtimator" logoUrl={null} state={state} isSubmitting={false} onComplete={vi.fn()} draftStatus="error" onRetrySave={vi.fn()} />}

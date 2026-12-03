@@ -10,6 +10,7 @@ import { ProjectRowActions } from '@/components/projects/project-row-actions'
 import { ProjectTable } from '@/components/projects/project-table'
 import type { ProjectListRow, ProjectListStatus } from '@/lib/queries/project'
 import type { ClientDetail } from '@/lib/queries/clients'
+import { NewProjectButton } from '@/components/projects/new-project-button'
 
 // Server-side views (?status=): they pick which projects load. In the Filters
 // panel, Archived counts as a filter and "Clear filters" goes back to Active.
@@ -63,6 +64,7 @@ export function ProjectsPageShell({
     <ListPage>
       <div aria-busy={isPending} className={cn('transition-opacity', isPending && 'opacity-60')}>
         <ProjectTable<ProjectListRow>
+          headerRight={<NewProjectButton />}
           viewTabs={VIEW_TABS}
           viewValue={status}
           onViewChange={(value) => pushQuery({ status: value as ProjectListStatus })}
@@ -89,8 +91,6 @@ export function ProjectsPageShell({
                 ? 'Create your first project to get started.'
                 : 'Archived projects appear here.'
           }
-          emptyActionLabel={status === 'active' && !clientId ? 'Create project' : undefined}
-          emptyActionHref={status === 'active' && !clientId ? '?modal=new-project' : undefined}
           renderActions={(project, extra) => (
             <ProjectRowActions
               projectId={project.id}

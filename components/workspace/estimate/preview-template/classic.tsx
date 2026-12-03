@@ -30,6 +30,7 @@ import {
   EditableSummary,
   EditableTermsText,
   EditableTotals,
+  EditableTotalsLabel,
   EditableUnit,
   ItemRowActions,
   LinkClientSlot,
@@ -43,6 +44,7 @@ import { isSectionVisible } from '@/lib/estimate/presentation-settings'
 import { isUnpriced, needsPriceCheck } from '@/lib/estimate/review-state'
 import type { DocumentItem } from '@/lib/estimate/document/model'
 import { AiPriceMark, RowReviewBar, UnpricedSlot } from '../row-review-marks'
+import { EditPencil } from '../edit-pencil'
 
 /**
  * The unit-price cell of an editable page-view row. Read-only renders (no
@@ -90,7 +92,7 @@ function PriceCell({ ctx, sectionId, item }: { ctx: RenderCtx; sectionId: string
           onAdjust={focusPrice}
         />
       )}
-      {unpriced && !active ? <UnpricedSlot onClick={() => setActive(true)} /> : number}
+      {unpriced && !active ? <><EditPencil /><UnpricedSlot onClick={() => setActive(true)} /></> : number}
     </span>
   )
 }
@@ -214,8 +216,8 @@ function TotalsBlockView({ ctx }: { ctx: RenderCtx }) {
         {data.discount_amount > 0 && (
           <div className={TOTALS_ROW} style={totalsRowStyle}>
             <span className="text-muted-foreground select-none">
-              {L.discount}
-              {isPercentageDiscount(data.discount_type) ? ` (${formatPercent(data.discount_value)})` : ''}
+              <EditableTotalsLabel ctx={ctx}>{L.discount}
+              {isPercentageDiscount(data.discount_type) ? ` (${formatPercent(data.discount_value)})` : ''}</EditableTotalsLabel>
             </span>
             <span>-{fmt(data.discount_amount)}</span>
           </div>
@@ -223,7 +225,7 @@ function TotalsBlockView({ ctx }: { ctx: RenderCtx }) {
         {data.tax_amount > 0 && (
           <div className={TOTALS_ROW} style={totalsRowStyle}>
             <span className="text-muted-foreground select-none">
-              {L.tax} ({formatPercent(data.tax_rate * 100)})
+              <EditableTotalsLabel ctx={ctx}>{L.tax} ({formatPercent(data.tax_rate * 100)})</EditableTotalsLabel>
             </span>
             <span>{fmt(data.tax_amount)}</span>
           </div>

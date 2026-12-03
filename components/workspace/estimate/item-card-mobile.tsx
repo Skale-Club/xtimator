@@ -8,6 +8,7 @@ import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { displayUnit } from '@/lib/estimate/document/units'
 import { isUnpriced, needsPriceCheck } from '@/lib/estimate/review-state'
 import { AiPriceMark, RowReviewBar, UnpricedSlot } from './row-review-marks'
+import { EditPencil } from './edit-pencil'
 
 // Mobile line items are READ rows in the list and are edited one at a time in
 // the item editor sheet (item-editor-sheet.tsx). This is the pattern every
@@ -98,6 +99,12 @@ export function ItemSummaryRow({
       {description || t('New item')}
     </span>
   )
+  const rowDescription = onOpen ? (
+    <span className="flex min-w-0 items-start gap-1.5">
+      <EditPencil className="mt-1" />
+      {descEl}
+    </span>
+  ) : descEl
   const metaEl = (
     <span className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
       <span>{formatItemQuantityLine(item, currencyCode, lang)}</span>
@@ -137,7 +144,7 @@ export function ItemSummaryRow({
           className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-6 py-3 text-left transition-colors active:bg-muted/40 disabled:cursor-default [touch-action:pan-y] select-none"
         >
           <span className="sr-only">{t('Edit item')}: </span>
-          {descEl}
+          {rowDescription}
           <span className="row-span-2 self-center">{total}</span>
           {metaEl}
         </button>
@@ -163,7 +170,7 @@ export function ItemSummaryRow({
         className="flex min-w-0 flex-1 flex-col gap-y-0.5 py-3 pl-6 pr-3 text-left transition-colors active:bg-muted/40 disabled:cursor-default [touch-action:pan-y] select-none"
       >
         <span className="sr-only">{t('Edit item')}: </span>
-        {descEl}
+        {rowDescription}
         {metaEl}
       </button>
       <div

@@ -191,17 +191,18 @@ export function ProjectWorkspace({
       <EditorFrameProvider frame="v2" dockEl={dockEl}>
         <div data-editor-frame="v2" className="flex min-h-full flex-col">
           <EditorTopBar project={project} />
-          <div className="min-w-0 flex-1 px-3 pt-3 pb-5 sm:px-5 md:px-6 md:pt-5">{tabContent}</div>
-          {photosDialog}
-          {/* Dock mount point: sticks to the bottom of the scroll area. The estimate
+          {/* Phones put actions above the paper and leave the bottom for main
+              navigation. Desktop keeps the dock at the bottom. The estimate
               editor portals its actions in here (it owns the handlers). Empty when
               no estimate is on screen, so it collapses. */}
           <div
             ref={setDockEl}
             data-editor-dock
             data-hide-on-keyboard
-            className="sticky bottom-0 z-30 empty:hidden"
+            className="order-1 z-20 empty:hidden md:sticky md:bottom-0 md:order-3 md:z-30"
           />
+          <div data-editor-content className="order-2 min-w-0 flex-1 px-3 pt-3 pb-5 sm:px-5 md:px-6 md:pt-5">{tabContent}</div>
+          {photosDialog}
         </div>
       </EditorFrameProvider>
     )

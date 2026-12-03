@@ -10,7 +10,7 @@ import { loadChangeOrderInvoice } from '@/lib/change-orders/queries'
 /**
  * Owner-side change order page. Renders inside the v2 app shell like the
  * estimate editor: `data-editor-frame="v2"` makes globals.css drop the app
- * header, bottom nav and chat bubble on phones.
+ * header and chat bubble on phones while keeping the main navigation.
  */
 export default async function ChangeOrderPage({
   params,

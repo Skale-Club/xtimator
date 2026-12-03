@@ -75,7 +75,8 @@ function EditWithAiButton({ projectId, locked, badge = 0 }: { projectId: string;
 }
 
 /**
- * Editor frame v2 docked action bar. Phones: icon-over-label buttons with
+ * Editor frame v2 action bar above the paper on phones, docked at the bottom
+ * on desktop. Phones: icon-over-label buttons with
  * Share filling the rest of the row. Desktop: pill buttons, with the document
  * view-mode switch (lg+) on the left.
  */
@@ -134,7 +135,7 @@ export function EditorDock({
     <div
       data-testid="editor-dock"
       data-hide-on-keyboard
-      className="flex items-center gap-1 border-t border-border bg-background/95 px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] backdrop-blur md:gap-2 md:px-5 md:py-2.5"
+      className="flex items-center gap-1 border-b border-border bg-background/95 px-2.5 py-2 backdrop-blur md:gap-2 md:border-b-0 md:border-t md:px-5 md:py-2.5"
     >
       <div
         role="group"

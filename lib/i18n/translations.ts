@@ -220,6 +220,8 @@ export const staticDict: Record<'pt' | 'es', TranslationDict> = {
     'Something went wrong': 'Algo deu errado',
     'Please try again': 'Por favor, tente novamente',
     'Changes saved': 'Alterações salvas',
+    'Display settings saved': 'Preferências de exibição salvas',
+    'Photo removed': 'Foto removida',
     'Deleted successfully': 'Excluído com sucesso',
     'Created successfully': 'Criado com sucesso',
 
@@ -743,6 +745,8 @@ export const staticDict: Record<'pt' | 'es', TranslationDict> = {
     'Something went wrong': 'Algo salió mal',
     'Please try again': 'Por favor, inténtalo de nuevo',
     'Changes saved': 'Cambios guardados',
+    'Display settings saved': 'Preferencias de visualización guardadas',
+    'Photo removed': 'Foto eliminada',
     'Deleted successfully': 'Eliminado con éxito',
     'Created successfully': 'Creado con éxito',
 

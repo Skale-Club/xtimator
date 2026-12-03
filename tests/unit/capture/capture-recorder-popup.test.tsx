@@ -61,6 +61,11 @@ vi.mock('sonner', () => ({
 }))
 
 const createTextRecording = vi.fn(async () => ({}))
+const linkProjectToClient = vi.fn(async () => ({ data: { linked: true } }))
+vi.mock('@/lib/actions/project', () => ({
+  linkProjectToClient: (...args: unknown[]) => (linkProjectToClient as (...args: unknown[]) => unknown)(...args),
+  unlinkProjectFromClient: vi.fn(),
+}))
 const startRecordingPipeline = vi.fn(async () => ({ error: 'stop here' }))
 vi.mock('@/lib/actions/recording', () => ({
   createTextRecording: (...a: unknown[]) => (createTextRecording as (...x: unknown[]) => unknown)(...a),
@@ -131,7 +136,38 @@ beforeEach(() => {
     value: { getUserMedia: vi.fn(async () => fake.stream) },
   })
 })
-afterEach(() => localStorage.clear())
+afterEach(() => { localStorage.clear(); vi.unstubAllGlobals() })
+
+describe('Shared capture client action', () => {
+  it.each([
+    { variant: 'popup' },
+    { variant: 'popup', mode: 'audio' },
+    { variant: 'popup', mode: 'text' },
+    { variant: 'popup', mode: 'photos' },
+    { variant: 'fullscreen' },
+    { variant: 'popup', refineEstimateId: 'est-1' },
+  ])('places client immediately before photos in $variant / $mode / $refineEstimateId', (props) => {
+    renderPopup(props)
+    const client = screen.getByTestId('capture-client')
+    expect(client.nextElementSibling).toBe(screen.getByTestId('capture-add-photos'))
+    expect(createTextRecording).not.toHaveBeenCalled()
+    expect(startRecordingPipeline).not.toHaveBeenCalled()
+  })
+
+  it('keeps the newly linked indicator after generation returns for more details', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => [{ id: 'client-1', name: 'Acme', email: null, phone: null }] })))
+    pollEstimateOutcome.mockResolvedValueOnce({ state: 'awaiting_details', reason: 'missing_specifics', questions: ['What is the wall area?'] } as never)
+    renderPopup()
+    fireEvent.click(screen.getByTestId('capture-client'))
+    fireEvent.click(await screen.findByText('Acme'))
+    await waitFor(() => expect(screen.getByTestId('capture-client')).toHaveAttribute('aria-label', 'Change client'))
+    fireEvent.change(screen.getByTestId('capture-description'), { target: { value: 'paint a room' } })
+    await act(async () => { fireEvent.click(screen.getByTestId('generate-estimate-btn')) })
+    await screen.findByTestId('capture-needs-details')
+    expect(screen.getByTestId('capture-client')).toHaveAttribute('aria-label', 'Change client')
+    expect(linkProjectToClient).toHaveBeenCalledWith('proj-1', 'client-1')
+  })
+})
 
 describe('resolveRecorderStop', () => {
   it('drops a discarded take before anything else, even a refine or too-short one', () => {

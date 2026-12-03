@@ -23,8 +23,8 @@ export function ProjectList({ projects }: ProjectListProps) {
         </Link>
       ) : undefined}
       pageSize={10}
-      emptyActionLabel="New Project"
-      emptyActionHref="/projects/new"
+      emptyActionLabel="View projects"
+      emptyActionHref="/projects"
       renderActions={(project, extra) => (
         <ProjectActions projectId={project.id} projectName={project.name} clientAction={extra?.clientAction} />
       )}

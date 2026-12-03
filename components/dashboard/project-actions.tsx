@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { deleteProjectAction, duplicateProjectAction } from '@/lib/actions/project'
+import { deleteProjectAction } from '@/lib/actions/project'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import type { ProjectClientMenuAction } from '@/components/projects/project-table'
@@ -41,19 +41,6 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
   const [coverOpen, setCoverOpen] = useState(false)
   const readOnly = usePaywallReadOnly()
   const [isDeleting, startDeleteTransition] = useTransition()
-  const [isDuplicating, startDuplicateTransition] = useTransition()
-
-  function handleDuplicate() {
-    startDuplicateTransition(async () => {
-      const result = await duplicateProjectAction(projectId)
-      if (result.error) {
-        toast.error(result.error)
-      } else {
-        toast.success('Project duplicated')
-      }
-    })
-  }
-
   function handleDelete() {
     startDeleteTransition(async () => {
       const result = await deleteProjectAction(projectId)
@@ -91,10 +78,6 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
           {!readOnly && (
             <DropdownMenuItem onSelect={() => setCoverOpen(true)}>{t('Change thumbnail')}</DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={handleDuplicate} disabled={isDuplicating}>
-            {isDuplicating ? t('Duplicating...') : t('Duplicate')}
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"

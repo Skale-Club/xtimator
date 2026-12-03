@@ -33,6 +33,7 @@ import {
   EditableSummary,
   EditableTermsText,
   EditableTotals,
+  EditableTotalsLabel,
   EditableUnit,
   ItemRowActions,
   LinkClientSlot,
@@ -149,8 +150,8 @@ function TotalsBlockView({ ctx }: { ctx: RenderCtx }) {
         {data.discount_amount > 0 && (
           <div className={TOTALS_ROW} style={totalsRowStyle}>
             <span className={`${MUTED} select-none`}>
-              {L.discount}
-              {isPercentageDiscount(data.discount_type) ? ` (${formatPercent(data.discount_value)})` : ''}
+              <EditableTotalsLabel ctx={ctx}>{L.discount}
+              {isPercentageDiscount(data.discount_type) ? ` (${formatPercent(data.discount_value)})` : ''}</EditableTotalsLabel>
             </span>
             <span>-{fmt(data.discount_amount)}</span>
           </div>
@@ -158,7 +159,7 @@ function TotalsBlockView({ ctx }: { ctx: RenderCtx }) {
         {data.tax_amount > 0 && (
           <div className={TOTALS_ROW} style={totalsRowStyle}>
             <span className={`${MUTED} select-none`}>
-              {L.tax} ({formatPercent(data.tax_rate * 100)})
+              <EditableTotalsLabel ctx={ctx}>{L.tax} ({formatPercent(data.tax_rate * 100)})</EditableTotalsLabel>
             </span>
             <span>{fmt(data.tax_amount)}</span>
           </div>

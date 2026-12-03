@@ -2,7 +2,7 @@
 
 export const NEW_PROJECT_MODAL_PARAM = 'modal'
 export const NEW_PROJECT_MODAL_VALUE = 'new-project'
-/** Optional: pre-link the new project to a client (used by the client page). */
+/** Optional pre-link accepted by existing capture URLs. */
 export const NEW_PROJECT_CLIENT_PARAM = 'clientId'
 /** Optional: when set, the popup edits an EXISTING project's estimate (Edit with
  * AI) instead of creating a new project. Same popup, shared between new + edit. */
@@ -11,6 +11,11 @@ export const NEW_PROJECT_EDIT_PARAM = 'editProjectId'
 /** Build the href that opens the new-project modal from any page. */
 export function newProjectHref(currentSearch?: string, clientId?: string): string {
   const params = new URLSearchParams(currentSearch ?? '')
+  // Fresh creation must never inherit a previous AI edit or client context.
+  params.delete(NEW_PROJECT_EDIT_PARAM)
+  params.delete(NEW_PROJECT_PREFILL_PARAM)
+  params.delete(NEW_PROJECT_FRESH_PARAM)
+  params.delete(NEW_PROJECT_CLIENT_PARAM)
   params.set(NEW_PROJECT_MODAL_PARAM, NEW_PROJECT_MODAL_VALUE)
   if (clientId) params.set(NEW_PROJECT_CLIENT_PARAM, clientId)
   return `?${params.toString()}`

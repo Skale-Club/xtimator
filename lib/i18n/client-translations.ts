@@ -1,5 +1,9 @@
 export const clientTranslations = {
   pt: {
+    'New client': 'Novo cliente',
+    'View projects': 'Ver projetos',
+    'Project duplicated': 'Projeto duplicado',
+    'Start a project with the + button or from Projects.': 'Crie um projeto pelo botão + ou pela tela Projetos.',
     'Remove photo': 'Remover foto',
     'Update client information.': 'Atualize as informações do cliente.',
     'Add a new client to your database.': 'Cadastre os dados do seu novo cliente.',
@@ -15,8 +19,14 @@ export const clientTranslations = {
     'Client created': 'Cliente criado',
     'Client name is required': 'Informe o nome do cliente',
     'Invalid email': 'Informe um e-mail válido',
+    'Open in Maps': 'Abrir no mapa',
+    'Failed to update client. Please try again.': 'Não foi possível atualizar o cliente. Tente novamente.',
   },
   es: {
+    'New client': 'Nuevo cliente',
+    'View projects': 'Ver proyectos',
+    'Project duplicated': 'Proyecto duplicado',
+    'Start a project with the + button or from Projects.': 'Crea un proyecto con el botón + o desde Proyectos.',
     'Remove photo': 'Quitar foto',
     'Update client information.': 'Actualiza los datos del cliente.',
     'Add a new client to your database.': 'Introduce los datos de tu nuevo cliente.',
@@ -32,5 +42,7 @@ export const clientTranslations = {
     'Client created': 'Cliente creado',
     'Client name is required': 'Introduce el nombre del cliente',
     'Invalid email': 'Introduce un correo electrónico válido',
+    'Open in Maps': 'Abrir en el mapa',
+    'Failed to update client. Please try again.': 'No se pudo actualizar el cliente. Inténtalo de nuevo.',
   },
 }
