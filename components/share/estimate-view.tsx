@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Button } from '@/components/ui/button'
@@ -377,15 +379,15 @@ function EstimateViewInner({
       setResponseValue('declined')
       resetSignatureSheet()
     } else {
-      setError(result.error ?? t('Something went wrong'))
+      setError(result.error ?? 'Something went wrong')
     }
     setResponding(false)
   }
 
   async function handleSignAndAccept() {
     if (!canRespond || isSubmittingSignature || responding) return
-    if (!signerName.trim()) { setError(t('Please enter your full name.')); return }
-    if (!signatureData) { setError(t('Please add your signature.')); return }
+    if (!signerName.trim()) { setError('Please enter your full name.'); return }
+    if (!signatureData) { setError('Please add your signature.'); return }
     setIsSubmittingSignature(true)
     setError(null)
     try {
@@ -413,10 +415,10 @@ function EstimateViewInner({
           setSignNotice('unavailable')
         } else {
           setError(res.status === 429
-            ? t('Too many attempts. Please wait before trying again.')
+            ? 'Too many attempts. Please wait before trying again.'
             : body?.error === 'Invalid signer email'
-              ? t('Please enter a valid email address')
-              : t('Something went wrong. Please try again.'))
+              ? 'Please enter a valid email address'
+              : 'Something went wrong. Please try again.')
           return
         }
         resetSignatureSheet()
@@ -435,7 +437,7 @@ function EstimateViewInner({
       setResponded(true)
       setResponseValue('accepted')
     } catch {
-      setError(t('Something went wrong. Please try again.'))
+      setError('Something went wrong. Please try again.')
     } finally {
       setIsSubmittingSignature(false)
     }
@@ -447,6 +449,7 @@ function EstimateViewInner({
 
   return (
     <div
+      lang={lang}
       aria-busy={signNotice === 'refreshing' || undefined}
       className={
         // Keep the last content clear of the fixed mobile bar (+ iOS home indicator).
@@ -727,7 +730,7 @@ function EstimateViewInner({
               onSignatureChange={setSignatureData}
               brandColor={brandColor}
             />
-            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-red-600"><LocalizedError message={error} /></p>}
             <p className="text-xs text-muted-foreground">
               {consent.statement}
             </p>

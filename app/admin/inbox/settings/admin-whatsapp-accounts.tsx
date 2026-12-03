@@ -10,6 +10,9 @@
  * Does NOT render Meta access tokens, WABA secrets, or full unmasked phone
  * in list tables. Full number is visible only inside the privileged form.
  */
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Plus, Trash2, CheckCircle, XCircle } from 'lucide-react'
@@ -82,6 +85,13 @@ const ACCOUNT_STATUS_OPTIONS: Record<string, Array<{ value: string; label: strin
   pending_review: [{ value: 'pending_review', label: 'Pending review' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }],
 }
 
+const SENDER_STATUS_LABELS: Record<string, string> = {
+  active: 'Active',
+  pending: 'Pending',
+  pending_review: 'Pending review',
+  suspended: 'Suspended',
+}
+
 // ─── Status badge color ─────────────────────────────────────────────────────
 
 function statusBadgeVariant(status: string): 'default' | 'secondary' | 'destructive' | 'outline' {
@@ -115,6 +125,7 @@ export function AdminWhatsAppAccounts({
   companyId,
   companySearch,
 }: AdminWhatsAppAccountsProps) {
+  const { t } = useTranslation()
   const router = useRouter()
   // Browser-local dates must not change the HTML during initial hydration.
   const clientReady = useClientReady()
@@ -142,13 +153,19 @@ export function AdminWhatsAppAccounts({
     try {
       const result = await saveWhatsAppAccount(companyId, { status, deliveryFormat })
       if (!result.ok) {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'companyId is required',
+          'Company not found',
+          'Could not load the WhatsApp account.',
+        ], 'Something went wrong. Please try again.')))
         return
       }
-      toast.success(result.message)
+      toast.success(localizedNotice(t, result.message === 'WhatsApp account provisioned (pending review).'
+        ? 'WhatsApp account provisioned (pending review).'
+        : 'WhatsApp account updated.'))
       router.refresh()
     } catch {
-      toast.error('Could not save the WhatsApp account.')
+      toast.error(localizedNotice(t, 'Could not save the WhatsApp account.'))
     } finally {
       setLoading(false)
     }
@@ -157,22 +174,33 @@ export function AdminWhatsAppAccounts({
   async function handleAddSender() {
     if (!companyId) return
     if (!editSenderPhone.trim()) {
-      toast.error('Phone number is required')
+      toast.error(localizedNotice(t, 'Phone number is required'))
       return
     }
     setLoading(true)
     try {
       const result = await saveWhatsAppSender(companyId, editSenderPhone)
       if (result.ok) {
-        toast.success(result.message)
+        toast.success(localizedNotice(t, result.message === 'Sender updated.' ? 'Sender updated.' : 'Sender provisioned.'))
         setAddSenderOpen(false)
         setEditSenderPhone('')
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'companyId is required',
+          'Invalid phone number. Must be valid E.164 format (e.g. +15551234567).',
+          'Could not load the WhatsApp config.',
+          'Company does not have a WhatsApp config. Provision the account first.',
+          'Could not load the sender.',
+          'Sender not found for this company.',
+          'The phone must be verified on an enabled account that belongs to this company.',
+          'Could not verify the sender’s account.',
+          'Could not check for an existing sender.',
+          'This phone number is already active for this company.',
+        ], 'Something went wrong. Please try again.')))
       }
     } catch {
-      toast.error('An unexpected error occurred')
+      toast.error(localizedNotice(t, 'An unexpected error occurred'))
     }
     setLoading(false)
   }
@@ -181,13 +209,15 @@ export function AdminWhatsAppAccounts({
     setLoading(true)
     try {
       const result = await reconcile()
-      if (!result.ok) toast.error(result.message)
+      if (!result.ok) toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
       else {
-        toast.success(result.message)
+        toast.success(localizedNotice(t, result.message === 'Welcome template delivery reconciled.'
+          ? 'Welcome template delivery reconciled.'
+          : 'Welcome delivery reconciled.'))
         router.refresh()
       }
     } catch {
-      toast.error('Could not reconcile the welcome message.')
+      toast.error(localizedNotice(t, 'Could not reconcile the welcome message.'))
     } finally {
       setLoading(false)
     }
@@ -207,18 +237,26 @@ export function AdminWhatsAppAccounts({
 
   async function handleStatusChange(sender: SenderRow, newStatus: string) {
     const confirmPhoneOnly = newStatus === 'active' && sender.needsPhoneOnlyConfirmation
-    if (confirmPhoneOnly && !window.confirm('Authorize this phone number without a linked account?')) return
+    if (confirmPhoneOnly && !window.confirm(t('Authorize this phone number without a linked account?'))) return
     setLoading(true)
     try {
       const result = await setWhatsAppSenderStatus(sender.id, newStatus, { confirmPhoneOnly })
       if (result.ok) {
-        toast.success(result.message)
+        toast.success(localizedNotice(t, 'Sender status changed to {status}.', (translate) => ({
+          status: translate(SENDER_STATUS_LABELS[newStatus] ?? 'Unknown status'),
+        })))
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'senderId is required',
+          'Could not load the sender.',
+          'Sender not found.',
+          'The phone must be verified on an enabled account that belongs to this company.',
+          'Could not verify the sender’s account.',
+        ], 'Something went wrong. Please try again.')))
       }
     } catch {
-      toast.error('An unexpected error occurred')
+      toast.error(localizedNotice(t, 'An unexpected error occurred'))
     }
     setLoading(false)
   }
@@ -228,13 +266,18 @@ export function AdminWhatsAppAccounts({
     try {
       const result = await removeWhatsAppSender(senderId)
       if (result.ok) {
-        toast.success(result.message)
+        toast.success(localizedNotice(t, 'Sender suspended (removable, conversation history preserved).'))
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'senderId is required',
+          'Could not load the sender.',
+          'Sender not found.',
+          'Sender is already suspended.',
+        ], 'Something went wrong. Please try again.')))
       }
     } catch {
-      toast.error('An unexpected error occurred')
+      toast.error(localizedNotice(t, 'An unexpected error occurred'))
     }
     setLoading(false)
   }
@@ -242,8 +285,8 @@ export function AdminWhatsAppAccounts({
   return (
     <div className="space-y-6">
       <Select value={companyId ?? ''} onValueChange={selectCompany}>
-        <SelectTrigger className="w-full max-w-md" aria-label="WhatsApp company">
-          <SelectValue placeholder="Select a company" />
+        <SelectTrigger className="w-full max-w-md" aria-label={t('WhatsApp company')}>
+          <SelectValue placeholder={t('Select a company')} />
         </SelectTrigger>
         <SelectContent>
           {companies.map((company) => <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>)}
@@ -383,7 +426,7 @@ export function AdminWhatsAppAccounts({
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={statusBadgeVariant(sender.status)}>
-                          <T text={sender.status} />
+                          <T text={SENDER_STATUS_LABELS[sender.status] ?? 'Unknown status'} />
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">
@@ -411,8 +454,8 @@ export function AdminWhatsAppAccounts({
                               className="h-6 text-xs"
                               onClick={() => handleStatusChange(sender, 'active')}
                               disabled={loading || (!sender.verified_at && !sender.needsPhoneOnlyConfirmation)}
-                              aria-label={sender.status === 'suspended' ? 'Reactivate sender' : 'Activate sender'}
-                              title={sender.verified_at || sender.needsPhoneOnlyConfirmation ? 'Activate sender' : 'Verify phone before activating'}
+                              aria-label={sender.status === 'suspended' ? t('Reactivate sender') : t('Activate sender')}
+                              title={sender.verified_at || sender.needsPhoneOnlyConfirmation ? t('Activate sender') : t('Verify phone before activating')}
                             >
                               <CheckCircle size={12} />
                             </Button>
@@ -424,7 +467,7 @@ export function AdminWhatsAppAccounts({
                               className="h-6 text-xs"
                               onClick={() => handleStatusChange(sender, 'suspended')}
                               disabled={loading}
-                              aria-label="Suspend sender"
+                              aria-label={t('Suspend sender')}
                             >
                               <XCircle size={12} />
                             </Button>
@@ -435,7 +478,7 @@ export function AdminWhatsAppAccounts({
                             className="h-6 text-xs text-destructive"
                             onClick={() => handleRemoveSender(sender.id)}
                             disabled={loading || sender.status === 'suspended'}
-                            aria-label="Remove sender"
+                            aria-label={t('Remove sender')}
                           >
                             <Trash2 size={12} />
                           </Button>

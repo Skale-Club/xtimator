@@ -698,6 +698,7 @@ function PaginationBar({
   onPageChange: (p: number) => void
   ofLabel: string
 }) {
+  const { t } = useTranslation()
   const from = (page - 1) * pageSize + 1
   const to = Math.min(page * pageSize, totalItems)
 
@@ -728,7 +729,7 @@ function PaginationBar({
           onClick={() => onPageChange(page - 1)}
           disabled={page === 1}
           className={cn(cell, 'text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30')}
-          aria-label="Previous page"
+          aria-label={t('Previous page')}
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -766,7 +767,7 @@ function PaginationBar({
           onClick={() => onPageChange(page + 1)}
           disabled={page === totalPages}
           className={cn(cell, 'text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30')}
-          aria-label="Next page"
+          aria-label={t('Next page')}
         >
           <ChevronRight className="h-4 w-4" />
         </button>

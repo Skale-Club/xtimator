@@ -1,7 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import type { UiTranslate } from '@/lib/i18n/translator'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useClientReady } from '@/hooks/use-client-ready'
 import { showBillingBlockToast } from '@/lib/billing/block-toast'
 import { pollEstimateOutcome } from '@/lib/estimate/poll-outcome'
@@ -18,9 +21,9 @@ type Options = {
   projectId: string
   inputType: 'manual_text' | 'photo'
   router: { push: (href: string) => void }
-  t: (key: string) => string
-  vagueMessage: string
-  timeoutMessage: string
+  t: UiTranslate
+  vagueMessage: ReactNode
+  timeoutMessage: ReactNode
 }
 
 type SaveInput = (generation: Generation) => Promise<{ data?: unknown; error?: string; code?: unknown }>
@@ -122,7 +125,7 @@ export function useDedicatedGeneration({ companyId, projectId, inputType, router
           if (signal.aborted) return
           if (saved.error || !saved.data) {
             if (!showBillingBlockToast(saved.code, router, t)) {
-              toast.error(saved.error ?? t('Failed to save description'))
+              toast.error(localizedNotice(t, pickUiError(saved.error, [], 'Failed to save description')))
             }
             return
           }
@@ -149,7 +152,7 @@ export function useDedicatedGeneration({ companyId, projectId, inputType, router
           if (rejected) {
             writeStorage(key, { ...submitted, stage: 'ready' })
             if (!showBillingBlockToast(data?.state, router, t)) {
-              toast.error(data?.message ?? data?.error ?? t('Failed to generate estimate'))
+              toast.error(localizedNotice(t, pickUiError(data?.message ?? data?.error, [], 'Failed to generate estimate')))
             }
           } else {
             toast.error(timeoutMessage)
@@ -173,7 +176,7 @@ export function useDedicatedGeneration({ companyId, projectId, inputType, router
         case 'failed':
           if (!outcome.retrySameRequest) writeStorage(key, { ...submitted, stage: 'terminal' })
           if (outcome.creditBlocked) showBillingBlockToast('out_of_credits', router, t)
-          else toast.error(outcome.reason || t('Failed to generate estimate'))
+          else toast.error(localizedNotice(t, pickUiError(outcome.reason, ['A draft was saved before generation finished. Open the project to review it.'], 'Failed to generate estimate')))
           break
         case 'awaiting_details':
           writeStorage(key, { ...submitted, stage: 'terminal' })
@@ -185,7 +188,7 @@ export function useDedicatedGeneration({ companyId, projectId, inputType, router
       }
     } catch {
       if (!signal.aborted) {
-        toast.error(submitted?.stage === 'submitted' ? timeoutMessage : t('Something went wrong. Please try again.'))
+        toast.error(submitted?.stage === 'submitted' ? timeoutMessage : localizedNotice(t, 'Something went wrong. Please try again.'))
       }
     } finally {
       if (active.current?.controller === controller && !redirecting) {

@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import type { Metadata } from 'next'
 import { PRIVATE_ROBOTS } from '@/lib/seo/route-policy'
 
@@ -23,7 +25,7 @@ export default async function AuthorizeErrorPage({ searchParams }: ErrorPageProp
   return (
     <div className="mx-auto max-w-md px-6 py-12">
       <div className="rounded-lg border border-destructive/40 bg-card p-6 shadow-sm">
-        <h1 className="text-lg font-semibold text-destructive">Authorization error</h1>
+        <h1 className="text-lg font-semibold text-destructive"><T text={"Authorization error"} /></h1>
         <p className="mt-2 text-sm">{message}</p>
       </div>
     </div>

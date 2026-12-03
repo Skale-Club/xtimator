@@ -9,6 +9,9 @@
  * Drafts are approved here OR from Telegram — both go through the same server
  * actions, so the two can never disagree about what a decision does.
  */
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Card } from '@/components/ui/card'
@@ -131,6 +134,7 @@ function formFromSettings(settings: Record<string, unknown> | null): BlogAutomat
  * read costs nothing extra.
  */
 export function BlogAutomationPanel({ initialState }: { initialState: AutomationState }) {
+  const { t } = useTranslation()
   const [pending, startTransition] = useTransition()
   const [state, setState] = useState<AutomationState>(initialState)
   const [form, setForm] = useState<BlogAutomationSettingsInput>(() => formFromSettings(initialState.settings))
@@ -144,7 +148,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
   async function refresh() {
     const result = await loadAutomationState()
     if (!result.ok) {
-      toast.error(result.message)
+      toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
       return
     }
     setState(result.data)
@@ -158,10 +162,10 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
     startTransition(async () => {
       const result = await action()
       if (!result.ok) {
-        toast.error(result.message ?? 'Something went wrong')
+        toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong')))
         return
       }
-      toast.success(success)
+      toast.success(localizedNotice(t, success))
       await refresh()
     })
   }
@@ -198,7 +202,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
               disabled={pending}
               onClick={() => startTransition(async () => {
                 const result = await previewPost()
-                if (!result.ok) { toast.error(result.message); return }
+                if (!result.ok) { toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.'))); return }
                 setPreview(result.data)
               })}
             >
@@ -242,7 +246,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {[0, 1, 2, 3, 4].map((n) => (
-                  <SelectItem key={n} value={String(n)}>{n === 0 ? 'Paused' : `${n} / day`}</SelectItem>
+                  <SelectItem key={n} value={String(n)}>{n === 0 ? t('Paused') : t('{count} / day', { count: n })}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -259,7 +263,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value={DRIFTING}>No fixed time</SelectItem>
+                <SelectItem value={DRIFTING}><T text={"No fixed time"} /></SelectItem>
                 {Array.from({ length: 24 }, (_, h) => (
                   <SelectItem key={h} value={String(h)}>{String(h).padStart(2, '0')}:00</SelectItem>
                 ))}
@@ -282,7 +286,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
             time promised here is the time the job actually fires. */}
         {state.nextScheduledRunAt && (
           <p className="text-xs text-muted-foreground">
-            Next post: {new Date(state.nextScheduledRunAt).toLocaleString()}
+            <T text={"Next post:"} /> {new Date(state.nextScheduledRunAt).toLocaleString()}
           </p>
         )}
 
@@ -338,7 +342,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
           pending={pending}
           onDiscard={() => setForm(savedForm)}
           onSave={() => run(() => saveAutomationSettings(form), 'Settings saved')}
-          saveLabel="Save settings"
+          saveLabel={t('Save settings')}
         />
       </Card>
 
@@ -473,7 +477,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{source.name}</span>
-                    {source.last_fetched_status === 'error' && <Badge variant="destructive">Failing</Badge>}
+                    {source.last_fetched_status === 'error' && <Badge variant="destructive"><T text={"Failing"} /></Badge>}
                     {source.last_fetched_status === 'ok' && <Badge variant="secondary">OK</Badge>}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">{source.url}</p>
@@ -483,7 +487,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
                   {source.error_message && <p className="mt-1 text-xs text-destructive">{source.error_message}</p>}
                   {source.last_fetched_at && (
                     <p className="text-xs text-muted-foreground">
-                      Last checked: {new Date(source.last_fetched_at).toLocaleString()}
+                      <T text={"Last checked:"} /> {new Date(source.last_fetched_at).toLocaleString()}
                     </p>
                   )}
                 </div>
@@ -502,19 +506,20 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
 
         {sources.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--glass-border)] pt-3">
-            <p className="text-sm text-muted-foreground">{state.pendingRssItems} item(s) waiting to be used.</p>
+            <p className="text-sm text-muted-foreground">{state.pendingRssItems} <T text={"item(s) waiting to be used."} /></p>
             <Button variant="secondary" disabled={pending}
               onClick={() => startTransition(async () => {
                 const result = await fetchRssNow()
-                if (!result.ok) { toast.error(result.message); return }
+                if (!result.ok) { toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.'))); return }
                 // A partial failure is reported as a failure: "3 feeds checked"
                 // while one is dead is how a broken feed sits unnoticed.
                 // The action already formats each error as "<feed>: <reason>".
                 const { errors, upserted, sources: checked } = result.data
                 if (errors.length > 0) {
-                  toast.error(`${errors.length} feed(s) failed: ${errors.join(' · ')}`)
+                  console.warn('RSS feed check failed', errors)
+                  toast.error(localizedNotice(t, 'Failed RSS feeds: {count}', { count: errors.length }))
                 } else {
-                  toast.success(`${upserted} item(s) from ${checked} feed(s).`)
+                  toast.success(localizedNotice(t, 'RSS check complete. Items updated: {items}. Feeds checked: {feeds}.', { items: upserted, feeds: checked }))
                 }
                 await refresh()
               })}>
@@ -536,7 +541,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
         <div className="grid gap-2">
           <Label htmlFor="tg-token"><T>Bot token</T></Label>
           <Input id="tg-token" type="password" value={botToken}
-            placeholder={state.telegram.hasBotToken ? '•••••••• (stored)' : '123456:ABC-DEF...'}
+            placeholder={state.telegram.hasBotToken ? t('•••••••• (stored)') : '123456:ABC-DEF...'}
             onChange={(e) => setBotToken(e.target.value)} />
         </div>
 
@@ -600,8 +605,8 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
             <Button variant="ghost" disabled={pending}
               onClick={() => startTransition(async () => {
                 const result = await reconcileTelegramWebhook()
-                if (!result.ok) { toast.error(result.message); return }
-                toast.success(result.data.reRegistered ? 'Webhook re-registered' : 'Webhook is healthy')
+                if (!result.ok) { toast.error(localizedNotice(t, pickUiError(result.message, ['Telegram did not answer.'], 'Something went wrong. Please try again.'))); return }
+                toast.success(localizedNotice(t, 'Webhook is healthy'))
                 await refresh()
               })}>
               <T>Check webhook</T>
@@ -632,7 +637,7 @@ export function BlogAutomationPanel({ initialState }: { initialState: Automation
               },
               'Telegram settings saved',
             )}
-          saveLabel="Save Telegram settings"
+          saveLabel={t('Save Telegram settings')}
         />
       </Card>
 

@@ -5,9 +5,8 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 /**
  * <T>...</T> — inline translation helper for use inside server components.
  *
- * Server components can't call hooks, so static English strings get rendered
- * as-is. Wrapping them in <T> defers translation to the client (where
- * useTranslation runs).
+ * The provider receives the server-resolved language. This component is also
+ * pre-rendered on the server with the same synchronous catalog as hydration.
  *
  * Single string-child only. For a sentence with a changing part, pass a
  * template with `{name}` placeholders and the `values` to fill them: the
@@ -27,8 +26,5 @@ type Props =
 export function T(props: Props) {
   const { t } = useTranslation()
   const source = 'text' in props && props.text !== undefined ? props.text : props.children
-  const translated = t(source as string)
-  if (!props.values) return <>{translated}</>
-  const values = props.values
-  return <>{translated.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match))}</>
+  return <>{t(source as string, props.values)}</>
 }

@@ -1,3 +1,6 @@
+import { systemTranslations } from './system-translations'
+import { validationTranslations } from './validation-translations'
+import { noticeTranslations } from './notice-translations'
 import { onboardingTranslations } from './onboarding-translations'
 import { billingTranslations } from './billing-translations'
 import { clientTranslations } from './client-translations'
@@ -11,11 +14,30 @@ import { analyticsTranslations } from './analytics-translations'
 import { clientActivityTranslations } from './client-activity-translations'
 import { sidePanelTranslations } from './side-panel-translations'
 import { projectCoverTranslations } from './project-cover-translations'
+import { publicSurfaceTranslations } from './public-surface-translations'
+import { adminCompleteTranslations } from './admin-complete-translations'
+import { adminSurfaceTranslations } from './admin-surface-translations'
+import { authShellTranslations } from './auth-shell-translations'
+import { completeAppTranslations } from './complete-translations-app'
+import { completePriceBookTranslations } from './complete-translations-price-book'
+import { completeSettingsTranslations } from './complete-translations-settings'
+import { completeWorkspaceTranslations } from './complete-translations-workspace'
 
 type TranslationDict = Record<string, string>
 
 export const staticDict: Record<'pt' | 'es', TranslationDict> = {
   pt: {
+    ...noticeTranslations.pt,
+    ...publicSurfaceTranslations.pt,
+    ...validationTranslations.pt,
+    ...systemTranslations.pt,
+    ...adminSurfaceTranslations.pt,
+    ...adminCompleteTranslations.pt,
+    ...authShellTranslations.pt,
+    ...completeAppTranslations.pt,
+    ...completePriceBookTranslations.pt,
+    ...completeSettingsTranslations.pt,
+    ...completeWorkspaceTranslations.pt,
     ...onboardingTranslations.pt,
     ...billingTranslations.pt,
     ...clientTranslations.pt,
@@ -539,6 +561,17 @@ export const staticDict: Record<'pt' | 'es', TranslationDict> = {
     'items': 'itens',
   },
   es: {
+    ...noticeTranslations.es,
+    ...publicSurfaceTranslations.es,
+    ...validationTranslations.es,
+    ...systemTranslations.es,
+    ...adminSurfaceTranslations.es,
+    ...adminCompleteTranslations.es,
+    ...authShellTranslations.es,
+    ...completeAppTranslations.es,
+    ...completePriceBookTranslations.es,
+    ...completeSettingsTranslations.es,
+    ...completeWorkspaceTranslations.es,
     ...onboardingTranslations.es,
     ...billingTranslations.es,
     ...clientTranslations.es,

@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
@@ -52,7 +54,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
       <div className="grid gap-1.5">
         <Label htmlFor="title">{t('Title')}</Label>
         <Input id="title" {...register('title')} placeholder={t('Entry title')} />
-        {errors.title && <p className="text-sm text-destructive">{errors.title.message}</p>}
+        {errors.title && <p className="text-sm text-destructive"><LocalizedError message={errors.title.message} field /></p>}
       </div>
 
       <div className="grid gap-1.5">
@@ -63,7 +65,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
           className="min-h-[300px]"
           placeholder={t('The knowledge content (how-to, guidance, facts)…')}
         />
-        {errors.body && <p className="text-sm text-destructive">{errors.body.message}</p>}
+        {errors.body && <p className="text-sm text-destructive"><LocalizedError message={errors.body.message} field /></p>}
       </div>
 
       <div className="grid gap-1.5">
@@ -73,7 +75,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
           {...register('source')}
           placeholder={t('Where this came from (URL, reference)')}
         />
-        {errors.source && <p className="text-sm text-destructive">{errors.source.message}</p>}
+        {errors.source && <p className="text-sm text-destructive"><LocalizedError message={errors.source.message} field /></p>}
       </div>
 
       {isEdit ? (

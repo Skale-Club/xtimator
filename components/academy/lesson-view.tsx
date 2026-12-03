@@ -9,6 +9,8 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 import { ASPECT_RATIO_CSS, type Aspect } from '@/lib/academy/video'
 import type { WatchedRange } from '@/lib/academy/ranges'
 import { YouTubePlayer } from './youtube-player'
+import { CourseLanguageNotice } from './course-language-notice'
+import type { AcademyLanguage } from '@/lib/academy/language'
 import { useLessonTracker } from './use-lesson-tracker'
 
 const RATIO_NUMBER: Record<Aspect, number> = {
@@ -21,6 +23,7 @@ interface LessonViewProps {
   courseId: string
   lessonId: string
   title: string
+  contentLanguage?: AcademyLanguage
   summary: string
   videoId: string | null
   aspect: Aspect
@@ -91,11 +94,12 @@ export function LessonView(props: LessonViewProps) {
   const text = (
     <div className="min-w-0 space-y-6">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{props.title}</h1>
-        {props.summary && <p className="text-muted-foreground">{props.summary}</p>}
+        <CourseLanguageNotice language={props.contentLanguage ?? 'en'} />
+        <h1 lang={props.contentLanguage} className="text-2xl font-semibold tracking-tight md:text-3xl">{props.title}</h1>
+        {props.summary && <p lang={props.contentLanguage} className="text-muted-foreground">{props.summary}</p>}
       </header>
 
-      <div ref={bodyRef}>{props.body}</div>
+      <div ref={bodyRef} lang={props.contentLanguage}>{props.body}</div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
         {completed ? (

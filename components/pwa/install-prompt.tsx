@@ -1,5 +1,8 @@
 'use client'
 
+
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useEffect, useState } from 'react'
 import { X, Download, Share } from 'lucide-react'
 import { useInstallApp } from './use-install-app'
@@ -11,6 +14,7 @@ interface Props {
 }
 
 export function InstallPrompt({ hasProjects = false }: Props) {
+  const { t } = useTranslation()
   // The beforeinstallprompt event is shared with the avatar-menu "Install app"
   // item — both read it from the same store (it can only be prompted once).
   const { platform, installed, canPrompt, promptInstall } = useInstallApp()
@@ -44,21 +48,21 @@ export function InstallPrompt({ hasProjects = false }: Props) {
       )}
       <p className="flex-1 text-sm text-foreground">
         {isIOS
-          ? 'Tap Share then "Add to Home Screen" to install'
-          : 'Install Xtimator for quick access'}
+          ? <T text={'Tap Share then "Add to Home Screen" to install'} />
+          : <T text={'Install Xtimator for quick access'} />}
       </p>
       {!isIOS && (
         <button
           onClick={handleInstall}
           className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
         >
-          Install
+          <T text={"Install"} />
         </button>
       )}
       <button
         onClick={handleDismiss}
         className="rounded-md p-1 text-muted-foreground hover:text-foreground transition-colors"
-        aria-label="Dismiss"
+        aria-label={t('Dismiss')}
       >
         <X className="h-4 w-4" />
       </button>

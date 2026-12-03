@@ -19,6 +19,7 @@
  * Bubbles are thin shadcn-aligned primitives (right/primary for the user, left/card
  * for the assistant) — NOT the WhatsApp MessageBubble (different data shape).
  */
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -72,9 +73,9 @@ export function ChatMessage({
   async function copy() {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success(t('Copied to clipboard.'))
+      toast.success(localizedNotice(t, 'Copied to clipboard.'))
     } catch {
-      toast.error(t('Could not copy the message.'))
+      toast.error(localizedNotice(t, 'Could not copy the message.'))
     }
   }
 

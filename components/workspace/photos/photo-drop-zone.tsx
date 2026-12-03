@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useRef, useState, useCallback } from 'react'
 import { Upload, CameraIcon, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,7 @@ export function PhotoDropZone({
     async (files: FileList | File[]) => {
       const fileArray = Array.from(files).filter((f) => f.type.startsWith('image/'))
       if (fileArray.length === 0) {
-        toast.error(t('No image files selected'))
+        toast.error(localizedNotice(t, 'No image files selected'))
         return
       }
 
@@ -43,7 +44,7 @@ export function PhotoDropZone({
       if (currentCount + fileArray.length > maxPhotos) {
         const remaining = maxPhotos - currentCount
         toast.error(
-          t(`Maximum ${maxPhotos} photos per project. You can add ${remaining} more.`)
+          localizedNotice(t, 'Maximum {limit} photos per project. You can add {remaining} more.', { limit: maxPhotos, remaining })
         )
         return
       }
@@ -62,9 +63,9 @@ export function PhotoDropZone({
         // as image/jpeg (which broke thumbnails and AI photo analysis).
         if (await isLikelyHeic(file)) {
           toast.error(
-            t(
-              `Photo ${i + 1} is in HEIC format, which isn't supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".`
-            )
+            localizedNotice(t,
+              'Photo {number} is in HEIC format, which isn\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".',
+              { number: i + 1 })
           )
           continue
         }
@@ -74,7 +75,7 @@ export function PhotoDropZone({
         try {
           blob = await compressImage(file, 2000, 0.85)
         } catch {
-          toast.error(t(`Failed to process photo ${i + 1}`))
+          toast.error(localizedNotice(t, 'Failed to process photo {number}', { number: i + 1 }))
           continue
         }
 
@@ -84,7 +85,8 @@ export function PhotoDropZone({
         fd.set('file', blob, `${crypto.randomUUID()}.jpg`)
         const result = await uploadProjectPhoto(projectId, fd, currentCount + i)
         if ('error' in result) {
-          toast.error(t(`Failed to upload photo ${i + 1}: ${result.error}`))
+          console.error('Project photo upload failed', result.error)
+          toast.error(localizedNotice(t, 'Failed to upload photo {number}', { number: i + 1 }))
           continue
         }
 
@@ -95,10 +97,12 @@ export function PhotoDropZone({
       setIsUploading(false)
       if (newPhotos.length > 0) {
         onPhotosUploaded(newPhotos)
-        toast.success(t(`${newPhotos.length} photo${newPhotos.length > 1 ? 's' : ''} uploaded`))
+        toast.success(newPhotos.length === 1
+          ? localizedNotice(t, '{count} photo uploaded', { count: newPhotos.length })
+          : localizedNotice(t, '{count} photos uploaded', { count: newPhotos.length }))
       }
     },
-    [projectId, currentCount, maxPhotos, onPhotosUploaded]
+    [projectId, currentCount, maxPhotos, onPhotosUploaded, t]
   )
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -168,7 +172,7 @@ export function PhotoDropZone({
           <div className="flex flex-col items-center gap-2">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-sm text-muted-foreground">
-              {t('Uploading')} {uploadProgress.completed}/{uploadProgress.total}...
+              {t('Uploading {done}/{total}…', { done: uploadProgress.completed, total: uploadProgress.total })}
             </p>
           </div>
         ) : (
@@ -181,8 +185,8 @@ export function PhotoDropZone({
               {t('Drop photos here or click to upload')}
             </p>
             <p className="text-xs text-muted-foreground">
-              {currentCount} / {maxPhotos} {t('photos')}
-              {remaining > 0 && remaining < maxPhotos && ` (${t(`${remaining} remaining`)})`}
+              {t('{count} / {limit} photos', { count: currentCount, limit: maxPhotos })}
+              {remaining > 0 && remaining < maxPhotos && ` (${t('{count} remaining', { count: remaining })})`}
             </p>
             {/* flex-wrap: two buttons do not fit side by side inside a phone dialog */}
             <div className="flex flex-wrap justify-center gap-2">

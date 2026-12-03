@@ -138,7 +138,7 @@ export function EditorDock({
     >
       <div
         role="group"
-        aria-label="Document view mode"
+        aria-label={t('Document view mode')}
         className="hidden gap-0.5 rounded-full bg-muted p-[3px] lg:inline-flex"
       >
         <TooltipProvider delayDuration={150}>

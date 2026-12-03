@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import type React from 'react'
 import {
@@ -157,7 +157,14 @@ export function PhoneInput({
   const [localNumber, setLocalNumber] = useState(initial.localNumber)
   const [pickerOpen, setPickerOpen] = useState(false)
   const isPhone = useIsPhone()
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
+  const countryNames = useMemo(() => (
+    language === 'en' || typeof Intl.DisplayNames !== 'function'
+      ? null
+      : new Intl.DisplayNames(language, { type: 'region' })
+  ), [language])
+
+  const countryName = (item: Country) => countryNames?.of(item.code) ?? item.name
 
   const country = COUNTRIES.find(c => c.code === countryCode) ?? COUNTRIES[0]
 
@@ -228,10 +235,12 @@ export function PhoneInput({
   }
 
   function renderCountry(c: Country) {
+    const localizedName = countryName(c)
+    const searchableName = localizedName === c.name ? c.name : `${localizedName} ${c.name}`
     return (
-      <CommandItem key={c.code} value={`${c.name} +${c.dial} ${c.code}`} onSelect={() => handleCountryChange(c.code)} className="min-h-10">
+      <CommandItem key={c.code} value={`${searchableName} +${c.dial} ${c.code}`} onSelect={() => handleCountryChange(c.code)} className="min-h-10">
         <FlagSvg code={c.code} className="shrink-0 rounded-sm" />
-        <span className="truncate">{c.name}</span>
+        <span className="truncate">{localizedName}</span>
         <span className="ml-auto pl-3 tabular-nums text-muted-foreground">+{c.dial}</span>
         <Check className={`size-4 shrink-0 ${c.code === countryCode ? 'opacity-100' : 'opacity-0'}`} aria-hidden />
       </CommandItem>
@@ -261,7 +270,7 @@ export function PhoneInput({
         <PopoverTrigger asChild disabled={disabled}>
           <button
             type="button"
-            aria-label={`Country: ${country.name} +${country.dial}`}
+            aria-label={t('Country: {country} +{dial}', { country: countryName(country), dial: country.dial })}
             className={cn(FIELD_SURFACE, FIELD_FOCUS, FIELD_DISABLED, 'flex min-h-[44px] w-[104px] shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-sm disabled:pointer-events-none')}
           >
             <FlagSvg code={countryCode} className="shrink-0 rounded-sm" />

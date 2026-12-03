@@ -1,5 +1,6 @@
 import { SAFE_EVENT_COLUMNS, SafeEvent, collapseStartedRuns, formatDuration, terminalStatus } from '@/lib/admin/events-helpers'
 import { T } from '@/components/i18n/t'
+import { TranslatedTitle } from '@/components/i18n/translated-title'
 import { Card } from '@/components/ui/card'
 
 // Exported for type-checking by tests
@@ -79,7 +80,7 @@ export function EventStepTimeline({ events, attemptId }: EventStepTimelineProps)
         </div>
         {failedStep && (
           <p className="text-xs text-[hsl(var(--danger))]">
-            <T text={`Failed at step: ${failedStep}`} />
+            <T text="Failed at step: {step}" values={{ step: failedStep }} />
           </p>
         )}
       </Card>
@@ -116,22 +117,22 @@ export function EventStepTimeline({ events, attemptId }: EventStepTimelineProps)
                 <Card variant="glass" className="flex-1 p-4 space-y-2">
                   {/* Row 1: step name + status pill + timestamp */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-sm font-semibold">{ev.step ?? 'N/A'}</span>
+                    <span className="text-sm font-semibold">{ev.step ?? <T text={'Not available'} />}</span>
                     <div className="flex items-center gap-2">
                       {/* Status pill — conveys status by BOTH color AND text (WCAG 1.4.1) */}
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}>
-                        {ev.status ?? 'N/A'}
+                        {ev.status ?? <T text={'Not available'} />}
                       </span>
                       {count > 1 && (
-                        <span
+                        <TranslatedTitle
                           className="rounded-full bg-muted px-2 py-0.5 text-xs font-mono text-muted-foreground"
-                          title="Consecutive progress reports on this step, folded into one entry"
+                          source="Consecutive progress reports on this step, folded into one entry"
                         >
                           ×{count}
-                        </span>
+                        </TranslatedTitle>
                       )}
                       <span className="text-xs text-muted-foreground font-mono">
-                        {ev.created_at ? new Date(ev.created_at).toLocaleString() : 'N/A'}
+                        {ev.created_at ? new Date(ev.created_at).toLocaleString() : <T text={'Not available'} />}
                       </span>
                     </div>
                   </div>

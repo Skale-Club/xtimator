@@ -1,5 +1,7 @@
 # Local interface workbench caches, logs, screenshots and source backups
 /.local/ui-explorer/
+/.local/i18n-production/
+/.local/i18n/
 
 # Dependencies
 node_modules/

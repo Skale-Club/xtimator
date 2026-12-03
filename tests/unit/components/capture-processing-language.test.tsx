@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 /**
@@ -23,9 +23,8 @@ import { LanguageProvider, ScopedLanguageProvider } from '@/lib/i18n/language-co
 import { CaptureProcessingOverlay } from '@/components/capture/capture-processing-overlay'
 
 function renderInPopup(appLanguage: 'en' | 'pt' | 'es', estimateLanguage: 'en' | 'pt' | 'es') {
-  localStorage.setItem('language', appLanguage)
   return render(
-    <LanguageProvider>
+    <LanguageProvider initialLanguage={appLanguage}>
       <ScopedLanguageProvider language={estimateLanguage} setLanguage={() => {}}>
         <CaptureProcessingOverlay
           stage="generating"
@@ -41,10 +40,6 @@ function renderInPopup(appLanguage: 'en' | 'pt' | 'es', estimateLanguage: 'en' |
 }
 
 describe('CaptureProcessingOverlay language scope (260806)', () => {
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
   const checklistText = () => screen.getByTestId('capture-progress-checklist').textContent ?? ''
 
   it('renders in the app language even when the estimate language differs', () => {

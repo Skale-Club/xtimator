@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm, useWatch } from 'react-hook-form'
@@ -110,16 +111,17 @@ export function BrandingEditor({ initial }: BrandingEditorProps) {
 
       const result = await saveBranding(fd)
       if (result.ok) {
-        toast.success(t('Branding updated.'))
+        toast.success(localizedNotice(t, 'Branding updated.'))
         form.reset({ ...values, logoFile: null })
         setLogoFile(null)
         setFaviconFile(null)
         setFaviconInputKey(k => k + 1)
         router.refresh()
       } else if ('errors' in result) {
-        toast.error(t('Couldn’t save branding. Check the form for errors.'))
+        toast.error(localizedNotice(t, 'Couldn’t save branding. Check the form for errors.'))
       } else {
-        toast.error(`${t('Couldn’t save branding.')} ${result.message}`)
+        console.warn('Could not save branding', result.message)
+        toast.error(localizedNotice(t, 'Couldn’t save branding.'))
       }
     })
   }

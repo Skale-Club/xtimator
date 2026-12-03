@@ -72,7 +72,7 @@ export default async function AdminInboxPage({
               ) : convResult.total === 0 && !hasActiveFilters ? (
                 <T>No conversations</T>
               ) : (
-                <T text={`${convResult.total} convos`} />
+                <T text={convResult.total === 1 ? '{count} conversation' : '{count} conversations'} values={{ count: convResult.total }} />
               )}
             </span>
           </div>
@@ -110,7 +110,7 @@ export default async function AdminInboxPage({
                   <span className="text-muted-foreground"><T>Previous</T></span>
                 )}
                 <span className="text-muted-foreground">
-                  <T text={`Page ${convResult.page} of ${convResult.pageCount}`} />
+                  <T text="Page {page} of {total}" values={{ page: convResult.page, total: convResult.pageCount }} />
                 </span>
                 {convResult.page < convResult.pageCount ? (
                   <Link href={pageUrl(convResult.page + 1)} className="text-[hsl(var(--primary))] hover:underline">

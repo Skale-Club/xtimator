@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
@@ -47,7 +49,7 @@ type Progress = {
 const EMPTY: Progress = { completedSteps: [], activeStep: null, activeStepStartedAt: null }
 
 export function PausedEstimateSheet() {
-  const { t } = useAppTranslation()
+  const { t, language } = useAppTranslation()
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -85,7 +87,7 @@ export function PausedEstimateSheet() {
       } else if (outcome.state === 'completed') {
         router.push(`/projects/${projectId}?tab=estimate&estimate=${outcome.estimateId}`)
       } else {
-        setView({ kind: 'ended', message: t('This estimate is no longer paused.') })
+        setView({ kind: 'ended', message: 'This estimate is no longer paused.' })
       }
     })
     return () => {
@@ -131,12 +133,12 @@ export function PausedEstimateSheet() {
       } else if (outcome.state === 'failed') {
         setView({ kind: 'ended', message: outcome.reason })
       } else {
-        setView({ kind: 'ended', message: t('It keeps generating in the background and we will let you know when it is ready.') })
+        setView({ kind: 'ended', message: 'It keeps generating in the background and we will let you know when it is ready.' })
       }
     } catch {
       /* aborted */
     }
-  }, [attemptId, projectId, router, close, t])
+  }, [attemptId, projectId, router, close])
 
   const onPurchased = useCallback(() => {
     setView({ kind: 'working' })
@@ -198,7 +200,7 @@ export function PausedEstimateSheet() {
             </div>
           )}
           {view.kind === 'ended' && (
-            <p className="px-6 py-10 text-center text-sm text-muted-foreground sm:px-7">{view.message}</p>
+            <p className="px-6 py-10 text-center text-sm text-muted-foreground sm:px-7"><LocalizedError message={view.message} language={language} /></p>
           )}
         </div>
       </BottomSheetContent>

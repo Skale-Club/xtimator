@@ -17,13 +17,12 @@ export function LessonList({
   currentLessonId?: string
   heading?: boolean
 }) {
+  const headingId = `academy-lessons-${course.id}`
   return (
-    <section aria-label="Lessons" className="space-y-3">
-      {heading && (
-        <h2 className="text-sm font-medium uppercase tracking-widest text-muted-foreground">
-          <T>Lessons</T>
-        </h2>
-      )}
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h2 id={headingId} className={heading ? 'text-sm font-medium uppercase tracking-widest text-muted-foreground' : 'sr-only'}>
+        <T>Lessons</T>
+      </h2>
       <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card/40">
         {course.lessons.map((lesson, index) => {
           const done = !!progress.get(lesson.id)?.completedAt
@@ -39,18 +38,21 @@ export function LessonList({
                 )}
               >
                 {done ? (
-                  <CheckCircle2 className="size-5 shrink-0 text-[hsl(var(--success))]" aria-label="Completed" />
+                  <>
+                    <CheckCircle2 className="size-5 shrink-0 text-[hsl(var(--success))]" aria-hidden />
+                    <span className="sr-only"><T>Completed</T></span>
+                  </>
                 ) : current ? (
                   <PlayCircle className="size-5 shrink-0 text-primary" aria-hidden />
                 ) : (
                   <Circle className="size-5 shrink-0 text-muted-foreground/60" aria-hidden />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
+                  <span lang={course.language} className="block truncate font-medium">
                     {index + 1}. {lesson.title}
                   </span>
                   {lesson.summary && (
-                    <span className="block truncate text-xs text-muted-foreground">{lesson.summary}</span>
+                    <span lang={course.language} className="block truncate text-xs text-muted-foreground">{lesson.summary}</span>
                   )}
                 </span>
               </Link>

@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
@@ -55,10 +57,10 @@ export function CompanyFeaturesForm({ companyId, state }: Props) {
     startTransition(async () => {
       const result = await setCompanyFeatureAllowed(companyId, feature, next)
       if (result.ok) {
-        toast.success(result.message ?? t('Saved'))
+        toast.success(localizedNotice(t, 'Saved'))
       } else {
         set(prev)
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Invalid company id', 'allowed must be a boolean'], 'Something went wrong. Please try again.')))
       }
     })
   }

@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { useEffect, useState } from 'react'
 import { CONSENT_OPEN_EVENT } from '@/lib/marketing/consent'
 import { isTwaClient } from '@/lib/marketing/tags'
@@ -20,7 +22,7 @@ export function CookieSettingsLink({ className }: { className?: string }) {
       className={className}
       onClick={() => window.dispatchEvent(new Event(CONSENT_OPEN_EVENT))}
     >
-      Cookie settings
+      <T text={"Cookie settings"} />
     </button>
   )
 }

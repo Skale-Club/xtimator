@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { MoreHorizontal } from 'lucide-react'
@@ -47,9 +50,9 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
     startDuplicateTransition(async () => {
       const result = await duplicateProjectAction(projectId)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success('Project duplicated')
+        toast.success(localizedNotice(t, 'Project duplicated'))
       }
     })
   }
@@ -58,9 +61,9 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
     startDeleteTransition(async () => {
       const result = await deleteProjectAction(projectId)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success('Project deleted')
+        toast.success(localizedNotice(t, 'Project deleted'))
         setShowDeleteDialog(false)
       }
     })
@@ -72,7 +75,7 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="h-8 w-8">
             <MoreHorizontal className="h-4 w-4" />
-            <span className="sr-only">Actions</span>
+            <span className="sr-only"><T text={"Actions"} /></span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

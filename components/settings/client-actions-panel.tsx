@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -8,6 +9,7 @@ import { SettingsCard, SettingsRow, SettingsRows } from '@/components/settings/s
 import { StripeConnectCard, type ConnectState } from '@/components/settings/stripe-connect-card'
 import { setDigitalSignatureEnabled, setOnlinePaymentsEnabled } from '@/lib/actions/client-actions'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 
 export interface ClientActionsPanelProps {
   /** Resolver output: the signature row shows only when the platform allows it. */
@@ -47,10 +49,13 @@ export function ClientActionsPanel({
       const res = await action(next)
       if ('error' in res) {
         set(previous)
-        toast.error(t(res.error))
+        toast.error(localizedNotice(t, pickUiError(res.error, [
+          "Only the company owner can change this.",
+          "This feature is not available for this account.",
+        ], 'Could not save this setting. Please try again.')))
         return
       }
-      toast.success(t('Saved.'))
+      toast.success(localizedNotice(t, 'Saved.'))
       router.refresh()
     })
   }

@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useState, useTransition } from 'react'
 import {
   Card,
@@ -77,12 +79,12 @@ export function StripeConnectCard({
         })
         const json = (await res.json()) as { ok: boolean; message?: string }
         if (!json.ok) {
-          setError(json.message ?? t('Disconnect failed'))
+          setError(json.message ?? 'Disconnect failed')
           return
         }
         window.location.reload()
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('Disconnect failed'))
+        setError(e instanceof Error ? e.message : 'Disconnect failed')
       }
     })
   }
@@ -162,7 +164,7 @@ export function StripeConnectCard({
           </p>
         )}
         {error && (
-          <p className="text-sm text-destructive mt-3">{error}</p>
+          <p className="text-sm text-destructive mt-3"><LocalizedError message={error} /></p>
         )}
       </CardContent>
       <CardFooter className="px-5 sm:px-6">

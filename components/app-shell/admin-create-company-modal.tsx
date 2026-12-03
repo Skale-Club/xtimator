@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -7,6 +10,7 @@ import { Building2, Camera, Loader2 } from 'lucide-react'
 import { INDUSTRIES } from '@/lib/industries'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
 import { createAdminCompany } from '@/lib/actions/admin-company'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import {
   Dialog,
   DialogContent,
@@ -38,6 +42,7 @@ export function AdminCreateCompanyModal({
   open,
   onOpenChange,
 }: AdminCreateCompanyModalProps) {
+  const { t } = useTranslation()
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
@@ -54,11 +59,11 @@ export function AdminCreateCompanyModal({
     e.target.value = ''
 
     if (!ACCEPTED_LOGO_TYPES.includes(file.type)) {
-      toast.error('Please upload a PNG or JPG file.')
+      toast.error(localizedNotice(t, 'Please upload a PNG or JPG file.'))
       return
     }
     if (file.size > MAX_LOGO_SIZE) {
-      toast.error('Logo must be under 2MB.')
+      toast.error(localizedNotice(t, 'Logo must be under 2MB.'))
       return
     }
 
@@ -82,7 +87,7 @@ export function AdminCreateCompanyModal({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!companyName.trim()) {
-      toast.error('Company name is required.')
+      toast.error(localizedNotice(t, 'Company name is required.'))
       return
     }
 
@@ -95,10 +100,10 @@ export function AdminCreateCompanyModal({
     startTransition(async () => {
       const result = await createAdminCompany(fd)
       if ('error' in result) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, 'Could not create the company. Please try again.'))
         return
       }
-      toast.success(`${companyName} created!`)
+      toast.success(localizedNotice(t, '{companyName} created!', { companyName }))
       handleOpenChange(false)
       router.push('/dashboard')
     })
@@ -110,20 +115,20 @@ export function AdminCreateCompanyModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5 text-primary" />
-            New demo company
+            <T text={"New demo company"} />
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Create a new demo company account with branding and industry settings.
+            <T text={"Create a new demo company account with branding and industry settings."} />
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Company name */}
           <div className="space-y-1.5">
-            <Label htmlFor="admin-company-name">Company name *</Label>
+            <Label htmlFor="admin-company-name"><T text={"Company name *"} /></Label>
             <Input
               id="admin-company-name"
-              placeholder="Acme Landscaping"
+              placeholder={t('Acme Landscaping')}
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               disabled={isPending}
@@ -133,10 +138,10 @@ export function AdminCreateCompanyModal({
 
           {/* Industry */}
           <div className="space-y-1.5">
-            <Label htmlFor="admin-industry">Industry</Label>
+            <Label htmlFor="admin-industry"><T text={"Industry"} /></Label>
             <Select value={industry} onValueChange={setIndustry} disabled={isPending}>
               <SelectTrigger id="admin-industry">
-                <SelectValue placeholder="Select industry…" />
+                <SelectValue placeholder={t('Select industry…')} />
               </SelectTrigger>
               <SelectContent>
                 {INDUSTRIES.map((ind) => (
@@ -150,7 +155,7 @@ export function AdminCreateCompanyModal({
 
           {/* Logo */}
           <div className="space-y-1.5">
-            <Label>Logo (optional)</Label>
+            <Label><T text={"Logo (optional)"} /></Label>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -162,7 +167,7 @@ export function AdminCreateCompanyModal({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={logoPreview}
-                    alt="Logo preview"
+                    alt={t('Logo preview')}
                     className="h-full w-full object-contain p-1"
                   />
                 ) : (
@@ -177,10 +182,10 @@ export function AdminCreateCompanyModal({
                     onClick={() => { setLogoFile(null); setLogoPreview(null) }}
                     disabled={isPending}
                   >
-                    Remove
+                    <T text={"Remove"} />
                   </button>
                 ) : (
-                  <span>PNG or JPG, max 2MB</span>
+                  <span><T text={"PNG or JPG, max 2MB"} /></span>
                 )}
               </div>
             </div>
@@ -195,7 +200,7 @@ export function AdminCreateCompanyModal({
 
           {/* Brand color */}
           <div className="space-y-1.5">
-            <Label htmlFor="admin-brand-color">Brand color (optional)</Label>
+            <Label htmlFor="admin-brand-color"><T text={"Brand color (optional)"} /></Label>
             <div className="flex items-center gap-3">
               <input
                 id="admin-brand-color"
@@ -216,16 +221,16 @@ export function AdminCreateCompanyModal({
               onClick={() => handleOpenChange(false)}
               disabled={isPending}
             >
-              Cancel
+              <T text={"Cancel"} />
             </Button>
             <Button type="submit" disabled={isPending || !companyName.trim()}>
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Creating…
+                  <T text={"Creating…"} />
                 </>
               ) : (
-                'Create company'
+                <T text={'Create company'} />
               )}
             </Button>
           </DialogFooter>

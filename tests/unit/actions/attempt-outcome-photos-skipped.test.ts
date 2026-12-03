@@ -60,7 +60,8 @@ describe('getAttemptOutcome: photos that could not be read', () => {
 })
 
 describe('skippedPhotosLine', () => {
-  const id = (s: string) => s
+  const id = (source: string, values?: Readonly<Record<string, string | number>>) =>
+    source.replace('{count}', String(values?.count ?? ''))
   it('uses the singular for one photo', () => {
     expect(skippedPhotosLine(id, 1)).toBe("1 photo couldn't be read, so the estimate doesn't use it.")
   })

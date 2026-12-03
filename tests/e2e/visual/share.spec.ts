@@ -46,7 +46,7 @@ test.describe('@visual share', () => {
   // Phase 186 Plan 02 (POLISH-01) — intentional removal, not silent: the two
   // payment success/canceled banner visual baselines (each keyed off a
   // "stripe" query param) that used to sit below this comment were deleted.
-  // Confirmed during planning that neither `app/estimate/[token]/page.tsx`
+  // Confirmed during planning that neither the canonical estimate page
   // nor `app/estimate/[token]/actions.ts` ever reads that query param (grep
   // returned zero matches) — these banners were pure no-ops, superseded by
   // the Phase 94 issued-invoice pay-link UI that

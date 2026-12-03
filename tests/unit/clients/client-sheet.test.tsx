@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientDetail } from '@/lib/queries/clients'
+import { noticeText } from '../../helpers/localized-notice'
 
 const { refresh, updateClient, createClient, toastError } = vi.hoisted(() => ({
   refresh: vi.fn(), updateClient: vi.fn(), createClient: vi.fn(), toastError: vi.fn(),
@@ -96,13 +97,14 @@ describe('ClientSheet', () => {
   })
 
   it('keeps the editor open without refreshing when saving fails', async () => {
-    updateClient.mockResolvedValue({ error: 'Could not save' })
+    updateClient.mockResolvedValue({ error: 'Failed to update client. Please try again.' })
     const onOpenChange = vi.fn()
     render(<ClientSheet open client={client} companyId="company-one" onOpenChange={onOpenChange} />)
     fireEvent.change(screen.getByPlaceholderText('Client name'), { target: { value: 'Renamed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update Client' }))
 
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Could not save'))
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+    expect(noticeText(toastError.mock.calls[0][0], 'en')).toBe('Failed to update client. Please try again.')
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(refresh).not.toHaveBeenCalled()
   })

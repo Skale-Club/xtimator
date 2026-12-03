@@ -215,7 +215,7 @@ export default async function EventLogPage({
             <span className="text-muted-foreground"><T>Previous</T></span>
           )}
           <span className="text-muted-foreground">
-            <T text={`Page ${page} of ${totalPages}`} />
+            <T text="Page {page} of {total}" values={{ page, total: totalPages }} />
           </span>
           {page < totalPages ? (
             <Link href={pageUrl(page + 1)} prefetch={false} className="text-[hsl(var(--primary))] hover:underline">

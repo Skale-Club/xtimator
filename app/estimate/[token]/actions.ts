@@ -18,7 +18,7 @@ import { checkShareAccess, readClientIp } from '@/lib/estimates/public-access'
 
 export async function logEstimateView(token: string): Promise<void> {
   // Phase 193-01 — this is called fire-and-forget from an anonymous share
-  // page's initial render (app/estimate/[token]/page.tsx and its
+  // page's initial render (the canonical estimate page and its
   // friendly-URL sibling), so it needs the same throttle-before-anything
   // discipline as the public track/sign endpoints. Shares the
   // trackEstimatePerMinute bucket with app/api/track/estimate/route.ts — one

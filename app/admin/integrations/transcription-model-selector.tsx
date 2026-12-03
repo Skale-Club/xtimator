@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { setGlobalTranscriptionModel } from './actions'
@@ -49,9 +51,9 @@ export function TranscriptionModelSelector({ current }: Props) {
     startTransition(async () => {
       const result = await setGlobalTranscriptionModel(next)
       if (result.ok) {
-        toast.success(result.message ?? t('Speech-to-text model updated'))
+        toast.success(localizedNotice(t, 'Speech-to-text model updated'))
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
         setModel(previous)
       }
     })

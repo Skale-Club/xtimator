@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -66,6 +67,7 @@ import { isEstimateLocked } from '@/lib/estimate/lock'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { isReloadingForNewBuild, newerBuildIsLive, recoverFromStaleBuild, takeDraft } from '@/lib/deploy/stale-build'
 import { useBillingState } from '@/components/billing/billing-state-context'
 
@@ -566,7 +568,7 @@ export function EstimateEditor({
   const saveFailuresRef = useRef(0)
   const saveErrorToastedRef = useRef(false)
   const [retryTick, setRetryTick] = useState(0)
-  const noteSaveFailure = useCallback((message: string) => {
+  const noteSaveFailure = useCallback((message: ReactNode) => {
     saveFailuresRef.current += 1
     // Re-runs the autosave effect so the next (longer) retry gets scheduled.
     setRetryTick((n) => n + 1)
@@ -589,7 +591,7 @@ export function EstimateEditor({
 
   const handleDiscard = useCallback(async () => {
     const result = await getEstimateByIdAction(stateRef.current.id).catch(() => null)
-    if (!result?.data) { toast.error('Failed to reload estimate'); return }
+    if (!result?.data) { toast.error(localizedNotice(tRef.current, 'Failed to reload estimate')); return }
     dispatch({ type: 'INIT', estimate: result.data })
     setSaveStatus('idle')
     // "Reload latest" is the take-theirs exit out of a conflict (SAVE-05) —
@@ -597,7 +599,7 @@ export function EstimateEditor({
     // so the conflict is fully resolved.
     setConflictPending(false)
     resetSaveFailures()
-    toast.success('Changes discarded')
+    toast.success(localizedNotice(tRef.current, 'Changes discarded'))
   }, [dispatch, resetSaveFailures])
 
   // Phase 165 Plan 02 (SAVE-05, audit B2/B6) — the ONE non-stacking conflict notice
@@ -607,20 +609,20 @@ export function EstimateEditor({
   // and saves over exactly that one — see the keep-mine effect below). Latches
   // conflictPending, which pauses autosave until the owner decides.
   const showConflictToast = useCallback(
-    (message: string) => {
+    (message: ReactNode) => {
       setConflictPending(true)
       toast.error(message, {
         id: 'estimate-save-conflict',
         duration: Infinity,
         action: {
-          label: tRef.current('Keep my changes'),
+          label: localizedNotice(tRef.current, 'Keep my changes'),
           // A one-shot request signal, handled by the effect below (runSave never
           // calls itself from inside its own body). conflictPending stays latched
           // until that effect has read the server's version.
           onClick: () => setKeepMineRequestId((n) => n + 1),
         },
         cancel: {
-          label: tRef.current('Reload latest'),
+          label: localizedNotice(tRef.current, 'Reload latest'),
           onClick: () => void handleDiscard(),
         },
       })
@@ -631,12 +633,12 @@ export function EstimateEditor({
   const handleCreateNewVersion = useCallback(async () => {
     const created = await createBlankEstimate(projectId)
     if (created.error || !created.data) {
-      toast.error(created.error ?? 'Failed to create new version')
+      toast.error(localizedNotice(tRef.current, pickUiError(created.error, [], 'Failed to create new version')))
       return
     }
     const loaded = await getEstimateByIdAction(created.data.estimateId)
     if (loaded.error || !loaded.data) {
-      toast.error('Failed to load new version')
+      toast.error(localizedNotice(tRef.current, 'Failed to load new version'))
       return
     }
     setCurrentVersionId(created.data.estimateId)
@@ -675,7 +677,7 @@ export function EstimateEditor({
       // the draft and reload into the new build instead of losing the edits.
       setSaveStatus('error')
       if (await recoverFromStaleBuild(draftKey, stateRef.current.updated_at, stateRef.current)) return false
-      noteSaveFailure(tRef.current('Could not save your changes. Try again.'))
+      noteSaveFailure(localizedNotice(tRef.current, 'Could not save your changes. Try again.'))
       return false
     } finally {
       saveInFlightRef.current = false
@@ -689,7 +691,7 @@ export function EstimateEditor({
         resetSaveFailures()
         setLockedByServer(true)
         toast.error(
-          tRef.current('The client has already answered this estimate, so it can no longer be edited.')
+          localizedNotice(tRef.current, 'The client has already answered this estimate, so it can no longer be edited.')
         )
         return false
       }
@@ -699,7 +701,7 @@ export function EstimateEditor({
       // not a retryable failure: the owner decides, so the backoff streak ends.
       if ('conflict' in result && result.conflict) {
         resetSaveFailures()
-        showConflictToast(result.error)
+        showConflictToast(localizedNotice(tRef.current, pickUiError(result.error, [], 'This estimate changed elsewhere. Reload and try again.')))
         return false
       }
       // 'estimate_not_current' (RPC P0003) is terminal — a superseded version
@@ -708,10 +710,10 @@ export function EstimateEditor({
       if (result.error === 'estimate_not_current') {
         resetSaveFailures()
         setNotCurrentByServer(true)
-        toast.error(tRef.current('This version was superseded; create a new version to keep editing.'))
+        toast.error(localizedNotice(tRef.current, 'This version was superseded; create a new version to keep editing.'))
         return false
       }
-      noteSaveFailure(result.error)
+      noteSaveFailure(localizedNotice(tRef.current, pickUiError(result.error, [], 'Could not save your changes. Try again.')))
       return false
     }
     if (!result.data) return false
@@ -759,7 +761,7 @@ export function EstimateEditor({
       }
       if (!latest?.data) {
         showConflictToast(
-          tRef.current('Could not check the latest version of this estimate. Try again.')
+          localizedNotice(tRef.current, 'Could not check the latest version of this estimate. Try again.')
         )
         return
       }
@@ -847,9 +849,9 @@ export function EstimateEditor({
     const pending = consumePendingRefinement(estimate.id)
     if (!pending) return
     void refineHandlersRef.current.apply(pending).then((outcome) => {
-      if (outcome === 'saved') toast.success(t('AI changes applied'))
+      if (outcome === 'saved') toast.success(localizedNotice(t, 'AI changes applied'))
       else if (outcome === 'blocked') {
-        toast.error(t('This estimate is locked, so it cannot be changed. If the client declined it, use Revise and reopen; if they accepted it, add a change order.'))
+        toast.error(localizedNotice(t, 'This estimate is locked, so it cannot be changed. If the client declined it, use Revise and reopen; if they accepted it, add a change order.'))
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -873,7 +875,7 @@ export function EstimateEditor({
       if (stateRef.current.isDirty) {
         const ok = await runSave()
         if (!ok) {
-          toast.error(t('Save your changes before changing the language.'))
+          toast.error(localizedNotice(t, 'Save your changes before changing the language.'))
           return
         }
       }
@@ -897,7 +899,7 @@ export function EstimateEditor({
       } catch (err) {
         console.warn('[estimate-editor] translate failed:', err)
         release()
-        toast.error(t('The translation failed. Nothing was changed. Try again.'))
+        toast.error(localizedNotice(t, 'The translation failed. Nothing was changed. Try again.'))
         // A deploy since this page opened retires its Server Action ids: the
         // edits are already saved, so a plain reload gets the new build.
         if (await newerBuildIsLive()) window.location.reload()
@@ -909,12 +911,20 @@ export function EstimateEditor({
       if (result.updated_at) adoptToken(result.updated_at)
       if ('error' in result) {
         release()
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, [
+          'Estimate not found',
+          'Only the current version can change language.',
+          'This estimate was already answered by the client and can no longer change.',
+          'This estimate changed elsewhere. Reload and try again.',
+          'The translation failed. Nothing was changed. Try again.',
+          'The translation could not be saved. Nothing was changed. Try again.',
+          'The texts were translated but the language could not be switched. Reload the page.',
+        ], 'The translation failed. Try again.')))
         return
       }
       // Autosave stays paused: the page reloads so every surface comes back from
       // the translated rows.
-      toast.success(t('Estimate translated'))
+      toast.success(localizedNotice(t, 'Estimate translated'))
       window.location.reload()
     },
     [runSave, t, adoptToken]
@@ -969,17 +979,17 @@ export function EstimateEditor({
       try {
         result = await savePresentationSettings(estimateId, settings, tokenRef.current)
       } catch {
-        toast.error(tRef.current('Could not save your changes. Try again.'))
+        toast.error(localizedNotice(tRef.current, 'Could not save your changes. Try again.'))
         return false
       }
       if (stateRef.current.id !== estimateId || stateRef.current.hasSignature) return false
       if (result.error === 'estimate_not_current') {
         setNotCurrentByServer(true)
-        toast.error(tRef.current('This version was superseded; create a new version to keep editing.'))
+        toast.error(localizedNotice(tRef.current, 'This version was superseded; create a new version to keep editing.'))
         return false
       }
       if (!result.data) {
-        toast.error(result.error ?? tRef.current('Could not save your changes. Try again.'))
+        toast.error(localizedNotice(tRef.current, pickUiError(result.error, [], 'Could not save your changes. Try again.')))
         return false
       }
       tokenRef.current = result.data.updated_at
@@ -1031,7 +1041,7 @@ export function EstimateEditor({
 
   const handleSaveDraft = useCallback(async () => {
     const ok = await runSave()
-    if (ok) toast.success(t('Saved'))
+    if (ok) toast.success(localizedNotice(t, 'Saved'))
   }, [runSave, t])
 
   const handleSend = useCallback(async () => {
@@ -1040,7 +1050,7 @@ export function EstimateEditor({
     if (isContentReadOnly) {
       const pending = presentationQueueRef.current
       if (!hasSignature && pending?.estimateId === id && !(await pending.saved)) {
-        toast.error(tRef.current('Save your latest changes before sharing.'))
+        toast.error(localizedNotice(tRef.current, 'Save your latest changes before sharing.'))
         return
       }
     } else if (isDirty && !(await runSave())) {
@@ -1056,7 +1066,7 @@ export function EstimateEditor({
     // A successful response can still belong to an older edit epoch.
     if (state.id !== shareRequest.estimateId) return
     if (state.isDirty || state.editEpoch !== shareRequest.editEpoch) {
-      toast.error(tRef.current('Save your latest changes before sharing.'))
+      toast.error(localizedNotice(tRef.current, 'Save your latest changes before sharing.'))
       return
     }
     if (isContentReadOnly) {
@@ -1086,7 +1096,11 @@ export function EstimateEditor({
     async (response: ClientResponseValue) => {
       const result = await recordClientResponse(stateRef.current.id, response)
       if (!result.success || !result.data) {
-        toast.error(result.error ?? 'Failed to record the response')
+        toast.error(localizedNotice(tRef.current, pickUiError(result.error, [
+          'Only the current version can be answered',
+          'This estimate was signed online or has approved changes and cannot be changed',
+          'This estimate changed. Reload before recording a response.',
+        ], 'Failed to record the response')))
         return
       }
       dispatch({
@@ -1111,7 +1125,7 @@ export function EstimateEditor({
       // user-visible error surface) AND throw so InlineProjectName's catch
       // reverts the draft and keeps edit mode open for retry. The catch in
       // InlineProjectName does NOT re-toast — single-toast rule.
-      toast.error(result.error)
+      toast.error(localizedNotice(tRef.current, pickUiError(result.error, ['Project name is required', 'Name must be 200 characters or less'], 'Failed to rename project. Please try again.')))
       throw new Error(result.error)
     }
     setLocalProjectName(name)
@@ -1122,7 +1136,7 @@ export function EstimateEditor({
     dispatch({ type: 'DETACH_PHOTO', photoId })
     const result = await removePhotoFromEstimate(stateRef.current.id, photoId)
     if ('error' in result) {
-      toast.error('Failed to remove photo')
+      toast.error(localizedNotice(tRef.current, 'Failed to remove photo'))
       return
     }
     // Adopt the version the server reports only when this call started from the
@@ -1184,7 +1198,7 @@ export function EstimateEditor({
 
       e.preventDefault()
       e.stopPropagation()
-      if (window.confirm('You have unsaved changes. Leave this page and discard them?')) {
+      if (window.confirm(tRef.current('You have unsaved changes. Leave this page and discard them?'))) {
         router.push(url.pathname + url.search + url.hash)
       }
     }
@@ -1241,7 +1255,7 @@ export function EstimateEditor({
   const handleVersionChange = useCallback(async (estimateId: string) => {
     if (estimateId === currentVersionId) return
     const result = await getEstimateByIdAction(estimateId).catch(() => null)
-    if (!result?.data) { toast.error('Failed to load version'); return }
+    if (!result?.data) { toast.error(localizedNotice(tRef.current, 'Failed to load version')); return }
     setCurrentVersionId(estimateId)
     dispatch({ type: 'INIT', estimate: result.data })
     setSaveStatus('idle')

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { ENGLISH_STATIC_ROUTE_PATTERN } from '@/lib/i18n/locale-config'
 
 const rootPage = readFileSync(resolve(process.cwd(), 'app/page.tsx'), 'utf8')
 const rootLayout = readFileSync(resolve(process.cwd(), 'app/layout.tsx'), 'utf8')
@@ -31,9 +32,24 @@ describe('anonymous homepage rendering', () => {
     expect(rootPage).not.toContain('export const revalidate')
   })
 
-  it('does not read cookies in the root layout', () => {
+  it('reads the UI preference without adding a theme or auth cookie dependency in the root', () => {
+    expect(rootLayout).toContain('readRequestUiLanguage()')
     expect(rootLayout).not.toContain('readThemeCookie')
     expect(rootLayout).not.toContain('next/headers')
+  })
+
+  it.each([
+    ['/blog/a-post', 'app/blog/layout.tsx', 'app/blog/[slug]/page.tsx', 600],
+    ['/blog', 'app/blog/layout.tsx', 'app/blog/page.tsx', 300],
+    ['/industries/painting', 'app/industries/layout.tsx', null, null],
+    ['/privacy-policy', 'app/privacy-policy/page.tsx', 'app/privacy-policy/page.tsx', 3600],
+    ['/terms-of-service', 'app/terms-of-service/page.tsx', 'app/terms-of-service/page.tsx', 3600],
+  ] as const)('preserves the shared cache for the English page %s', (pathname, segment, page, seconds) => {
+    expect(ENGLISH_STATIC_ROUTE_PATTERN.test(pathname)).toBe(true)
+    expect(readFileSync(resolve(process.cwd(), segment), 'utf8')).toContain("export const dynamic = 'force-static'")
+    if (page) {
+      expect(readFileSync(resolve(process.cwd(), page), 'utf8')).toContain(`export const revalidate = ${seconds}`)
+    }
   })
 
   it('enhances the navigation with browser-side auth state', () => {

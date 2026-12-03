@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useSurveyState } from '@/components/onboarding/survey/use-survey-state'
@@ -11,6 +12,7 @@ import type { OnboardingDraft } from '@/lib/onboarding/draft'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
 import type { OnboardingValues } from '@/lib/schemas/onboarding'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 
 const INITIAL: OnboardingValues = {
   companyName: '', subdomain: '', ownerName: '', phone: '', email: '', website: '',
@@ -59,9 +61,9 @@ export function OnboardingSurvey({ appName, logoUrl, mode = 'first', initialValu
     void upload.current.promise.then(result => {
       if (cancelled) return
       if (result.url) { setValue('logoUrl', result.url); setLogoPreview(result.url) }
-      else { setUploadError(true); toast.error(translate.current(result.error ?? 'Could not save your logo. Please try again.')) }
+      else { setUploadError(true); toast.error(localizedNotice(translate.current, pickUiError(result.error, [], 'Could not save your logo. Please try again.'))) }
     }).catch(() => {
-      if (!cancelled) { setUploadError(true); toast.error(translate.current('Could not save your logo. Please try again.')) }
+      if (!cancelled) { setUploadError(true); toast.error(localizedNotice(translate.current, 'Could not save your logo. Please try again.')) }
     }).finally(() => { if (!cancelled) setUploading(false) })
     return () => { cancelled = true }
   }, [draft.id, file, savedLogo, setValue, setLogoPreview, uploadAttempt])
@@ -77,27 +79,27 @@ export function OnboardingSurvey({ appName, logoUrl, mode = 'first', initialValu
           const form = new FormData()
           form.set('draftId', draft.id); form.set('file', state.logoFile)
           const result = await uploadOnboardingDraftLogo(form)
-          if (!result.url) { toast.error(t(result.error ?? 'Could not save your logo. Please try again.')); return }
+          if (!result.url) { toast.error(localizedNotice(t, result.error ?? 'Could not save your logo. Please try again.')); return }
           finalValues = { ...finalValues, logoUrl: result.url }
           state.setValue('logoUrl', result.url)
         }
         if (whatsappOptIn) {
           const consent = await recordWhatsAppOptIn()
           if ('error' in consent) {
-            toast.error(t(consent.error))
+            toast.error(localizedNotice(t, consent.error))
             return
           }
         }
         const payload = await autosave.prepareCompletion(finalValues)
         const result = await completeOnboarding(payload)
-        if (result?.error) toast.error(t(result.error))
+        if (result?.error) toast.error(localizedNotice(t, result.error))
       } catch (error) {
         // Next handles the successful server-action redirect. Other failures stay retryable.
         if (error && typeof error === 'object' && 'digest' in error && String(error.digest).startsWith('NEXT_REDIRECT;')) {
           state.clearPersistedState()
           throw error
         }
-        toast.error(t('Could not finish setup. Please try again.'))
+        toast.error(localizedNotice(t, 'Could not finish setup. Please try again.'))
       } finally { completing.current = false }
     })
   }

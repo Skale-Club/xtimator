@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useRef, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,6 +24,7 @@ export function StepImageUploader({
   onFileSelect,
   onRemove,
 }: StepImageUploaderProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [localPreview, setLocalPreview] = useState<string | null>(null)
 
@@ -35,11 +40,11 @@ export function StepImageUploader({
     e.target.value = ''
 
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error('Unsupported format. Please upload PNG, JPG, or WebP.')
+      toast.error(localizedNotice(t, 'Unsupported format. Please upload PNG, JPG, or WebP.'))
       return
     }
     if (file.size > MAX_FILE_SIZE) {
-      toast.error('Step image must be under 4MB.')
+      toast.error(localizedNotice(t, 'Step image must be under 4MB.'))
       return
     }
 
@@ -59,7 +64,7 @@ export function StepImageUploader({
       <div className="relative">
         <button
           type="button"
-          aria-label={`Upload image for step ${stepIndex + 1}`}
+          aria-label={t('Upload image for step {number}', { number: stepIndex + 1 })}
           onClick={handleClick}
           className="relative w-full cursor-pointer overflow-hidden rounded-xl border border-dashed border-border bg-muted/30 transition-colors hover:border-muted-foreground h-48"
         >
@@ -67,14 +72,14 @@ export function StepImageUploader({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={preview}
-              alt={`Step ${stepIndex + 1} image preview`}
+              alt={t('Step {number} image preview', { number: stepIndex + 1 })}
               className="h-full w-full object-cover"
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
               <ImagePlus className="h-6 w-6" />
-              <span className="text-sm">Upload step image</span>
-              <span className="text-xs opacity-70">PNG, JPG, or WebP. Converted to WebP on save.</span>
+              <span className="text-sm"><T text={"Upload step image"} /></span>
+              <span className="text-xs opacity-70"><T text={"PNG, JPG, or WebP. Converted to WebP on save."} /></span>
             </div>
           )}
         </button>
@@ -82,7 +87,7 @@ export function StepImageUploader({
         {preview && (
           <button
             type="button"
-            aria-label="Remove step image"
+            aria-label={t('Remove step image')}
             onClick={handleRemove}
             className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
           >
@@ -105,12 +110,12 @@ export function StepImageUploader({
           onClick={handleClick}
           className="self-start text-xs text-muted-foreground hover:text-foreground"
         >
-          Change image
+          <T text={"Change image"} />
         </button>
       )}
 
       <p className="text-xs text-muted-foreground">
-        Optional. Automatically converted to WebP on save.
+        <T text={"Optional. Automatically converted to WebP on save."} />
       </p>
     </div>
   )

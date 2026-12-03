@@ -13,7 +13,7 @@ export function SurveyProgress({ current, total }: SurveyProgressProps) {
   return (
     <div
       className="flex flex-col gap-2"
-      aria-label={`${t('Step')} ${oneBased} ${t('of')} ${safeTotal}`}
+      aria-label={t('Step {step} of {total}', { step: oneBased, total: safeTotal })}
     >
       <div
         className="flex justify-between text-xs text-muted-foreground"

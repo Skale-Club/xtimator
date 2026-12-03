@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -170,10 +172,10 @@ function ChangeOrderViewInner({
         setBlocked('unavailable')
         setConfirmingDecline(false)
       } else {
-        setError(result.error ?? t('Something went wrong'))
+        setError(result.error ?? 'Something went wrong')
       }
     } catch {
-      setError(t('Something went wrong'))
+      setError('Something went wrong')
     } finally {
       setDeclining(false)
     }
@@ -182,11 +184,11 @@ function ChangeOrderViewInner({
   async function handleSign() {
     if (!canRespond || isSubmitting) return
     if (!signerName.trim()) {
-      setError(t('Please enter your full name.'))
+      setError('Please enter your full name.')
       return
     }
     if (!signatureData) {
-      setError(t('Please add your signature.'))
+      setError('Please add your signature.')
       return
     }
     setIsSubmitting(true)
@@ -226,10 +228,10 @@ function ChangeOrderViewInner({
           setBlocked('link_unavailable')
         } else {
           setError(res.status === 429
-            ? t('Too many attempts. Please wait before trying again.')
+            ? 'Too many attempts. Please wait before trying again.'
             : body?.error === 'Invalid signer email'
-              ? t('Please enter a valid email address')
-              : t('Something went wrong. Please try again.'))
+              ? 'Please enter a valid email address'
+              : 'Something went wrong. Please try again.')
           return
         }
         resetSignatureSheet()
@@ -247,7 +249,7 @@ function ChangeOrderViewInner({
       setSignedApproval({ signature, signedContract })
       setResponse('accepted')
     } catch {
-      setError(t('Something went wrong. Please try again.'))
+      setError('Something went wrong. Please try again.')
     } finally {
       setIsSubmitting(false)
     }
@@ -268,6 +270,7 @@ function ChangeOrderViewInner({
 
   return (
     <div
+      lang={lang}
       aria-busy={blocked === 'refreshing' || undefined}
       className={
         // Keep the last content clear of the fixed mobile action bar (+ iOS home indicator).
@@ -565,7 +568,7 @@ function ChangeOrderViewInner({
             {confirmingDecline ? (
               <div className="mx-auto max-w-2xl space-y-2 text-center" data-testid="decline-confirm">
                 <p className="text-sm font-medium">{t('Decline this change order?')}</p>
-                {error && <p className="text-sm text-red-600">{error}</p>}
+                {error && <p className="text-sm text-red-600"><LocalizedError message={error} /></p>}
                 <div className="flex gap-2 sm:justify-center">
                   <Button
                     variant="outline"
@@ -669,7 +672,7 @@ function ChangeOrderViewInner({
               onSignatureChange={setSignatureData}
               brandColor={brandColor}
             />
-            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-red-600"><LocalizedError message={error} /></p>}
             <p className="text-xs text-muted-foreground">
               {consent.statement}
             </p>

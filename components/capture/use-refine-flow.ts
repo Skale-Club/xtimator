@@ -6,6 +6,7 @@
 // Nothing here touches recordings or /api/generate-estimate. The bridge to the
 // editor is documented in lib/estimate/refine-bridge.ts.
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useCallback, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -17,6 +18,7 @@ import { getRefineEditor, storePendingRefinement } from '@/lib/estimate/refine-b
 import { readTwaCookieClient } from '@/lib/pwa/twa-signal'
 import type { EditorSection, RefinementPayload } from '@/components/workspace/estimate/use-estimate-reducer'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 
 export type RefinePhase = 'idle' | 'saving' | 'refining' | 'review' | 'applying'
 
@@ -86,7 +88,7 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
           setPhase('saving')
           const flushed = await editor.flush()
           if (!flushed.ok) {
-            toast.error(flushed.error || t('Could not save your latest edits. Fix that first, then try again.'))
+            toast.error(localizedNotice(t, pickUiError(flushed.error, [], 'Could not save your latest edits. Fix that first, then try again.')))
             setPhase('idle')
             return
           }
@@ -105,8 +107,14 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
             setPhase('idle')
             return
           }
-          // Locked (sent/signed) and every other failure: show the route's message.
-          toast.error(result.error)
+          // Preserve actionable guidance from the stable server code without
+          // exposing arbitrary provider details as interface copy.
+          if (result.code === 'estimate_locked' || result.code === 'estimate_locked:estimates') {
+            toast.error(localizedNotice(t, 'This estimate is locked, so it cannot be changed. If the client declined it, use Revise and reopen; if they accepted it, add a change order.'))
+            setPhase('idle')
+            return
+          }
+          toast.error(localizedNotice(t, pickUiError(result.error, ['Network error. Check your connection and try again.', 'Not enough credits'], 'Could not refine the estimate')))
           setPhase('idle')
           return
         }
@@ -122,7 +130,7 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
         } else {
           const persisted = await loadPersistedContent(estimateId)
           if (!persisted) {
-            toast.error(t('Could not load the current estimate to compare.'))
+            toast.error(localizedNotice(t, 'Could not load the current estimate to compare.'))
             setPhase('idle')
             return
           }
@@ -143,7 +151,7 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
         })
         setPhase('review')
       } catch {
-        toast.error(t('Something went wrong. Please try again.'))
+        toast.error(localizedNotice(t, 'Something went wrong. Please try again.'))
         setPhase('idle')
       } finally {
         busyRef.current = false
@@ -161,14 +169,14 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
         setPhase('applying')
         const outcome = await editor.apply(review.refined)
         if (outcome === 'blocked') {
-          toast.error(t('This estimate is locked, so it cannot be changed. Create a new version to keep editing.'))
+          toast.error(localizedNotice(t, 'This estimate is locked, so it cannot be changed. Create a new version to keep editing.'))
           setPhase('review')
           return
         }
         if (outcome === 'unsaved') {
-          toast.error(t('The changes were applied in the editor but could not be saved yet. Review them there.'))
+          toast.error(localizedNotice(t, 'The changes were applied in the editor but could not be saved yet. Review them there.'))
         } else {
-          toast.success(t('AI changes applied'))
+          toast.success(localizedNotice(t, 'AI changes applied'))
         }
         onApplied?.()
         setReview(null)
@@ -179,7 +187,7 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
       // No editor mounted: hand the payload to the editor that mounts on the
       // estimate tab; it applies and saves it.
       if (!storePendingRefinement(estimateId, review.refined)) {
-        toast.error(t('Could not hand the changes to the editor. Please try again.'))
+        toast.error(localizedNotice(t, 'Could not hand the changes to the editor. Please try again.'))
         return
       }
       onApplied?.()

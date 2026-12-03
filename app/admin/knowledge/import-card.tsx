@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -47,7 +49,7 @@ export function ImportCard() {
     const result = await parseKnowledgeCsv(file)
     setOutcome(result)
     if (!result.ok) {
-      toast.error(result.detail)
+      toast.error(localizedNotice(t, pickUiError(result.detail, [], 'Something went wrong. Please try again.')))
     }
   }
 
@@ -62,12 +64,12 @@ export function ImportCard() {
       const res = await bulkImportEntries(industryId, rows)
       if (res.ok) {
         toast.success(
-          t('Imported {n} entries').replace('{n}', String(res.imported ?? rows.length))
+          localizedNotice(t, 'Imported {n} entries', { n: res.imported ?? rows.length })
         )
         setOutcome(null)
         router.refresh()
       } else {
-        toast.error(res.message)
+        toast.error(localizedNotice(t, pickUiError(res.message, ['No valid rows to import.', 'Could not generate embeddings — nothing imported. Try again.'], 'Something went wrong. Please try again.')))
       }
     })
   }

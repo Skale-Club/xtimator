@@ -1,5 +1,8 @@
 'use client'
 
+
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 // NOTE: This component is no longer used in the new 1-step wizard (Phase 18).
 // Project details (name, type, budget) are now populated by AI after recording (D-04, D-05).
 // Retained for reference; not imported by new-project-wizard.tsx.
@@ -30,6 +33,7 @@ interface StepProjectDetailsProps {
 }
 
 export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsProps) {
+  const { t } = useTranslation()
   const nameManuallyEdited = useRef(false)
   const lastAutoSuggestion = useRef('')
 
@@ -80,7 +84,7 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Project Details</h2>
+      <h2 className="text-lg font-semibold"><T text={"Project Details"} /></h2>
 
       {/* Project Name */}
       <FormField
@@ -88,12 +92,12 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
         name="name"
         render={({ field }: { field: AnyForm }) => (
           <FormItem>
-            <FormLabel>Project Name</FormLabel>
+            <FormLabel><T text={"Project Name"} /></FormLabel>
             <FormControl>
               <Input
                 {...field}
                 onChange={handleNameChange}
-                placeholder="e.g., Smith Residence - Interior Painting"
+                placeholder={t('e.g., Smith Residence - Interior Painting')}
               />
             </FormControl>
             <FormMessage />
@@ -107,14 +111,14 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
         name="projectType"
         render={() => (
           <FormItem>
-            <FormLabel>Project Type</FormLabel>
+            <FormLabel><T text={"Project Type"} /></FormLabel>
             <Select
               value={form.watch('projectType')}
               onValueChange={handleTypeChange}
             >
               <FormControl>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select project type" />
+                  <SelectValue placeholder={t('Select project type')} />
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
@@ -123,7 +127,7 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
                     {type}
                   </SelectItem>
                 ))}
-                <SelectItem value="Custom">Custom...</SelectItem>
+                <SelectItem value="Custom"><T text={"Custom..."} /></SelectItem>
               </SelectContent>
             </Select>
             <FormMessage />
@@ -138,9 +142,9 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
           name="customProjectType"
           render={({ field }: { field: AnyForm }) => (
             <FormItem>
-              <FormLabel>Custom Project Type</FormLabel>
+              <FormLabel><T text={"Custom Project Type"} /></FormLabel>
               <FormControl>
-                <Input {...field} placeholder="Enter custom project type" />
+                <Input {...field} placeholder={t('Enter custom project type')} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -154,7 +158,7 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
         name="targetBudget"
         render={({ field }: { field: AnyForm }) => (
           <FormItem>
-            <FormLabel>Target Budget</FormLabel>
+            <FormLabel><T text={"Target Budget"} /></FormLabel>
             <FormControl>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
@@ -164,7 +168,7 @@ export function StepProjectDetails({ form, projectTypes }: StepProjectDetailsPro
                   {...field}
                   type="text"
                   inputMode="decimal"
-                  placeholder="Optional (e.g., 5000)"
+                  placeholder={t('Optional (e.g., 5000)')}
                   className="pl-7"
                 />
               </div>

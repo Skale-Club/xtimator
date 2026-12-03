@@ -1,0 +1,144 @@
+{
+  "commands": {
+    "inventory": "npm run --silent i18n:audit -- --json",
+    "coverage": "npm run i18n:check",
+    "ci": "tests/unit/i18n/catalog-coverage.test.ts"
+  },
+  "raw": [
+    {
+      "classification": "user-data",
+      "files": ["components/capture/background-generation-watcher.tsx"],
+      "values": ["g.projectName"],
+      "reason": "The notification description is the project name entered by the operator."
+    },
+    {
+      "classification": "english-editorial",
+      "files": [
+        "app/industries/",
+        "app/blog/",
+        "app/privacy-policy/page.tsx",
+        "app/terms-of-service/page.tsx",
+        "components/blog/post-list.tsx"
+      ],
+      "reason": "English public editorial and legal content on statically routed pages."
+    },
+    {
+      "classification": "developer-preview",
+      "files": [
+        "app/dev/",
+        "app/admin/design-system/page.tsx"
+      ],
+      "reason": "Developer fixture and design-system demonstration copy."
+    },
+    {
+      "classification": "brand",
+      "files": [
+        "components/landing/google-play-badge.tsx"
+      ],
+      "values": [
+        "Get it on Google Play"
+      ],
+      "reason": "Accessible text identifying the English Google Play badge asset."
+    },
+    {
+      "classification": "sample-data",
+      "files": [
+        "app/admin/blog/automation-panel.tsx"
+      ],
+      "values": [
+        "roof repair, gutter cleaning, Austin TX",
+        "123456:ABC-DEF..."
+      ],
+      "reason": "Sample search phrases and a nonfunctional sample integration token."
+    },
+    {
+      "classification": "identifier",
+      "files": [
+        "app/admin/blog/automation-panel.tsx",
+        "app/admin/blog/post-form.tsx",
+        "app/admin/companies/[id]/company-byok-form.tsx",
+        "app/admin/integrations/whatsapp-welcome-form.tsx",
+        "app/(app)/settings/integrations/mcp/page.tsx"
+      ],
+      "values": [
+        "anthropic/claude-sonnet-5.5",
+        "post-slug",
+        "sk-or-…",
+        "e.g. owner_welcome_start",
+        "readOnlyHint",
+        "status=complete"
+      ],
+      "reason": "Literal provider or application identifiers and exact code examples."
+    },
+    {
+      "classification": "sample-data",
+      "files": [
+        "components/settings/profile-section.tsx",
+        "components/settings/company-info-form.tsx",
+        "components/onboarding/step-address-defaults.tsx",
+        "components/onboarding/step-business-info.tsx",
+        "components/share/signature-pad.tsx",
+        "components/landing/auth-dialog.tsx",
+        "components/app-shell/admin-create-company-modal.tsx",
+        "components/price-book/import-wizard/Step1Upload.tsx"
+      ],
+      "values": [
+        "Jane Smith",
+        "John Doe",
+        "123 Main St",
+        "Springfield",
+        "e.g. Smith Painting LLC",
+        "e.g. John Smith",
+        "John Smith",
+        "Smith Painting LLC",
+        "yourcompany",
+        "Acme Landscaping",
+        "(R$ 1.234,56)"
+      ],
+      "reason": "Sample names, businesses, addresses, and numeric formatting examples."
+    },
+    {
+      "classification": "identifier",
+      "files": [
+        "components/settings/custom-domain-form.tsx"
+      ],
+      "values": [
+        "A",
+        "estimates.mycompany.com",
+        "mycompany.com",
+        "xtimator.com"
+      ],
+      "reason": "DNS record type and exact domain name examples."
+    }
+  ],
+  "runtime": [
+    {
+      "classification": "user-data",
+      "surfaces": [
+        "Project and client lists",
+        "Estimate, change-order, invoice, and public estimate documents",
+        "Generated documents and PDFs",
+        "Chat and WhatsApp messages"
+      ],
+      "reason": "Customer names, project names, documents, notes, prompts, uploaded content, and generated content retain their own source and content-language rules."
+    },
+    {
+      "classification": "operator-content",
+      "surfaces": [
+        "Billing feature bullets",
+        "Landing content",
+        "Academy lesson bodies"
+      ],
+      "reason": "Operator-authored records retain their saved wording. Default billing feature bullets defined by the app are catalog keys."
+    },
+    {
+      "classification": "identifier",
+      "surfaces": [
+        "Admin event steps and IDs",
+        "Billing and AI integrations",
+        "WhatsApp sender and template configuration"
+      ],
+      "reason": "Technical IDs, provider model names, template names, operation codes and support diagnostics retain their exact values."
+    }
+  ]
+}

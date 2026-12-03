@@ -18,6 +18,7 @@
  * All domain logic lives in the neutral normalizeInput behind the server action —
  * the composer reimplements none of it.
  */
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Mic, Square, Paperclip, Send, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -129,7 +130,7 @@ export function ChatComposer({
       // A new draft typed while the conversation is being created is retained.
       setText((current) => current === submittedDraft ? '' : current)
     } catch {
-      toast.error(t('Could not send the message. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not send the message. Please try again.'))
     } finally {
       setSending(false)
     }
@@ -161,7 +162,7 @@ export function ChatComposer({
       recorder.start()
       setRecording(true)
     } catch {
-      toast.error(t('Could not access the microphone.'))
+      toast.error(localizedNotice(t, 'Could not access the microphone.'))
     }
   }
 
@@ -183,10 +184,10 @@ export function ChatComposer({
       if (result.ok && result.text.trim()) {
         await onSend(result.text)
       } else {
-        toast.error(t('Could not transcribe the audio. Please try again.'))
+        toast.error(localizedNotice(t, 'Could not transcribe the audio. Please try again.'))
       }
     } catch {
-      toast.error(t('Could not transcribe the audio. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not transcribe the audio. Please try again.'))
     } finally {
       setNormalizing(false)
     }
@@ -218,10 +219,10 @@ export function ChatComposer({
         await onSend(result.text)
         setText('')
       } else {
-        toast.error(t('Could not analyze the photo. Please try again.'))
+        toast.error(localizedNotice(t, 'Could not analyze the photo. Please try again.'))
       }
     } catch {
-      toast.error(t('Could not analyze the photo. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not analyze the photo. Please try again.'))
     } finally {
       setNormalizing(false)
     }

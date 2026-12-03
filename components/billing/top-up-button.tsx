@@ -1,8 +1,10 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { useIsTwa } from '@/components/pwa/twa-provider'
 import { toast } from 'sonner'
 
@@ -50,12 +52,12 @@ export function TopUpButton({
       })
       const data = await res.json()
       if (!res.ok || !data.url) {
-        toast.error(data.error ? t(data.error) : t('Could not start top-up. Please try again.'))
+        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start top-up. Please try again.')))
         return
       }
       window.location.href = data.url
     } catch {
-      toast.error(t('Could not start top-up. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not start top-up. Please try again.'))
     } finally {
       setLoading(false)
     }

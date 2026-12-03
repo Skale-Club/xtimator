@@ -1,4 +1,7 @@
 'use client'
+
+import { useAppTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { StretchHorizontal, FileStack } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -11,14 +14,15 @@ interface ViewModeToggleProps {
 }
 
 export function ViewModeToggle({ mode, onModeChange }: ViewModeToggleProps) {
+  const { t } = useAppTranslation()
   if (mode === undefined) return null
   return (
     <TooltipProvider delayDuration={300}>
-      <div role="group" aria-label="Document view mode"
+      <div role="group" aria-label={t('Document view mode')}
         className="hidden lg:inline-flex items-center gap-0.5 rounded-full border border-border bg-muted/40 p-0.5">
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-pressed={mode === 'width'} aria-label="Full width view"
+            <Button variant="ghost" size="icon-sm" aria-pressed={mode === 'width'} aria-label={t('Full width view')}
               onClick={() => onModeChange?.('width')}
               className={cn('rounded-full', mode === 'width'
                 ? 'bg-background text-primary shadow-sm'
@@ -26,11 +30,11 @@ export function ViewModeToggle({ mode, onModeChange }: ViewModeToggleProps) {
               <StretchHorizontal className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Full width</TooltipContent>
+          <TooltipContent><T text={"Full width"} /></TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-pressed={mode === 'page'} aria-label="Paginated view"
+            <Button variant="ghost" size="icon-sm" aria-pressed={mode === 'page'} aria-label={t('Paginated view')}
               onClick={() => onModeChange?.('page')}
               className={cn('rounded-full', mode === 'page'
                 ? 'bg-background text-primary shadow-sm'
@@ -38,7 +42,7 @@ export function ViewModeToggle({ mode, onModeChange }: ViewModeToggleProps) {
               <FileStack className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Paginated (PDF preview)</TooltipContent>
+          <TooltipContent><T text={"Paginated (PDF preview)"} /></TooltipContent>
         </Tooltip>
       </div>
     </TooltipProvider>

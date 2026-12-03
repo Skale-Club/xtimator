@@ -35,7 +35,7 @@ describe('language-first guided onboarding', () => {
     ['Português (BR)', 'Próximo', 'Qual é o nome da sua empresa?', 'Nome da empresa', 'Quais serviços sua empresa oferece?', 'Voltar'],
     ['Español', 'Siguiente', '¿Cómo se llama su empresa?', 'Nombre de la empresa', '¿Qué servicios ofrece su empresa?', 'Atrás'],
   ])('immediately follows %s, validates and advances with Enter', (language, next, question, companyLabel, serviceQuestion, back) => {
-    render(<LanguageProvider><Survey /></LanguageProvider>)
+    render(<LanguageProvider initialLanguage="en"><Survey /></LanguageProvider>)
     expect(screen.getByRole('heading', { name: 'Which language would you like to use Xtimator in?' })).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: language }))
     fireEvent.click(screen.getByRole('button', { name: next }))
@@ -52,7 +52,7 @@ describe('language-first guided onboarding', () => {
   })
   it('asks only a general region, focuses it and advances through separate color and logo screens', () => {
     localStorage.setItem('xtimator_onboarding', JSON.stringify({ version: 3, stepKey: 'location', values: { ...INITIAL, companyName: 'Carter Services' } }))
-    render(<LanguageProvider><Survey /></LanguageProvider>)
+    render(<LanguageProvider initialLanguage="en"><Survey /></LanguageProvider>)
     const region = screen.getByRole('textbox', { name: 'Service area' })
     expect(document.activeElement).toBe(region)
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
@@ -69,14 +69,14 @@ describe('language-first guided onboarding', () => {
   })
   it('does not advance while an IME composition is being confirmed', () => {
     localStorage.setItem('xtimator_onboarding', JSON.stringify({ version: 3, stepKey: 'companyName', values: { ...INITIAL, companyName: 'New Company' } }))
-    render(<LanguageProvider><Survey /></LanguageProvider>)
+    render(<LanguageProvider initialLanguage="en"><Survey /></LanguageProvider>)
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Company Name' }), { key: 'Enter', isComposing: true })
     expect(screen.getByRole('heading', { name: "What's your company name?" })).toBeTruthy()
   })
   it('resumes an existing color draft, advances with Enter and finishes only on the logo screen', () => {
     localStorage.setItem('xtimator_onboarding', JSON.stringify({ version: 3, stepKey: 'brandColor', values: { ...INITIAL, companyName: 'Saved Company', logoUrl: '/storage/logos/saved.webp' } }))
     const complete = vi.fn()
-    render(<LanguageProvider><Survey onComplete={complete} /></LanguageProvider>)
+    render(<LanguageProvider initialLanguage="en"><Survey onComplete={complete} /></LanguageProvider>)
     expect(screen.getByRole('heading', { name: 'Pick a brand color' })).toBeTruthy()
     expect(screen.queryByRole('img', { name: 'Logo preview' })).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
@@ -97,6 +97,17 @@ describe('language-first guided onboarding', () => {
     render(<ErrorSurvey />)
     expect(screen.queryByText(/Your progress is safe|Draft saved|Saving draft/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+  it('shows the newer app preference after restoring an older language draft', () => {
+    localStorage.setItem('xtimator_onboarding', JSON.stringify({
+      version: 3,
+      stepKey: 'language',
+      values: { ...INITIAL, language: 'pt' },
+    }))
+    render(<LanguageProvider initialLanguage="es"><Survey /></LanguageProvider>)
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Español' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.documentElement.lang).toBe('es')
   })
 })
 

@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { Smartphone } from 'lucide-react'
 import { GooglePlayBadge, useStoreBadgeVisible } from '@/components/landing/google-play-badge'
 
@@ -21,13 +23,12 @@ export function GetTheAppSection({ initialVisible = true }: { initialVisible?: b
               <Smartphone className="size-7" />
             </div>
             <div className="max-w-xl space-y-2 sm:space-y-3">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary sm:text-sm">Android app</p>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary sm:text-sm"><T text={"Android app"} /></p>
               <h2 id="get-the-app-heading" className="text-[clamp(26px,3.4vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em] text-white">
-                Your estimates, in your pocket
+                <T text={"Your estimates, in your pocket"} />
               </h2>
               <p className="text-[17px] leading-relaxed text-muted-foreground sm:text-base">
-                Record the walkthrough, snap photos and send the estimate from the job site. Same account as the
-                web, so you pick up right where you left off.
+                <T text={"Record the walkthrough, snap photos and send the estimate from the job site. Same account as the web, so you pick up right where you left off."} />
               </p>
             </div>
           </div>

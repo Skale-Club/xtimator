@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { createClient } from '@/lib/supabase/client'
@@ -7,12 +9,14 @@ import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { ownedAuthEnabled } from '@/lib/auth/mode'
 import { PhoneSignIn } from '@/components/auth/phone-sign-in'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 export function GoogleOAuthButton() {
   return ownedAuthEnabled() ? <PhoneSignIn /> : <LegacyGoogleOAuthButton />
 }
 
 function LegacyGoogleOAuthButton() {
+  const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,12 +33,12 @@ function LegacyGoogleOAuthButton() {
       })
       if (error) {
         console.error('[google-oauth] signInWithOAuth error:', error)
-        setError(error.message || 'Google sign-in failed. Please try again.')
+        setError('Google sign-in failed. Please try again.')
         setIsLoading(false)
       }
     } catch (err) {
       console.error('[google-oauth] unexpected error:', err)
-      setError(err instanceof Error ? err.message : 'Unexpected error during Google sign-in.')
+      setError('Google sign-in failed. Please try again.')
       setIsLoading(false)
     }
   }
@@ -43,7 +47,7 @@ function LegacyGoogleOAuthButton() {
     <>
       {error && (
         <Alert variant="destructive" className="mb-3">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{t(error)}</AlertDescription>
         </Alert>
       )}
       <Button
@@ -52,7 +56,7 @@ function LegacyGoogleOAuthButton() {
         className="w-full min-h-[44px] border-border bg-transparent text-foreground hover:bg-[hsl(224_45%_38%)] hover:text-primary-foreground hover:border-[hsl(224_45%_38%)]"
         onClick={handleGoogleSignIn}
         disabled={isLoading}
-        aria-label="Sign in with Google"
+        aria-label={t('Sign in with Google')}
       >
       {isLoading ? (
         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -77,7 +81,7 @@ function LegacyGoogleOAuthButton() {
           />
         </svg>
       )}
-      Continue with Google
+      <T text={"Continue with Google"} />
       </Button>
     </>
   )

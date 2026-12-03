@@ -3,7 +3,10 @@ import { Inter, Lora } from "next/font/google"
 import { ThemeProvider } from "next-themes"
 import { Toaster } from "@/components/ui/sonner"
 import { getBranding } from "@/lib/platform-config"
-import { LanguageProvider } from "@/lib/i18n/language-context"
+import { AppLanguageProvider } from "@/lib/i18n/app-language-provider"
+import { uiLanguageBootstrapScript, uiLanguageBootstrapStyle } from "@/lib/i18n/locale-bootstrap"
+import { DEFAULT_UI_LANGUAGE } from "@/lib/i18n/locale-config"
+import { readRequestUiLanguage } from "@/lib/i18n/request-locale"
 import { SuppressWarnings } from "@/components/app-shell/suppress-warnings"
 import { canonicalUrl, createPublicMetadata } from "@/lib/seo/metadata"
 import "./globals.css"
@@ -68,19 +71,26 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const initialLanguage = await readRequestUiLanguage()
   return (
     <html
-      lang="en"
+      lang={initialLanguage ?? DEFAULT_UI_LANGUAGE}
       translate="no"
       className={`${inter.variable} ${lora.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
+        {initialLanguage === null && (
+          <>
+            <style>{uiLanguageBootstrapStyle}</style>
+            <script dangerouslySetInnerHTML={{ __html: uiLanguageBootstrapScript }} />
+          </>
+        )}
         {/* Xtimator owns translation through LanguageProvider. Browser
             translation mutates React-owned text nodes and can make React's
             navigation cleanup throw removeChild NotFoundError (XTIMATOR-6). */}
@@ -96,10 +106,10 @@ export default function RootLayout({
           defaultTheme="dark"
           disableTransitionOnChange
         >
-          <LanguageProvider>
+          <AppLanguageProvider initialLanguage={initialLanguage}>
             {children}
             <Toaster />
-          </LanguageProvider>
+          </AppLanguageProvider>
         </ThemeProvider>
       </body>
     </html>

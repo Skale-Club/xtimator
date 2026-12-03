@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 
 /**
  * TierCardsGrid — UX-audit regression guard.
@@ -16,9 +17,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
  *  4. pendingCancel=true turns the current tier's dead-end "Current plan"
  *     into an enabled "Resume subscription" that hits the portal session
  *     route (Stripe's cancel-reversal flow), not checkout.
- *  5. A distinct server error (data.error) is surfaced verbatim via
- *     toast.error instead of collapsing into the generic
- *     "Please try again." string.
+ *  5. Known billing errors retain their actionable copy. Unexpected provider
+ *     details use the generic checkout error and remain in diagnostics.
  *
  * RTL `container`/plain-DOM-assertion style — no jest-dom matchers (not set
  * up globally in this suite; mirrors tests/unit/chat/chat-composer.test.tsx).
@@ -26,9 +26,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('@/components/i18n/t', () => ({
   T: ({ children, text }: { children?: string; text?: string }) => <>{text ?? children}</>,
-}))
-vi.mock('@/lib/i18n/use-translation', () => ({
-  useTranslation: () => ({ t: (s: string) => s }),
 }))
 
 const toastError = vi.fn()
@@ -173,8 +170,15 @@ describe('TierCardsGrid — pendingCancel', () => {
   })
 })
 
-describe('TierCardsGrid — distinct server error passthrough', () => {
-  it('surfaces data.error via toast.error instead of the generic message', async () => {
+describe('TierCardsGrid — checkout error copy', () => {
+  async function expectCheckoutError(message: string) {
+    await waitFor(() => expect(toastError).toHaveBeenCalledOnce())
+    const [notice] = toastError.mock.calls[0] as [ReactNode]
+    const { getByText } = render(<>{notice}</>)
+    expect(getByText(message)).toBeDefined()
+  }
+
+  it('shows the matching message for a known billing error', async () => {
     ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
       json: async () => ({ error: 'Already on this plan' }),
@@ -183,7 +187,25 @@ describe('TierCardsGrid — distinct server error passthrough', () => {
     render(<TierCardsGrid currentTier="free" />)
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe to Pro' }))
 
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Already on this plan'))
+    await expectCheckoutError('Already on this plan')
+  })
+
+  it('handles unexpected provider details as a generic failure', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ok: false,
+        json: async () => ({ error: 'provider debugging detail' }),
+      })
+
+      render(<TierCardsGrid currentTier="free" />)
+      fireEvent.click(screen.getByRole('button', { name: 'Subscribe to Pro' }))
+
+      await expectCheckoutError('Could not start checkout. Please try again.')
+      expect(warning).toHaveBeenCalledWith('[ui-error]', 'Could not start checkout. Please try again.')
+    } finally {
+      warning.mockRestore()
+    }
   })
 
   it('falls back to the generic message on a network/parse failure (no data.error)', async () => {
@@ -192,8 +214,6 @@ describe('TierCardsGrid — distinct server error passthrough', () => {
     render(<TierCardsGrid currentTier="free" />)
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe to Pro' }))
 
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith('Could not start checkout. Please try again.')
-    )
+    await expectCheckoutError('Could not start checkout. Please try again.')
   })
 })

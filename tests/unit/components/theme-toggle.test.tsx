@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
+import { noticeText } from '@/tests/helpers/localized-notice'
 
 // --- Mocks --------------------------------------------------------------
 
@@ -139,7 +140,7 @@ describe('ThemeToggleRadioGroup (settings variant)', () => {
     expect(saveThemePreferenceMock).toHaveBeenCalledTimes(1)
   })
 
-  it('when saveThemePreference returns { ok: false, message }, toast.error is called with the message', async () => {
+  it('shows a safe generic error when theme persistence returns an unexpected message', async () => {
     saveThemePreferenceMock.mockResolvedValueOnce({ ok: false, message: 'boom' })
     setTheme('dark')
     render(<ThemeToggleRadioGroup />)
@@ -149,6 +150,9 @@ describe('ThemeToggleRadioGroup (settings variant)', () => {
       fireEvent.click(lightRadio)
     })
 
-    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith('boom'))
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledOnce())
+    const message = noticeText(toastErrorMock.mock.calls[0][0], 'en')
+    expect(message).toBe('Could not save your theme preference.')
+    expect(message).not.toContain('boom')
   })
 })

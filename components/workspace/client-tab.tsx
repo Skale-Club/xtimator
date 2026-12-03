@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
@@ -42,9 +43,9 @@ export function ClientTab({ project }: ClientTabProps) {
         phone: values.phone || null,
       })
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success(t('Client updated'))
+        toast.success(localizedNotice(t, 'Client updated'))
         form.reset(values)
         router.refresh()
       }

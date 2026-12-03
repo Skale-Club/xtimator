@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -125,7 +127,7 @@ export function NewProjectWizard({
       if (editProjectId) {
         const fetched = await getProjectMinimalAction(editProjectId)
         if ('error' in fetched) {
-          toast.error(fetched.error)
+          toast.error(localizedNotice(t, fetched.error))
           setIsCreating(false)
           return
         }
@@ -141,7 +143,7 @@ export function NewProjectWizard({
         try {
           setCurrentEstimateId(await getCurrentEstimateIdOrThrow(editProjectId))
         } catch {
-          toast.error(t('Could not load the current estimate. Please try again.'))
+          toast.error(localizedNotice(t, 'Could not load the current estimate. Please try again.'))
           setIsCreating(false)
           return
         }
@@ -180,7 +182,7 @@ export function NewProjectWizard({
         const code = (result as { code?: unknown }).code
         // Only a real wall opens the block screen; 'unavailable' is a plain error.
         if (isBillingWallCode(code)) setBlockedCode(code)
-        else toast.error(result.error)
+        else toast.error(localizedNotice(t, result.error ?? 'Failed to create project. Please try again.'))
         setIsCreating(false)
         return
       }
@@ -223,7 +225,11 @@ export function NewProjectWizard({
     const result = await createBlankEstimate(project.id)
     if ('error' in result || !result.data) {
       if (!showBillingBlockToast((result as { code?: unknown }).code, router, t)) {
-        toast.error((result as { error?: string }).error ?? 'Failed to create estimate')
+        toast.error(localizedNotice(t, pickUiError((result as { error?: string }).error, [
+          'This is a read-only demo. Create a free account to make changes.',
+          'Project not found',
+          'Failed to read current estimate',
+        ], 'Failed to create estimate')))
       }
       return false
     }

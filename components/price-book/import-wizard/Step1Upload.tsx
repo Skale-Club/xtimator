@@ -30,10 +30,8 @@ export interface Step1UploadProps {
   onCancel: () => void
 }
 
-function friendlyFatalKey(
-  fatal: Extract<ParseOutcome, { ok: false }>['fatal'],
-  detail: string,
-): { title: string; body: string } {
+function friendlyFatalKey({ fatal, detail }: Extract<ParseOutcome, { ok: false }>): { title: string; body: string } {
+  console.warn('Price book CSV import could not continue', fatal, detail)
   switch (fatal) {
     case 'too_large':
       return {
@@ -53,15 +51,15 @@ function friendlyFatalKey(
     case 'missing_columns':
       return {
         title: 'Required columns missing.',
-        body: `${detail}. We need a name and price column at minimum.`,
+        body: 'We need a name and price column at minimum.',
       }
     case 'parse_error':
       return {
         title: "Couldn't read that file.",
-        body: `${detail} | try re-saving it from your spreadsheet app.`,
+        body: 'Try re-saving it from your spreadsheet app.',
       }
     default:
-      return { title: 'Something went wrong.', body: detail }
+      return { title: 'Something went wrong.', body: 'Try uploading the CSV file again.' }
   }
 }
 
@@ -87,7 +85,7 @@ export function Step1Upload({ state, dispatch, onCancel }: Step1UploadProps) {
     const outcome = await parsePriceBookCsv(file)
     setParsing(false)
     if (!outcome.ok) {
-      setFatalError(friendlyFatalKey(outcome.fatal, outcome.detail))
+      setFatalError(friendlyFatalKey(outcome))
       setPendingFile(null)
       setPendingOutcome(null)
       setDetectedLocale(null)
@@ -120,7 +118,7 @@ export function Step1Upload({ state, dispatch, onCancel }: Step1UploadProps) {
     // Re-parse with chosen locale so unit_price values normalize correctly
     void parsePriceBookCsv(pendingFile, { locale, customLocale }).then((re) => {
       if (!re.ok) {
-        setFatalError(friendlyFatalKey(re.fatal, re.detail))
+        setFatalError(friendlyFatalKey(re))
         return
       }
       // Seed auto-detected mapping from headers we discovered on the first parse.

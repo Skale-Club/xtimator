@@ -1,5 +1,10 @@
 'use client'
 
+
+
+import { LocalizedError } from '@/components/i18n/localized-error'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useRef, useState, useTransition, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
@@ -79,6 +84,7 @@ const labelCls = 'text-[0.8125rem] text-[#A1A1AA] font-medium'
 // ---------------------------------------------------------------------------
 
 function XphereGoogleButton() {
+  const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,7 +114,7 @@ function XphereGoogleButton() {
     <div className="space-y-3">
       {error && (
         <p className="rounded-lg border border-red-500/20 bg-red-500/[0.08] p-3 text-sm text-red-400">
-          {error}
+          <LocalizedError message={error} />
         </p>
       )}
       <button
@@ -116,7 +122,7 @@ function XphereGoogleButton() {
         onClick={handleClick}
         disabled={isLoading}
         className="flex h-10 w-full items-center justify-center gap-2.5 rounded-md border border-white/10 bg-white/[0.04] text-sm font-medium text-[#FAFAFA] transition-colors hover:border-white/20 hover:bg-white/[0.08] disabled:pointer-events-none disabled:opacity-50"
-        aria-label="Continue with Google"
+        aria-label={t('Continue with Google')}
       >
         {isLoading ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -128,7 +134,7 @@ function XphereGoogleButton() {
             <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
           </svg>
         )}
-        Continue with Google
+        <T text={"Continue with Google"} />
       </button>
     </div>
   )
@@ -142,7 +148,7 @@ function OrDivider() {
   return (
     <div className="relative flex items-center">
       <div className="flex-1 border-t border-white/[0.08]" />
-      <span className="mx-3 bg-[#08090A] px-1 text-xs text-[#3F3F46]">or</span>
+      <span className="mx-3 bg-[#08090A] px-1 text-xs text-[#3F3F46]"><T text={"or"} /></span>
       <div className="flex-1 border-t border-white/[0.08]" />
     </div>
   )
@@ -216,7 +222,7 @@ function Step1Form({
             name="email"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Email</FormLabel>
+                <FormLabel className={labelCls}><T text={"Email"} /></FormLabel>
                 <FormControl>
                   <Input
                     type="email"
@@ -269,6 +275,7 @@ interface LoginStep2Props {
 }
 
 function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: LoginStep2Props) {
+  const { t } = useTranslation()
   const [showPassword, setShowPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -300,12 +307,12 @@ function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: Lo
   return (
     <div className="space-y-5">
       <p className="text-center text-[0.8125rem] text-[#71717A]">
-        Signing in as <span className="text-[#FAFAFA]">{email}</span>
+        <T text={"Signing in as"} /> <span className="text-[#FAFAFA]">{email}</span>
       </p>
 
       {formError && (
         <p className="rounded-lg border border-red-500/20 bg-red-500/[0.08] p-3 text-sm text-red-400">
-          {formError}
+          <LocalizedError message={formError} />
         </p>
       )}
 
@@ -316,7 +323,7 @@ function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: Lo
             name="password"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Password</FormLabel>
+                <FormLabel className={labelCls}><T text={"Password"} /></FormLabel>
                 <div className="relative">
                   <FormControl>
                     <Input
@@ -332,7 +339,7 @@ function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: Lo
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? t('Hide password') : t('Show password')}
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52525B] transition-colors hover:text-[#A1A1AA]"
                   >
@@ -349,7 +356,7 @@ function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: Lo
             onClick={onForgot}
             className="block text-left text-[0.8125rem] text-[#71717A] transition-colors hover:text-[#A1A1AA]"
           >
-            Forgot your password?
+            <T text={"Forgot your password?"} />
           </button>
 
           <button
@@ -358,7 +365,7 @@ function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: Lo
             className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
           >
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Sign in
+            <T text={"Sign in"} />
           </button>
 
           <button
@@ -368,7 +375,7 @@ function LoginStep2({ email, captchaToken, next, onBack, onForgot, onError }: Lo
             className="flex w-full items-center justify-center gap-1.5 text-[0.8125rem] text-[#71717A] transition-colors hover:text-[#A1A1AA] disabled:pointer-events-none disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back
+            <T text={"Back"} />
           </button>
         </form>
       </Form>
@@ -399,6 +406,7 @@ function SignupStep1Form({
   turnstileRef,
   onContinue,
 }: SignupStep1Props) {
+  const { t } = useTranslation()
   const [showPassword, setShowPassword] = useState(false)
   const [captchaError, setCaptchaError] = useState<string | null>(null)
 
@@ -434,7 +442,7 @@ function SignupStep1Form({
             name="email"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Email</FormLabel>
+                <FormLabel className={labelCls}><T text={"Email"} /></FormLabel>
                 <FormControl>
                   <Input
                     type="email"
@@ -454,7 +462,7 @@ function SignupStep1Form({
             name="password"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Password</FormLabel>
+                <FormLabel className={labelCls}><T text={"Password"} /></FormLabel>
                 <div className="relative">
                   <FormControl>
                     <Input
@@ -468,7 +476,7 @@ function SignupStep1Form({
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? t('Hide password') : t('Show password')}
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52525B] transition-colors hover:text-[#A1A1AA]"
                   >
@@ -493,7 +501,7 @@ function SignupStep1Form({
             type="submit"
             className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Continue
+            <T text={"Continue"} />
           </button>
         </form>
       </Form>
@@ -556,7 +564,7 @@ function SignupCompanyStep({ email, password, captchaToken, next, onBack, onErro
   return (
     <div className="space-y-5">
       <p className="text-center text-[0.8125rem] text-[#71717A]">
-        Set up your workspace
+        <T text={"Set up your workspace"} />
       </p>
 
       <Form {...form}>
@@ -566,7 +574,7 @@ function SignupCompanyStep({ email, password, captchaToken, next, onBack, onErro
             name="companyName"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Company name</FormLabel>
+                <FormLabel className={labelCls}><T text={"Company name"} /></FormLabel>
                 <FormControl>
                   <Input
                     type="text"
@@ -588,7 +596,7 @@ function SignupCompanyStep({ email, password, captchaToken, next, onBack, onErro
             name="subdomain"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Subdomain</FormLabel>
+                <FormLabel className={labelCls}><T text={"Subdomain"} /></FormLabel>
                 <FormControl>
                   <Input
                     type="text"
@@ -602,7 +610,7 @@ function SignupCompanyStep({ email, password, captchaToken, next, onBack, onErro
                   />
                 </FormControl>
                 <p className="text-xs text-[#71717A]">
-                  Your workspace will be at{' '}
+                  <T text={"Your workspace will be at"} />{' '}
                   <span className="text-[#A1A1AA]">
                     {(subdomainValue || 'yourcompany').toLowerCase()}.xtimator.com
                   </span>
@@ -618,7 +626,7 @@ function SignupCompanyStep({ email, password, captchaToken, next, onBack, onErro
             className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
           >
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Create account
+            <T text={"Create account"} />
           </button>
 
           <button
@@ -628,7 +636,7 @@ function SignupCompanyStep({ email, password, captchaToken, next, onBack, onErro
             className="flex w-full items-center justify-center gap-1.5 text-[0.8125rem] text-[#71717A] transition-colors hover:text-[#A1A1AA] disabled:pointer-events-none disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back
+            <T text={"Back"} />
           </button>
         </form>
       </Form>
@@ -647,9 +655,9 @@ function ResetSentPanel({ email, onBackToSignIn }: { email: string; onBackToSign
         <CheckCircle2 className="h-12 w-12 text-emerald-400" aria-hidden="true" />
       </div>
       <div className="space-y-1.5">
-        <h3 className="text-[1.125rem] font-semibold text-[#FAFAFA]">Check your inbox</h3>
+        <h3 className="text-[1.125rem] font-semibold text-[#FAFAFA]"><T text={"Check your inbox"} /></h3>
         <p className="text-[0.875rem] text-[#A1A1AA]">
-          We sent a password reset link to <span className="text-[#FAFAFA]">{email}</span>. Click it to set a new password.
+          <T text={"We sent a password reset link to"} /> <span className="text-[#FAFAFA]">{email}</span>. Click it to set a new password.
         </p>
       </div>
       <button
@@ -657,7 +665,7 @@ function ResetSentPanel({ email, onBackToSignIn }: { email: string; onBackToSign
         onClick={onBackToSignIn}
         className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
-        Back to sign in
+        <T text={"Back to sign in"} />
       </button>
     </div>
   )
@@ -672,6 +680,7 @@ export function AuthDialog(props: AuthDialogProps) {
 }
 
 function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next = null }: AuthDialogProps) {
+  const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>(initialMode)
   const [step, setStep] = useState<Step>('email')
   const [email, setEmail] = useState('')
@@ -903,7 +912,7 @@ function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next
             onClick={() => switchMode('login')}
             className="font-medium text-[#FAFAFA] transition-colors hover:underline"
           >
-            Back to sign in
+            <T text={"Back to sign in"} />
           </button>
         </p>
       )
@@ -912,13 +921,13 @@ function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next
     if (mode === 'signup') {
       return (
         <p className="text-[#71717A]">
-          Already have an account?{' '}
+          <T text={"Already have an account?"} />{' '}
           <button
             type="button"
             onClick={() => switchMode('login')}
             className="font-medium text-[#FAFAFA] transition-colors hover:underline"
           >
-            Sign in
+            <T text={"Sign in"} />
           </button>
         </p>
       )
@@ -933,16 +942,16 @@ function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next
             onClick={() => switchMode('reset')}
             className="block w-full text-[#71717A] transition-colors hover:text-[#A1A1AA]"
           >
-            Forgot your password?
+            <T text={"Forgot your password?"} />
           </button>
           <p className="text-[#71717A]">
-            Don&apos;t have an account?{' '}
+            <T text={"Don't have an account?"} />{' '}
             <button
               type="button"
               onClick={() => switchMode('signup')}
               className="font-medium text-[#FAFAFA] transition-colors hover:underline"
             >
-              Sign up
+              <T text={"Sign up"} />
             </button>
           </p>
         </div>
@@ -952,13 +961,13 @@ function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next
     // login + password step
     return (
       <p className="text-[#71717A]">
-        Don&apos;t have an account?{' '}
+        <T text={"Don't have an account?"} />{' '}
         <button
           type="button"
           onClick={() => switchMode('signup')}
           className="font-medium text-[#FAFAFA] transition-colors hover:underline"
         >
-          Sign up
+          <T text={"Sign up"} />
         </button>
       </p>
     )
@@ -986,7 +995,7 @@ function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('Close')}
             className="absolute right-4 top-4 rounded-md p-1 text-[#52525B] transition-colors hover:text-[#A1A1AA]"
           >
             <X className="h-4 w-4" />
@@ -996,7 +1005,7 @@ function LegacyAuthDialog({ branding, initialMode = 'login', open, onClose, next
           <Link
             href="/"
             onClick={onClose}
-            aria-label={`Go to ${branding.appName} homepage`}
+            aria-label={t('Go to {appName} homepage', { appName: branding.appName })}
             className="mb-6 flex items-center justify-center gap-2.5 transition-opacity hover:opacity-80"
           >
             <AppIcon logoUrl={branding.logoUrl} appName={branding.appName} className="h-6 w-6" />

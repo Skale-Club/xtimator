@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import { AppIcon } from '@/components/ui/app-icon'
 import { Button } from '@/components/ui/button'
@@ -45,7 +47,7 @@ export function SiteHeader({ branding }: SiteHeaderProps) {
         </Link>
         <nav className="flex items-center gap-4">
           <Button asChild variant="primary" size="sm" className="min-w-24">
-            <Link href="/?auth=signup">Start</Link>
+            <Link href="/?auth=signup"><T text={"Start"} /></Link>
           </Button>
         </nav>
       </div>

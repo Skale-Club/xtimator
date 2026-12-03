@@ -1,5 +1,9 @@
 'use client'
 
+
+
+import { LocalizedError } from '@/components/i18n/localized-error'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -22,6 +26,7 @@ import { createClient } from '@/lib/supabase/client'
 import { ownedAuthEnabled } from '@/lib/auth/mode'
 import { PhoneSignIn } from '@/components/auth/phone-sign-in'
 import { AuthAgreement, AuthBrand, GradientTopLine } from '@/components/auth/owned-auth-dialog'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 // ---------------------------------------------------------------------------
 // Styles (Xphere dark design system)
@@ -55,6 +60,7 @@ type PasswordValues = z.infer<typeof passwordSchema>
 // ---------------------------------------------------------------------------
 
 function GoogleButton() {
+  const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,11 +77,11 @@ function GoogleButton() {
         },
       })
       if (oauthError) {
-        setError(oauthError.message || 'Google sign-in failed. Please try again.')
+        setError('Google sign-in failed. Please try again.')
         setIsLoading(false)
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unexpected error during Google sign-in.')
+    } catch {
+      setError('Google sign-in failed. Please try again.')
       setIsLoading(false)
     }
   }
@@ -84,7 +90,7 @@ function GoogleButton() {
     <div className="space-y-3">
       {error && (
         <p className="rounded-lg border border-red-500/20 bg-red-500/[0.08] p-3 text-sm text-red-400">
-          {error}
+          {t(error)}
         </p>
       )}
       <button
@@ -92,7 +98,7 @@ function GoogleButton() {
         onClick={handleClick}
         disabled={isLoading}
         className="flex h-10 w-full items-center justify-center gap-2.5 rounded-md border border-white/10 bg-white/[0.04] text-sm font-medium text-[#FAFAFA] transition-colors hover:border-white/20 hover:bg-white/[0.08] disabled:pointer-events-none disabled:opacity-50"
-        aria-label="Continue with Google"
+        aria-label={t('Continue with Google')}
       >
         {isLoading ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -104,7 +110,7 @@ function GoogleButton() {
             <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
           </svg>
         )}
-        Continue with Google
+        <T text={"Continue with Google"} />
       </button>
     </div>
   )
@@ -118,7 +124,7 @@ function OrDivider() {
   return (
     <div className="relative flex items-center">
       <div className="flex-1 border-t border-white/[0.08]" />
-      <span className="mx-3 bg-[#0d0e10] px-1 text-xs text-[#3F3F46]">or</span>
+      <span className="mx-3 bg-[#0d0e10] px-1 text-xs text-[#3F3F46]"><T text={"or"} /></span>
       <div className="flex-1 border-t border-white/[0.08]" />
     </div>
   )
@@ -138,6 +144,7 @@ interface Step1Props {
 }
 
 function EmailStep({ initialEmail, topLevelError, isPending, captchaToken, setCaptchaToken, onSubmit }: Step1Props) {
+  const { t } = useTranslation()
   const [captchaError, setCaptchaError] = useState<string | null>(null)
 
   const form = useForm<EmailValues>({
@@ -161,7 +168,7 @@ function EmailStep({ initialEmail, topLevelError, isPending, captchaToken, setCa
 
       {(topLevelError || captchaError) && (
         <p className="rounded-lg border border-red-500/20 bg-red-500/[0.08] p-3 text-sm text-red-400">
-          {topLevelError ?? captchaError}
+          <LocalizedError message={topLevelError ?? captchaError} />
         </p>
       )}
 
@@ -172,11 +179,11 @@ function EmailStep({ initialEmail, topLevelError, isPending, captchaToken, setCa
             name="email"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Email</FormLabel>
+                <FormLabel className={labelCls}><T text={"Email"} /></FormLabel>
                 <FormControl>
                   <Input
                     type="email"
-                    placeholder="you@example.com"
+                    placeholder={t('you@example.com')}
                     autoComplete="email"
                     enterKeyHint="go"
                     disabled={isPending}
@@ -196,7 +203,7 @@ function EmailStep({ initialEmail, topLevelError, isPending, captchaToken, setCa
 
           <button type="submit" disabled={isPending} className={primaryBtn}>
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Continue
+            <T text={"Continue"} />
           </button>
         </form>
       </Form>
@@ -217,6 +224,7 @@ interface PasswordStepProps {
 }
 
 function PasswordStep({ email, captchaToken, onBack, onForgot, onError }: PasswordStepProps) {
+  const { t } = useTranslation()
   const [showPassword, setShowPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -247,12 +255,12 @@ function PasswordStep({ email, captchaToken, onBack, onForgot, onError }: Passwo
   return (
     <div className="space-y-5">
       <p className="text-center text-[0.8125rem] text-[#71717A]">
-        Signing in as <span className="text-[#FAFAFA]">{email}</span>
+        <T text={"Signing in as"} /> <span className="text-[#FAFAFA]">{email}</span>
       </p>
 
       {formError && (
         <p className="rounded-lg border border-red-500/20 bg-red-500/[0.08] p-3 text-sm text-red-400">
-          {formError}
+          <LocalizedError message={formError} />
         </p>
       )}
 
@@ -263,7 +271,7 @@ function PasswordStep({ email, captchaToken, onBack, onForgot, onError }: Passwo
             name="password"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Password</FormLabel>
+                <FormLabel className={labelCls}><T text={"Password"} /></FormLabel>
                 <div className="relative">
                   <FormControl>
                     <Input
@@ -280,7 +288,7 @@ function PasswordStep({ email, captchaToken, onBack, onForgot, onError }: Passwo
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={t(showPassword ? 'Hide password' : 'Show password')}
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52525B] transition-colors hover:text-[#A1A1AA]"
                   >
@@ -297,12 +305,12 @@ function PasswordStep({ email, captchaToken, onBack, onForgot, onError }: Passwo
             onClick={onForgot}
             className="block text-left text-[0.8125rem] text-[#71717A] transition-colors hover:text-[#A1A1AA]"
           >
-            Forgot your password?
+            <T text={"Forgot your password?"} />
           </button>
 
           <button type="submit" disabled={isPending} className={primaryBtn}>
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Sign in
+            <T text={"Sign in"} />
           </button>
 
           <button
@@ -312,7 +320,7 @@ function PasswordStep({ email, captchaToken, onBack, onForgot, onError }: Passwo
             className="flex w-full items-center justify-center gap-1.5 text-[0.8125rem] text-[#71717A] transition-colors hover:text-[#A1A1AA] disabled:pointer-events-none disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back
+            <T text={"Back"} />
           </button>
         </form>
       </Form>
@@ -333,14 +341,14 @@ function ResetSentPanel({ email, onBack }: { email: string; onBack: () => void }
         </svg>
       </div>
       <div className="space-y-1.5">
-        <h3 className="text-[1.125rem] font-semibold text-[#FAFAFA]">Check your inbox</h3>
+        <h3 className="text-[1.125rem] font-semibold text-[#FAFAFA]"><T text={"Check your inbox"} /></h3>
         <p className="text-[0.875rem] text-[#A1A1AA]">
-          We sent a password reset link to{' '}
+          <T text={"We sent a password reset link to"} />{' '}
           <span className="text-[#FAFAFA]">{email}</span>.
         </p>
       </div>
       <button type="button" onClick={onBack} className={primaryBtn}>
-        Back to sign in
+        <T text={"Back to sign in"} />
       </button>
     </div>
   )
@@ -359,6 +367,7 @@ interface ResetStepProps {
 }
 
 function ResetStep({ initialEmail, captchaToken, setCaptchaToken, onSent, onBack }: ResetStepProps) {
+  const { t } = useTranslation()
   const [captchaError, setCaptchaError] = useState<string | null>(null)
   const [topError, setTopError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -392,7 +401,7 @@ function ResetStep({ initialEmail, captchaToken, setCaptchaToken, onSent, onBack
     <div className="space-y-5">
       {(topError || captchaError) && (
         <p className="rounded-lg border border-red-500/20 bg-red-500/[0.08] p-3 text-sm text-red-400">
-          {topError ?? captchaError}
+          <LocalizedError message={topError ?? captchaError} />
         </p>
       )}
 
@@ -403,11 +412,11 @@ function ResetStep({ initialEmail, captchaToken, setCaptchaToken, onSent, onBack
             name="email"
             render={({ field }) => (
               <FormItem className="space-y-1.5">
-                <FormLabel className={labelCls}>Email</FormLabel>
+                <FormLabel className={labelCls}><T text={"Email"} /></FormLabel>
                 <FormControl>
                   <Input
                     type="email"
-                    placeholder="you@example.com"
+                    placeholder={t('you@example.com')}
                     autoComplete="email"
                     enterKeyHint="go"
                     disabled={isPending}
@@ -427,7 +436,7 @@ function ResetStep({ initialEmail, captchaToken, setCaptchaToken, onSent, onBack
 
           <button type="submit" disabled={isPending} className={primaryBtn}>
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Send reset link
+            <T text={"Send reset link"} />
           </button>
 
           <button
@@ -437,7 +446,7 @@ function ResetStep({ initialEmail, captchaToken, setCaptchaToken, onSent, onBack
             className="flex w-full items-center justify-center gap-1.5 text-[0.8125rem] text-[#71717A] transition-colors hover:text-[#A1A1AA] disabled:pointer-events-none disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to sign in
+            <T text={"Back to sign in"} />
           </button>
         </form>
       </Form>
@@ -461,8 +470,8 @@ export function LoginForm({ appName, logoUrl }: LoginFormProps) {
     <GradientTopLine />
     <div className="relative pb-5 pt-1 text-center">
       <AuthBrand appName={appName} logoUrl={logoUrl} />
-      <h1 className="sr-only">Sign in to {appName}</h1>
-      <p className="mx-auto mt-4 max-w-sm text-sm leading-6 text-muted-foreground">Sign in or create your account with your phone or Google.</p>
+      <h1 className="sr-only"><T text={"Sign in to"} /> {appName}</h1>
+      <p className="mx-auto mt-4 max-w-sm text-sm leading-6 text-muted-foreground"><T text={"Sign in or create your account with your phone or Google."} /></p>
     </div>
     <PhoneSignIn />
     <AuthAgreement />
@@ -470,6 +479,7 @@ export function LoginForm({ appName, logoUrl }: LoginFormProps) {
 }
 
 function LegacyLoginForm({ appName, logoUrl }: LoginFormProps) {
+  const { t } = useTranslation()
   const [view, setView] = useState<View>('login-email')
   const [email, setEmail] = useState('')
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
@@ -487,13 +497,13 @@ function LegacyLoginForm({ appName, logoUrl }: LoginFormProps) {
     setView('login-email')
   }
 
-  const heading = view === 'reset' || view === 'reset-sent' ? 'Reset your password' : 'Welcome back'
+  const heading = t(view === 'reset' || view === 'reset-sent' ? 'Reset your password' : 'Welcome back')
   const subheading =
     view === 'reset'
-      ? "Enter your email and we'll send you a reset link."
+      ? t("Enter your email and we'll send you a reset link.")
       : view === 'reset-sent'
         ? undefined
-        : 'Sign in to continue to ' + appName
+        : t('Sign in to continue to {appName}', { appName })
 
   return (
     <div className="w-full max-w-[400px]">
@@ -502,7 +512,7 @@ function LegacyLoginForm({ appName, logoUrl }: LoginFormProps) {
         {/* Brand */}
         <Link
           href="/"
-          aria-label={`Go to ${appName} homepage`}
+          aria-label={t('Go to {appName} homepage', { appName })}
           className="mb-6 flex items-center justify-center gap-2.5 transition-opacity hover:opacity-80"
         >
           <AppIcon logoUrl={logoUrl} appName={appName} className="h-7 w-7" />
@@ -560,9 +570,9 @@ function LegacyLoginForm({ appName, logoUrl }: LoginFormProps) {
       <div className="mt-5 space-y-1.5 text-center text-[0.8125rem]">
         {(view === 'login-email' || view === 'login-password') && (
           <p className="text-[#71717A]">
-            Don&apos;t have an account?{' '}
+            <T text={"Don't have an account?"} />{' '}
             <Link href="/?auth=signup" className="font-medium text-[#FAFAFA] transition-colors hover:underline">
-              Sign up
+              <T text={"Sign up"} />
             </Link>
           </p>
         )}

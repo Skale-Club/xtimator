@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Camera, ImageUp, Loader2, Trash2 } from 'lucide-react'
@@ -15,6 +16,7 @@ import { removeClientLogo, uploadClientLogoAction } from '@/lib/actions/client'
 import { prepareClientPhoto } from '@/lib/clients/prepare-photo'
 import { initialsOf } from '@/components/clients/client-list'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { cn } from '@/lib/utils'
 
 interface ClientAvatarUploadProps {
@@ -56,7 +58,7 @@ export function ClientAvatarUpload({ clientId, clientName, logoUrl, className }:
     if (!picked) return
     const prepared = await prepareClientPhoto(picked)
     if ('error' in prepared) {
-      toast.error(t(prepared.error))
+      toast.error(localizedNotice(t, prepared.error))
       return
     }
     const local = URL.createObjectURL(prepared.file)
@@ -66,12 +68,16 @@ export function ClientAvatarUpload({ clientId, clientName, logoUrl, className }:
       fd.set('file', prepared.file)
       const result = await uploadClientLogoAction(clientId, fd)
       if ('error' in result && result.error) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, [
+          "Unsupported image format. Please upload a PNG, JPG, or WebP file.",
+          "Logo must be under 2MB.",
+          "No file provided.",
+        ], 'Failed to upload logo. Please try again.')))
         setPreview(null)
         URL.revokeObjectURL(local)
         return
       }
-      toast.success(t('Photo updated'))
+      toast.success(localizedNotice(t, 'Photo updated'))
       router.refresh()
     })
   }
@@ -80,10 +86,10 @@ export function ClientAvatarUpload({ clientId, clientName, logoUrl, className }:
     startTransition(async () => {
       const result = await removeClientLogo(clientId)
       if ('error' in result && result.error) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, [], 'Failed to remove logo.')))
         return
       }
-      toast.success(t('Photo removed'))
+      toast.success(localizedNotice(t, 'Photo removed'))
       router.refresh()
     })
   }

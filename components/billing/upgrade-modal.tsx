@@ -1,10 +1,11 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n/use-translation'
-import { billingBlockAction, billingBlockCopy } from '@/lib/billing/block-toast'
+import { billingBlockAction, billingBlockNoticeCopy } from '@/lib/billing/block-toast'
 import {
   BILLING_SETTINGS_PATH,
   isBillingWallCode,
@@ -57,14 +58,14 @@ export function UpgradeModal() {
             // read, but if an 'unavailable' state ever rides a 402 it must never
             // open the paywall: show the plain retry message.
             if (body.state === 'unavailable') {
-              const copy = billingBlockCopy('unavailable', t)
+              const copy = billingBlockNoticeCopy('unavailable', t)
               toast.error(copy.title, { id: 'billing-block', description: copy.description, duration: 9000 })
               return
             }
             const isCredits = body.reason === 'credits' || isBillingWallCode(body.state)
             const target = body.upgradeUrl ?? BILLING_SETTINGS_PATH
             if (isCredits) {
-              const copy = billingBlockCopy(
+              const copy = billingBlockNoticeCopy(
                 body.state === 'out_of_credits' ? 'out_of_credits' : 'paywalled',
                 t
               )
@@ -86,18 +87,18 @@ export function UpgradeModal() {
             }
             // A non-credit plan cap (e.g. the daily abuse ceiling).
             if (readTwaCookieClient()) {
-              toast.error(t('Plan limit reached'), {
+              toast.error(localizedNotice(t, 'Plan limit reached'), {
                 id: 'billing-block',
-                description: t(TWA_OUT_OF_CREDITS_COPY),
+                description: localizedNotice(t, TWA_OUT_OF_CREDITS_COPY),
                 duration: 9000,
               })
               return
             }
-            toast.error(t('Plan limit reached'), {
+            toast.error(localizedNotice(t, 'Plan limit reached'), {
               id: 'billing-block',
-              description: t("You've hit your plan limit. Upgrade to keep going."),
+              description: localizedNotice(t, "You've hit your plan limit. Upgrade to keep going."),
               duration: 9000,
-              action: { label: t('Upgrade'), onClick: () => router.push(target) },
+              action: { label: localizedNotice(t, 'Upgrade'), onClick: () => router.push(target) },
             })
           })
           .catch(() => {

@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -16,10 +18,10 @@ export function EditPostWrapper({ post }: { post: BlogPost }) {
     startTransition(async () => {
       const result = await updatePost(post.id, data)
       if (result.ok) {
-        toast.success(t('Post updated.'))
+        toast.success(localizedNotice(t, 'Post updated.'))
         router.push('/admin/blog')
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Validation failed'], 'Something went wrong. Please try again.')))
       }
     })
   }

@@ -5,6 +5,7 @@
 // so cmdk's internal keyboard navigation (ArrowUp/Down/Enter) operates against the same
 // query while the user keeps typing in the visible input.
 
+import { T } from '@/components/i18n/t'
 import { forwardRef, useLayoutEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react'
 import { Popover, PopoverContent, PopoverAnchor } from '@/components/ui/popover'
 import {
@@ -203,7 +204,7 @@ export function PriceBookCombobox({
       >
         <Command shouldFilter={false}>
           <CommandList>
-            <CommandEmpty>{noMatchesLabel ?? 'No matches'}</CommandEmpty>
+            <CommandEmpty>{noMatchesLabel ?? <T text={'No matches'} />}</CommandEmpty>
             <CommandGroup>
               {filtered.map((it) => (
                 <CommandItem

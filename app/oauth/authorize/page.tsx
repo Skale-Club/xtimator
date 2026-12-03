@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 // Phase 86: OAuth 2.0 authorization endpoint — consent UI (server component).
 //
 // GET /oauth/authorize?client_id=...&redirect_uri=...&response_type=code
@@ -95,22 +97,22 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
   return (
     <div className="mx-auto max-w-md px-6 py-12">
       <div className="rounded-lg border bg-card p-6 shadow-sm">
-        <h1 className="text-xl font-semibold">Authorize {client.client_name}</h1>
+        <h1 className="text-xl font-semibold"><T text={"Authorize"} /> {client.client_name}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          <strong>{client.client_name}</strong> is requesting access to your Xtimator account.
+          <strong>{client.client_name}</strong> <T text={"is requesting access to your Xtimator account."} />
         </p>
 
         <dl className="mt-6 space-y-3 text-sm">
           <div>
-            <dt className="text-muted-foreground">Active company</dt>
+            <dt className="text-muted-foreground"><T text={"Active company"} /></dt>
             <dd className="font-medium">{activeCompany!.name}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Redirect</dt>
+            <dt className="text-muted-foreground"><T text={"Redirect"} /></dt>
             <dd className="break-all font-mono text-xs">{redirect_uri}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Permissions requested</dt>
+            <dt className="text-muted-foreground"><T text={"Permissions requested"} /></dt>
             <dd>
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {scopes.map((s) => (
@@ -135,7 +137,7 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
             value="deny"
             className="flex-1 rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted"
           >
-            Cancel
+            <T text={"Cancel"} />
           </button>
           <button
             type="submit"
@@ -143,14 +145,14 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
             value="authorize"
             className="flex-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
           >
-            Authorize
+            <T text={"Authorize"} />
           </button>
         </form>
 
         <p className="mt-6 text-xs text-muted-foreground">
-          You can revoke this access any time from{' '}
+          <T text={"You can revoke this access any time from"} />{' '}
           <Link href="/settings" className="underline">
-            Settings
+            <T text={"Settings"} />
           </Link>
           .
         </p>
@@ -163,7 +165,7 @@ function AuthorizeError({ message }: { message: string }) {
   return (
     <div className="mx-auto max-w-md px-6 py-12">
       <div className="rounded-lg border border-destructive/40 bg-card p-6 shadow-sm">
-        <h1 className="text-lg font-semibold text-destructive">Authorization error</h1>
+        <h1 className="text-lg font-semibold text-destructive"><T text={"Authorization error"} /></h1>
         <p className="mt-2 text-sm">{message}</p>
       </div>
     </div>

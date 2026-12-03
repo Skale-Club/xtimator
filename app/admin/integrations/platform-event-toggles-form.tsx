@@ -1,5 +1,10 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
@@ -19,6 +24,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 
 export function PlatformEventTogglesForm({ initial }: Props) {
+  const { t } = useTranslation()
   const [rows, setRows] = useState(initial)
   const [isPending, startTransition] = useTransition()
 
@@ -27,7 +33,7 @@ export function PlatformEventTogglesForm({ initial }: Props) {
     startTransition(async () => {
       const result = await savePlatformEventToggle({ kind, enabled: next })
       if (!result.ok) {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
         setRows((prev) => prev.map((r) => (r.kind === kind ? { ...r, enabled: !next } : r)))
       }
     })
@@ -41,11 +47,9 @@ export function PlatformEventTogglesForm({ initial }: Props) {
   return (
     <div className="rounded-lg border border-border bg-card/40 p-4 md:p-6 space-y-6">
       <div>
-        <h3 className="text-sm font-semibold">Per-Event Telegram Toggles</h3>
+        <h3 className="text-sm font-semibold"><T text={"Per-Event Telegram Toggles"} /></h3>
         <p className="text-sm text-muted-foreground mt-1">
-          Turn individual platform events on or off for Telegram delivery. Critical events
-          (lock icon) always deliver and cannot be disabled — Sentry still records every
-          event regardless of these toggles.
+          <T text={"Turn individual platform events on or off for Telegram delivery. Critical events (lock icon) always deliver and cannot be disabled — Sentry still records every event regardless of these toggles."} />
         </p>
       </div>
       {Object.entries(grouped).map(([category, items]) => (

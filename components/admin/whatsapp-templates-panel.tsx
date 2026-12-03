@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { Fragment, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Send } from 'lucide-react'
@@ -104,7 +106,7 @@ export function WhatsAppTemplatesPanel({
   // composer's own gated Submit button (already validated client-side).
   function handleCreateSubmit({ bodyText, params }: { bodyText: string; params: ComposerParam[] }) {
     if (!name.trim()) {
-      toast.error(t('Template name is required'))
+      toast.error(localizedNotice(t, 'Template name is required'))
       return
     }
     startTransition(async () => {
@@ -114,31 +116,31 @@ export function WhatsAppTemplatesPanel({
         variables_schema: params,
       })
       if (res.ok) {
-        toast.success(t('Template created'))
+        toast.success(localizedNotice(t, 'Template created'))
         setName('')
         router.refresh()
       } else {
-        toast.error(res.error ?? t('Failed to create template'))
+        toast.error(localizedNotice(t, pickUiError(res.error, ['Notification event templates must use {{1}} for the title and {{2}} for the details.', 'The owner update template must use one body variable.'], 'Failed to create template')))
       }
     })
   }
 
   function handleImport() {
     if (!name.trim()) {
-      toast.error(t('Template name is required'))
+      toast.error(localizedNotice(t, 'Template name is required'))
       return
     }
     startTransition(async () => {
       try {
         const result = await importApprovedTemplate(templateIdentity())
         if (!result.ok) {
-          toast.error(result.error)
+          toast.error(localizedNotice(t, result.error))
           return
         }
-        toast.success(t('Approved template imported'))
+        toast.success(localizedNotice(t, 'Approved template imported'))
         router.refresh()
       } catch {
-        toast.error(t('Could not import the approved template.'))
+        toast.error(localizedNotice(t, 'Could not import the approved template.'))
       }
     })
   }
@@ -148,19 +150,22 @@ export function WhatsAppTemplatesPanel({
     const res = await submitTemplateToMeta(id)
     setSubmittingId(null)
     if (res.ok) {
-      toast.success(t('Submitted to Meta for approval'))
+      toast.success(localizedNotice(t, 'Submitted to Meta for approval'))
       router.refresh()
       return
     }
     if (res.reason === 'scope') {
       toast.info(
-        t(
-          'Check that the Meta token has WhatsApp Business Management permission, then use Import approved template for templates already approved in Meta.'
-        )
+        localizedNotice(t,
+          'Check that the Meta token has WhatsApp Business Management permission, then use Import approved template for templates already approved in Meta.')
       )
       return
     }
-    toast.error(res.error ?? t('Submit failed'))
+    toast.error(localizedNotice(t, pickUiError(res.error, [
+      'Notification event templates must use {{1}} for the title and {{2}} for the details.',
+      'The owner update template must use one body variable.',
+      'Meta response missing template id',
+    ], 'Submit failed')))
   }
 
   async function handleCheckStatus(id: string) {
@@ -168,11 +173,11 @@ export function WhatsAppTemplatesPanel({
     const res = await checkTemplateStatus(id)
     setCheckingId(null)
     if (res.ok) {
-      toast.success(`${t('Status')}: ${res.status}`)
+      toast.success(localizedNotice(t, 'Status: {status}', { status: res.status }))
       router.refresh()
       return
     }
-    toast.error(res.error ?? t('Status check failed'))
+    toast.error(localizedNotice(t, pickUiError(res.error, ['Template not found', 'Could not save the status in the template registry.'], 'Status check failed')))
   }
 
   async function handleResubmit(id: string, input: { bodyText: string; params: ComposerParam[] }) {
@@ -183,12 +188,12 @@ export function WhatsAppTemplatesPanel({
     })
     setResubmitting(false)
     if (res.ok) {
-      toast.success(t('Resubmitted for approval'))
+      toast.success(localizedNotice(t, 'Resubmitted for approval'))
       setEditingId(null)
       router.refresh()
       return
     }
-    toast.error(res.error ?? res.errors?.join('; ') ?? t('Resubmit failed'))
+    toast.error(localizedNotice(t, pickUiError(res.error ?? res.errors?.join('; '), ['Template not found', 'Submit to Meta first before editing/resubmitting.'], 'Resubmit failed')))
   }
 
   return (

@@ -1,4 +1,5 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -15,10 +16,10 @@ export function EntryActions({ id }: { id: string }) {
     startTransition(async () => {
       const result = await deleteCompanyEntry(id)
       if (result.ok) {
-        toast.success(t('Entry deleted.'))
+        toast.success(localizedNotice(t, 'Entry deleted.'))
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, result.message))
       }
     })
   }

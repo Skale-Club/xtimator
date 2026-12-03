@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { toast } from 'sonner'
@@ -261,7 +263,7 @@ export function EstimateTab({
         // SEED-055 Phase D: a paywall / out-of-credits wall will not clear on a
         // retry, so keep blankFiredRef set (no re-fire loop) and show the CTA.
         if (showBillingBlockToast((result as { code?: unknown }).code, router, t)) return
-        toast.error(result.error)
+        toast.error(localizedNotice(t, pickUiError(result.error, [], 'Something went wrong. Please try again.')))
         blankFiredRef.current = false // allow a retry on the next render
         return
       }
@@ -273,10 +275,10 @@ export function EstimateTab({
     const suggestion = popStoredClientSuggestion(projectId)
     if (suggestion) {
       queueMicrotask(() => {
-        showClientSuggestionToast({ projectId, router, suggestion })
+        showClientSuggestionToast({ projectId, router, suggestion, t })
       })
     }
-  }, [projectId, router])
+  }, [projectId, router, t])
 
   // The auto-generating screen is a pure wait — the user watches it without
   // touching the phone, so the OS idle timer would otherwise blank the screen

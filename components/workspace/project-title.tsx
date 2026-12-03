@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil } from 'lucide-react'
@@ -66,18 +67,18 @@ export function ProjectTitle({ projectId, initialName, onRenameSuccess, size = '
 
     // Client-side validation mirrors server-side
     if (trimmed.length === 0) {
-      toast.error(t('Project name is required'))
+      toast.error(localizedNotice(t, 'Project name is required'))
       return
     }
     if (trimmed.length > 200) {
-      toast.error(t('Name must be 200 characters or less'))
+      toast.error(localizedNotice(t, 'Name must be 200 characters or less'))
       return
     }
 
     startTransition(async () => {
       const result = await renameProjectAction(projectId, trimmed)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         // Revert draft to last saved name; keep editing open so user can retry
         setDraft(name)
         return

@@ -3,6 +3,11 @@ import { OTHER_INDUSTRY_ID } from '@/lib/industries'
 
 export type SurveyStepKey = 'language' | 'companyName' | 'phone' | 'industry' | 'location' | 'brandColor' | 'logo'
 export const SURVEY_VERSION = 3
+export const SURVEY_VALIDATION_COPY = {
+  companyName: 'Company name must be at least 2 characters',
+  industry: 'Please describe your service',
+} as const
+
 export interface SurveyStepDef {
   key: SurveyStepKey
   label: string
@@ -18,11 +23,11 @@ export const SURVEY_STEPS: readonly SurveyStepDef[] = [
     validate: () => null, isFilled: () => true },
   { key: 'companyName', label: "What's your company name?",
     required: true,
-    validate: values => values.companyName?.trim().length >= 2 ? null : 'Company name must be at least 2 characters',
+    validate: values => values.companyName?.trim().length >= 2 ? null : SURVEY_VALIDATION_COPY.companyName,
     isFilled: values => values.companyName?.trim().length >= 2 },
   { key: 'industry', label: 'Which services does your business offer?',
     helper: 'Select the services you offer.', required: false,
-    validate: values => values.industries.includes(OTHER_INDUSTRY_ID) && values.customIndustries.length === 0 ? 'Please describe your service' : null,
+    validate: values => values.industries.includes(OTHER_INDUSTRY_ID) && values.customIndustries.length === 0 ? SURVEY_VALIDATION_COPY.industry : null,
     isFilled: values => values.industries.length > 0 || values.customIndustries.length > 0 },
   { key: 'location', label: 'Where do you work?',
     required: false,

@@ -11,7 +11,7 @@ export const shareTranslations: Record<'pt' | 'es', Dict> = {
     'Awaiting answer': 'Aguardando resposta',
     'Signature method': 'Método de assinatura',
     'Draw': 'Desenhar',
-    'Type': 'Digitar',
+    'Type': 'Tipo',
     'Typed signature preview': 'Prévia da assinatura digitada',
     'Your typed name will be used as your signature.': 'Seu nome digitado será usado como assinatura.',
     'Enter your full name to preview your signature.': 'Digite seu nome completo para ver a prévia da assinatura.',
@@ -31,7 +31,7 @@ export const shareTranslations: Record<'pt' | 'es', Dict> = {
     'Copy the link or the message and send it from your own apps.': 'Copie o link ou a mensagem e envie pelos seus próprios apps.',
     // Online estimate block
     'Online estimate': 'Orçamento online',
-    'Not opened yet': 'Ainda não aberto',
+    'Not opened yet': 'Ainda não foi aberto',
     'Opened': 'Aberto',
     'time': 'vez',
     'times': 'vezes',
@@ -86,7 +86,7 @@ export const shareTranslations: Record<'pt' | 'es', Dict> = {
   es: {
     'Signature method': 'Método de firma',
     'Draw': 'Dibujar',
-    'Type': 'Escribir',
+    'Type': 'Tipo',
     'Typed signature preview': 'Vista previa de la firma escrita',
     'Your typed name will be used as your signature.': 'El nombre que escriba se usará como firma.',
     'Enter your full name to preview your signature.': 'Escriba su nombre completo para ver la vista previa de la firma.',
@@ -107,7 +107,7 @@ export const shareTranslations: Record<'pt' | 'es', Dict> = {
     'Copy the link or the message and send it from your own apps.': 'Copia el enlace o el mensaje y envíalo desde tus propias apps.',
     // Online estimate block
     'Online estimate': 'Presupuesto en línea',
-    'Not opened yet': 'Aún no abierto',
+    'Not opened yet': 'Aún no se ha abierto',
     'Opened': 'Abierto',
     'time': 'vez',
     'times': 'veces',
@@ -166,6 +166,9 @@ export const shareTranslations: Record<'pt' | 'es', Dict> = {
  * share string, or the English string itself for 'en' / an unknown key.
  */
 export function shareText(language: 'en' | 'pt' | 'es' | null | undefined, english: string): string {
+  // Here "Type" is the signature input method, not the shared noun "Type".
+  // Keep this context out of the source-string catalog's noun collision.
+  if (english === 'Type') return language === 'pt' ? 'Digitar' : language === 'es' ? 'Escribir' : 'Type'
   if (language !== 'pt' && language !== 'es') return english
   return shareTranslations[language][english] ?? english
 }

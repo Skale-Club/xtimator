@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { PhoneInput } from '@/components/ui/phone-input'
@@ -63,7 +65,7 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
     catch (failure) {
       if (!alive.current) return
       const failureCode = (failure as { code?: string })?.code
-      setError(failureCode === 'identity_conflict' ? t('This number is already used by another Xtimator account.') : t(identityError(failure)))
+      setError(failureCode === 'identity_conflict' ? 'This number is already used by another Xtimator account.' : identityError(failure))
     } finally { lock.current = false; if (alive.current) setBusy(false) }
   }
 
@@ -94,10 +96,10 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
     const digits = values.phone.replace(/\D/g, '')
     if (!digits) { onNext(); return }
     const target = e164(values.phone)
-    if (!/^\+[1-9]\d{7,14}$/.test(target)) { setError(t('Enter a valid phone number, including the country code.')); return }
+    if (!/^\+[1-9]\d{7,14}$/.test(target)) { setError('Enter a valid phone number, including the country code.'); return }
     if (target === verifiedPhone) { onNext(); return }
     if (!sentTo) { void run(() => send(target)); return }
-    if (code.length !== 6) { setError(t('Enter the 6-digit code.')); return }
+    if (code.length !== 6) { setError('Enter the 6-digit code.'); return }
     void run(() => confirm(code))
   }
   useImperativeHandle(ref, () => ({ next }))
@@ -109,7 +111,7 @@ export function PhoneStep({ values, setValue, onNext, verifiedPhone, onVerified,
   }
 
   const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000))
-  const errorLine = error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null
+  const errorLine = error ? <p role="alert" className="text-sm text-destructive"><LocalizedError message={error} /></p> : null
 
   if (sentTo) return (
     <div className="flex flex-col gap-4">

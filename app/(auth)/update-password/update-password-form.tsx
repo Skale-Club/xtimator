@@ -1,5 +1,9 @@
 'use client'
 
+
+
+import { LocalizedError } from '@/components/i18n/localized-error'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -13,6 +17,7 @@ import {
   Form, FormControl, FormField, FormItem, FormLabel, FormMessage
 } from '@/components/ui/form'
 import { updatePassword } from '@/lib/actions/auth'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 const updateSchema = z
   .object({
@@ -27,6 +32,7 @@ const updateSchema = z
 type UpdateValues = z.infer<typeof updateSchema>
 
 export function UpdatePasswordForm() {
+  const { t } = useTranslation()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -49,11 +55,11 @@ export function UpdatePasswordForm() {
 
   return (
     <>
-      <h1 className="mb-6 text-center text-xl font-semibold">Set new password</h1>
+      <h1 className="mb-6 text-center text-xl font-semibold"><T text={"Set new password"} /></h1>
 
       {formError && (
         <Alert variant="destructive" className="mb-4">
-          <AlertDescription>{formError}</AlertDescription>
+          <AlertDescription><LocalizedError message={formError} /></AlertDescription>
         </Alert>
       )}
 
@@ -64,7 +70,7 @@ export function UpdatePasswordForm() {
             name="password"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>New password</FormLabel>
+                <FormLabel><T text={"New password"} /></FormLabel>
                 <FormControl>
                   <div className="relative">
                     <Input
@@ -80,7 +86,7 @@ export function UpdatePasswordForm() {
                       type="button"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       onClick={() => setShowPassword(!showPassword)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-label={t(showPassword ? 'Hide password' : 'Show password')}
                       tabIndex={-1}
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -96,7 +102,7 @@ export function UpdatePasswordForm() {
             name="confirmPassword"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Confirm new password</FormLabel>
+                <FormLabel><T text={"Confirm new password"} /></FormLabel>
                 <FormControl>
                   <div className="relative">
                     <Input
@@ -112,7 +118,7 @@ export function UpdatePasswordForm() {
                       type="button"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       onClick={() => setShowConfirm(!showConfirm)}
-                      aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                      aria-label={t(showConfirm ? 'Hide password' : 'Show password')}
                       tabIndex={-1}
                     >
                       {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -126,14 +132,14 @@ export function UpdatePasswordForm() {
 
           <Button type="submit" variant="primary" size="lg" className="auth-submit-shimmer mt-2 w-full text-base font-semibold transition-transform duration-200 hover:scale-[1.015] active:scale-100" disabled={isPending}>
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Update password
+            <T text={"Update password"} />
           </Button>
         </form>
       </Form>
 
       <div className="mt-4 text-center text-sm">
         <Link href="/" className="text-muted-foreground hover:text-foreground">
-          Back to home
+          <T text={"Back to home"} />
         </Link>
       </div>
     </>

@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -23,8 +24,8 @@ export function TextDescribe({ project, companyId, projectId }: TextDescribeProp
   const [text, setText] = useState('')
   const { ready, isGenerating, checkingStatus, canResume, run } = useDedicatedGeneration({
     companyId, projectId, inputType: 'manual_text', router, t,
-    vagueMessage: t('Description too vague — please add more detail with specific tasks, materials, and quantities'),
-    timeoutMessage: t('Your description is saved. Check the estimate status again or open the project.'),
+    vagueMessage: localizedNotice(t, 'Description too vague — please add more detail with specific tasks, materials, and quantities'),
+    timeoutMessage: localizedNotice(t, 'Your description is saved. Check the estimate status again or open the project.'),
   })
 
   const handleTextGenerate = () => run(text.trim(), ({ attemptId, requestId }) =>

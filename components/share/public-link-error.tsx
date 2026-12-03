@@ -1,21 +1,20 @@
 'use client'
 
+import { T } from '@/components/i18n/t'
 import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
 import { isRecoverableChunkError, recoverFromStaleChunkError } from '@/lib/pwa/chunk-recovery'
 
-// Pre-launch audit fix: the public share-link page previously fell back to
-// the root app/error.tsx for any render error — generic copy aimed at a
-// signed-in app user. This page is viewed by anonymous clients following a
-// link from their contractor, so the message avoids technical language and
-// never suggests logging in.
-export default function ShareLinkError({
-  error,
-  reset,
-}: {
+export interface PublicLinkErrorProps {
   error: Error & { digest?: string }
   reset: () => void
-}) {
+}
+
+export function PublicLinkError({
+  error,
+  reset,
+  kind,
+}: PublicLinkErrorProps & { kind: 'estimate' | 'change-order' }) {
   useEffect(() => {
     Sentry.captureException(error)
     recoverFromStaleChunkError(error).catch(() => {})
@@ -25,12 +24,14 @@ export default function ShareLinkError({
 
   return (
     <div data-theme="light" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-8 text-center text-foreground">
-      <p className="text-lg font-medium">We couldn&apos;t load this estimate.</p>
+      <p className="text-lg font-medium">
+        <T text={kind === 'estimate' ? "We couldn't load this estimate." : "We couldn't load this change order."} />
+      </p>
       <p className="max-w-sm text-sm text-muted-foreground">
-        Something went wrong on our end. Please try again, or contact the business that sent you this link.
+        <T>Something went wrong on our end. Please try again, or contact the business that sent you this link.</T>
       </p>
       {error.digest && (
-        <p className="font-mono text-xs text-muted-foreground/60">Error ID: {error.digest}</p>
+        <p className="font-mono text-xs text-muted-foreground/60"><T text={"Error ID:"} /> {error.digest}</p>
       )}
       <button
         onClick={() => {
@@ -42,7 +43,7 @@ export default function ShareLinkError({
         }}
         className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
       >
-        Try again
+        <T text={"Try again"} />
       </button>
     </div>
   )

@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { useCallback, useRef, useState } from 'react'
 import { ZoomIn, RotateCcw } from 'lucide-react'
 import { Slider } from '@/components/ui/slider'
@@ -45,6 +46,7 @@ export function ImagePositionEditor({
   containAnchor = 'center',
   className = '',
 }: ImagePositionEditorProps) {
+  const { t } = useTranslation()
   const position = value ?? DEFAULT_IMAGE_POSITION
   const containerRef = useRef<HTMLDivElement>(null)
   const dragState = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
@@ -81,7 +83,7 @@ export function ImagePositionEditor({
       <div
         ref={containerRef}
         role="slider"
-        aria-label={`Drag to reposition ${alt}`}
+        aria-label={t('Drag to reposition {image}', { image: alt })}
         aria-valuenow={Math.round(position.x)}
         aria-valuemin={-50}
         aria-valuemax={50}
@@ -123,14 +125,14 @@ export function ImagePositionEditor({
           step={0.05}
           value={[position.scale]}
           onValueChange={([scale]) => onChange({ ...position, scale })}
-          aria-label={`Zoom ${alt}`}
+          aria-label={t('Zoom {image}', { image: alt })}
           className="flex-1"
         />
         <button
           type="button"
           onClick={handleReset}
-          aria-label="Reset image position and zoom"
-          title="Reset position and zoom"
+          aria-label={t('Reset image position and zoom')}
+          title={t('Reset position and zoom')}
           className="shrink-0 text-muted-foreground hover:text-foreground"
         >
           <RotateCcw className="h-3.5 w-3.5" />

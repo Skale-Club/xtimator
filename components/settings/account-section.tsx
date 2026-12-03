@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -75,9 +77,9 @@ function LegacyAccountSection() {
         newPassword: values.newPassword,
       })
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, pickUiError(result.error, ['This is a read-only demo. Create a free account to make changes.'], 'Something went wrong. Please try again.')))
       } else {
-        toast.success(t('Password changed successfully.'))
+        toast.success(localizedNotice(t, 'Password changed successfully.'))
         passwordForm.reset()
       }
     })
@@ -87,9 +89,9 @@ function LegacyAccountSection() {
     startEmailTransition(async () => {
       const result = await changeEmail({ newEmail: values.newEmail })
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, pickUiError(result.error, ['This is a read-only demo. Create a free account to make changes.'], 'Something went wrong. Please try again.')))
       } else {
-        toast.success(result.message || t('Confirmation email sent to your new address.'))
+        toast.success(localizedNotice(t, 'Confirmation email sent to your new address.'))
         emailForm.reset()
       }
     })

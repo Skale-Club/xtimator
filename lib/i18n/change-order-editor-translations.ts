@@ -102,7 +102,7 @@ export const changeOrderEditorTranslations: Record<'pt' | 'es', Dict> = {
     'The client gets a Stripe invoice by email, due in 7 days.': 'O cliente recebe uma fatura do Stripe por e-mail, com vencimento em 7 dias.',
     'Credits are applied to the balance invoice.': 'Os créditos são aplicados na fatura do saldo.',
     'Could not send the invoice. Try again.': 'Não foi possível enviar a fatura. Tente de novo.',
-    'Deposit': 'Entrada',
+    'Deposit': 'Depósito',
     'Estimate + change orders': 'Orçamento + aditivos',
   },
   es: {
@@ -200,7 +200,7 @@ export const changeOrderEditorTranslations: Record<'pt' | 'es', Dict> = {
     'The client gets a Stripe invoice by email, due in 7 days.': 'El cliente recibe una factura de Stripe por correo, con vencimiento en 7 días.',
     'Credits are applied to the balance invoice.': 'Los créditos se aplican a la factura del saldo.',
     'Could not send the invoice. Try again.': 'No se pudo enviar la factura. Inténtelo de nuevo.',
-    'Deposit': 'Anticipo',
+    'Deposit': 'Depósito',
     'Estimate + change orders': 'Presupuesto + órdenes de cambio',
   },
 }

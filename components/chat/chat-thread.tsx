@@ -23,6 +23,7 @@
  * The multimodal ChatComposer (text + audio + photo via normalizeChatInput) is
  * mounted at the CHAT_COMPOSER_SEAM (Plan 02 / CHATUI-03).
  */
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, type UIMessage } from 'ai'
 import { useState, useRef, useEffect } from 'react'
@@ -95,7 +96,7 @@ export function ChatThread({
       body: { conversationId: activeId },
     }),
     onError(error) {
-      toast.error(t(describeChatError(error.message)))
+      toast.error(localizedNotice(t, describeChatError(error.message)))
     },
   })
 
@@ -211,7 +212,7 @@ export function ChatThread({
                   key={s.prompt}
                   type="button"
                   onClick={() => void submit(t(s.prompt)).catch(() => {
-                    toast.error(t('Could not send the message. Please try again.'))
+                    toast.error(localizedNotice(t, 'Could not send the message. Please try again.'))
                   })}
                   disabled={busy}
                   className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-left text-xs text-foreground transition-colors hover:border-primary/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"

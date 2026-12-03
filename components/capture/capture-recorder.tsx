@@ -1,6 +1,9 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useClientReady } from '@/hooks/use-client-ready'
 import Link from 'next/link'
@@ -766,12 +769,12 @@ export function CaptureRecorder({
     elapsedMsRef.current = elapsed
     if (elapsed >= WARN_AT_MS && !warnedRef.current) {
       warnedRef.current = true
-      toast.warning(t('60 seconds remaining'), {
-        description: t('Recording will auto-stop at 10 minutes.'),
+      toast.warning(localizedNotice(t, '60 seconds remaining'), {
+        description: localizedNotice(t, 'Recording will auto-stop at 10 minutes.'),
       })
     }
     if (elapsed >= HARD_CAP_MS) {
-      toast.info(t('Time limit reached'), { description: t('Recording stopped at 10 minutes.') })
+      toast.info(localizedNotice(t, 'Time limit reached'), { description: localizedNotice(t, 'Recording stopped at 10 minutes.') })
       stopRecording()
     }
   }, [stopRecording])
@@ -819,7 +822,7 @@ export function CaptureRecorder({
     const track = stream.getAudioTracks()[0]
     if (!track) return
     const onMute = () => {
-      toast.error(t('Microphone permission was revoked'))
+      toast.error(localizedNotice(t, 'Microphone permission was revoked'))
       stopRecording()
     }
     track.addEventListener('mute', onMute)
@@ -1152,8 +1155,8 @@ export function CaptureRecorder({
     if (overflowed) {
       toast.info(
         refineModeRef.current
-          ? t('You can add up to 5 photos when editing with AI.')
-          : t('You can add up to 16 photos.')
+          ? localizedNotice(t, 'You can add up to 5 photos when editing with AI.')
+          : localizedNotice(t, 'You can add up to 16 photos.')
       )
     }
     if (take <= 0) {
@@ -1175,7 +1178,7 @@ export function CaptureRecorder({
           updatePhotoItems((items) => items.map((item) => item.id === photoId ? { ...item, ...changes } : item))
         }
       }
-      const rejectImage = (message: string) => {
+      const rejectImage = (message: ReactNode) => {
         if (pending.removed) return
         URL.revokeObjectURL(previewUrl)
         updatePhotoItems((items) => items.filter((item) => item.id !== photoId))
@@ -1186,14 +1189,14 @@ export function CaptureRecorder({
         try {
           if (await isLikelyHeic(file)) {
             rejectImage(
-              t('HEIC photos aren\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".')
+              localizedNotice(t, 'HEIC photos aren\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".')
             )
             return
           }
           if (pending.removed) return
           blob = await compressImage(file, 2000, 0.85)
         } catch {
-          rejectImage(t('Failed to process photo'))
+          rejectImage(localizedNotice(t, 'Failed to process photo'))
           return
         }
         if (pending.removed) return
@@ -1274,7 +1277,7 @@ export function CaptureRecorder({
         : null
     if (!removal) return
     void removal.then((success) => {
-      if (!success) toast.error(t('Failed to remove photo'))
+      if (!success) toast.error(localizedNotice(t, 'Failed to remove photo'))
     })
   }, [deleteRemovedPhoto, t, updatePhotoItems])
 
@@ -1301,7 +1304,8 @@ export function CaptureRecorder({
   }, [flushPhotoRemovals])
 
   // Reconcile the browser's queued removals before showing restored attachments.
-  const photoRemovalError = t('Failed to remove photo')
+  const photoRemoveTranslation = useRef(t)
+  useLayoutEffect(() => { photoRemoveTranslation.current = t }, [t])
   useEffect(() => {
     if (!restorePhotos) return
     let cancelled = false
@@ -1309,7 +1313,7 @@ export function CaptureRecorder({
       const removed = await flushPhotoRemovals()
       if (cancelled) return
       if (!removed) {
-        toast.error(photoRemovalError)
+        toast.error(localizedNotice(photoRemoveTranslation.current, 'Failed to remove photo'))
         return
       }
       const supabase = createClient()
@@ -1338,7 +1342,7 @@ export function CaptureRecorder({
       setUploadedPhotos((previous) => [...photos.filter(({ id }) => !previous.some((photo) => photo.id === id)), ...previous])
     })()
     return () => { cancelled = true }
-  }, [restorePhotos, projectId, updatePhotoItems, flushPhotoRemovals, photoRemovalError])
+  }, [restorePhotos, projectId, updatePhotoItems, flushPhotoRemovals])
 
   const observeDispatch = useCallback(async (activeStage: StageKey, vagueMessage: string) => {
     acceptedStageRef.current = activeStage
@@ -1381,7 +1385,7 @@ export function CaptureRecorder({
         inflightEnabledRef.current = false
       }
       if (blob.size === 0 || elapsedMsRef.current < MIN_RECORDING_MS) {
-        toast.error(t('Recording too short — please record at least a few seconds describing the job.'))
+        toast.error(localizedNotice(t, 'Recording too short — please record at least a few seconds describing the job.'))
         setAudioBlob(null)
         setStage('idle')
         return
@@ -1650,7 +1654,7 @@ export function CaptureRecorder({
     setConfirmRegenerate(false)
     setStage('saving')
     if (!await waitForPhotoChanges()) {
-      toast.error(t('Failed to remove photo'))
+      toast.error(localizedNotice(t, 'Failed to remove photo'))
       setStage('idle')
       return
     }
@@ -1669,7 +1673,7 @@ export function CaptureRecorder({
         setUploadedPhotos([...uploaded])
       }
     } catch {
-      toast.error(t('Failed to upload photo'))
+      toast.error(localizedNotice(t, 'Failed to upload photo'))
       setStage('idle')
       return
     }
@@ -1741,7 +1745,7 @@ export function CaptureRecorder({
       }
 
       recorder.onerror = () => {
-        toast.error(t('The recording stopped unexpectedly. What was captured is kept.'))
+        toast.error(localizedNotice(t, 'The recording stopped unexpectedly. What was captured is kept.'))
         // Keep the audio: stop through the normal path so onstop decides keep or drop.
         elapsedMsRef.current = computeElapsedMs(accumulatedMsRef.current, segmentStartRef.current, performance.now())
         try { stopRecording() } catch { /* fall through to the safety net below */ }
@@ -1772,7 +1776,7 @@ export function CaptureRecorder({
         // Refine mode: keep the take for the "See changes" submit. No IDB
         // persist (its resume path generates) and no pipeline dispatch.
         if (action === 'too-short') {
-          toast.error(t('Recording too short — please record at least a few seconds describing the job.'))
+          toast.error(localizedNotice(t, 'Recording too short — please record at least a few seconds describing the job.'))
           return
         }
         if (action === 'keep-for-refine') {
@@ -1810,11 +1814,11 @@ export function CaptureRecorder({
     } catch (err: unknown) {
       const error = err as { name?: string }
       if (error?.name === 'NotAllowedError') {
-        toast.error(t('Microphone permission denied. Please allow microphone access and try again.'))
+        toast.error(localizedNotice(t, 'Microphone permission denied. Please allow microphone access and try again.'))
       } else if (error?.name === 'NotFoundError') {
-        toast.error(t('No microphone found. Please connect a microphone and try again.'))
+        toast.error(localizedNotice(t, 'No microphone found. Please connect a microphone and try again.'))
       } else {
-        toast.error(t('Failed to start recording. Please try again.'))
+        toast.error(localizedNotice(t, 'Failed to start recording. Please try again.'))
       }
     }
   }, [tick, stopRecording, enqueueInflight, pendingCaptureKey, t, companyId, projectId])
@@ -1884,7 +1888,7 @@ export function CaptureRecorder({
     setAnalyser(null)
     setIsRecording(false)
     setIsPaused(false)
-    toast(t('Recording discarded'))
+    toast(localizedNotice(t, 'Recording discarded'))
   }, [t])
 
   // Create a blank estimate then navigate — used by "Edit manually" so the user
@@ -2362,7 +2366,7 @@ function PopupBody({
       if (!SUPPORTS_PAUSE) return
       if (!isPaused) {
         onPause()
-        toast(t('Recording paused while you pick photos'))
+        toast(localizedNotice(t, 'Recording paused while you pick photos'))
       }
     }
     photoInputRef.current?.click()
@@ -2633,7 +2637,7 @@ function PopupBody({
               </span>
             )}
             <span className="ml-1 hidden rounded-md border border-white/40 px-[7px] py-[5px] text-[11.5px] font-medium leading-none text-white/90 sm:inline" aria-hidden>
-              Ctrl ↵
+              <T text={"Ctrl ↵"} />
             </span>
           </button>
         ) : (

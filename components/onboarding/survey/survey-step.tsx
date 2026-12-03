@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { SURVEY_VALIDATION_COPY } from './survey-config'
 
 interface SurveyStepProps {
   label: string
@@ -34,7 +36,7 @@ export function SurveyStep({ label, helper, error, children, centered = false }:
           className="text-sm text-destructive"
           data-slot="survey-error"
         >
-          {t(error)}
+          {t(pickUiError(error, Object.values(SURVEY_VALIDATION_COPY), 'Check your answers and try again.'))}
         </p>
       ) : null}
     </div>

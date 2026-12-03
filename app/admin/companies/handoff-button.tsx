@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Send, Loader2 } from 'lucide-react'
@@ -22,6 +26,7 @@ interface HandoffButtonProps {
 }
 
 export function HandoffButton({ companyId, companyName }: HandoffButtonProps) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [isPending, startTransition] = useTransition()
@@ -34,17 +39,17 @@ export function HandoffButton({ companyId, companyName }: HandoffButtonProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!email.trim()) {
-      toast.error('Email is required.')
+      toast.error(localizedNotice(t, 'Email is required.'))
       return
     }
 
     startTransition(async () => {
       const result = await handoffDemoCompany(companyId, email.trim())
       if ('error' in result) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         return
       }
-      toast.success(`Invite sent to ${email}`)
+      toast.success(localizedNotice(t, 'Invite sent to {email}', { email }))
       handleOpenChange(false)
     })
   }
@@ -57,7 +62,7 @@ export function HandoffButton({ companyId, companyName }: HandoffButtonProps) {
         className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
       >
         <Send className="h-3 w-3" />
-        Hand off
+        <T text={"Hand off"} />
       </button>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -65,21 +70,20 @@ export function HandoffButton({ companyId, companyName }: HandoffButtonProps) {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Send className="h-4 w-4 text-primary" />
-              Hand off account
+              <T text={"Hand off account"} />
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Send an owner invite to transfer this demo account to a prospect.
+              <T text={"Send an owner invite to transfer this demo account to a prospect."} />
             </DialogDescription>
           </DialogHeader>
 
           <p className="text-sm text-muted-foreground -mt-2">
-            Send an owner invite for <strong>{companyName}</strong> to the prospect.
-            They become owner after accepting; you remain as admin.
+            <T text={"Send an owner invite for"} /> <strong>{companyName}</strong> <T text={"to the prospect. They become owner after accepting; you remain as admin."} />
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="handoff-email">Prospect email *</Label>
+              <Label htmlFor="handoff-email"><T text={"Prospect email *"} /></Label>
               <Input
                 id="handoff-email"
                 type="email"
@@ -98,16 +102,16 @@ export function HandoffButton({ companyId, companyName }: HandoffButtonProps) {
                 onClick={() => handleOpenChange(false)}
                 disabled={isPending}
               >
-                Cancel
+                <T text={"Cancel"} />
               </Button>
               <Button type="submit" disabled={isPending || !email.trim()}>
                 {isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Sending…
+                    <T text={"Sending…"} />
                   </>
                 ) : (
-                  'Send invite'
+                  <T text={'Send invite'} />
                 )}
               </Button>
             </DialogFooter>

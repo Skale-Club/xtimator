@@ -8,6 +8,7 @@ import { createTextRecording } from '@/lib/actions/recording'
 import type { Photo } from '@/lib/queries/photo'
 import type { ProjectDetail } from '@/lib/queries/project'
 import { renderToString } from 'react-dom/server'
+import { noticeText } from '../../helpers/localized-notice'
 import '@testing-library/jest-dom/vitest'
 
 const { push, errorToast, billingToast } = vi.hoisted(() => ({
@@ -33,6 +34,8 @@ const project: ProjectDetail = {
 beforeEach(() => {
   sessionStorage.clear()
   vi.clearAllMocks()
+  billingToast.mockReturnValue(true)
+  vi.mocked(getAttemptOutcome).mockReset()
   vi.stubGlobal('crypto', { randomUUID: () => webcrypto.randomUUID(), subtle: webcrypto.subtle })
 })
 
@@ -95,7 +98,8 @@ it.each([false, true])('uses a new request after a terminal failure (revised sou
   render(textForm)
   fillDescription(savedDescription)
   generate()
-  await waitFor(() => expect(errorToast).toHaveBeenCalledWith(failed.reason))
+  await waitFor(() => expect(errorToast).toHaveBeenCalledOnce())
+  expect(noticeText(errorToast.mock.calls[0][0], 'en')).toBe('Failed to generate estimate')
   expect(push).not.toHaveBeenCalled()
 
   if (revised) fillDescription('Replace three fence posts and the gate latch')
@@ -146,6 +150,7 @@ it('lets an explicit preflight billing rejection retry the same description afte
   generate()
   await waitFor(() => expect(billingToast).toHaveBeenCalledWith('out_of_credits', expect.anything(), expect.any(Function)))
   expect(getAttemptOutcome).not.toHaveBeenCalled()
+  expect(errorToast).not.toHaveBeenCalled()
 
   generate()
   await waitFor(() => expect(push).toHaveBeenCalledOnce())
@@ -170,7 +175,8 @@ it('resumes the same photo request across a credit pause and a watchdog timeout'
 
   render(photoForm)
   generate('Check estimate status')
-  await waitFor(() => expect(errorToast).toHaveBeenCalledWith('Timed out'))
+  await waitFor(() => expect(errorToast).toHaveBeenCalledOnce())
+  expect(noticeText(errorToast.mock.calls[0][0], 'en')).toBe('Failed to generate estimate')
   generate('Check estimate status')
   await waitFor(() => expect(push).toHaveBeenCalledOnce())
   expect(posted).toHaveLength(1)
@@ -198,12 +204,16 @@ it('keeps a revised draft and follows the original request after an unreadable s
     })
     vi.setSystemTime(Date.now() + 6 * 60_000)
     await act(() => vi.advanceTimersByTimeAsync(2_500))
-    expect(errorToast).toHaveBeenCalledWith('Your description is saved. Check the estimate status again or open the project.')
+    expect(errorToast).toHaveBeenCalledOnce()
+    expect(noticeText(errorToast.mock.calls[0][0], 'en')).toBe(
+      'Your description is saved. Check the estimate status again or open the project.',
+    )
 
     const revision = 'Use four posts and a wider gate'
     fillDescription(revision)
     await act(async () => generate('Check estimate status'))
-    expect(errorToast).toHaveBeenCalledWith('Timed out')
+    expect(errorToast).toHaveBeenCalledTimes(2)
+    expect(noticeText(errorToast.mock.calls[1][0], 'en')).toBe('Failed to generate estimate')
     expect(screen.getByRole('textbox', { name: 'Job Description' })).toHaveValue(revision)
     expect(posted).toHaveLength(1)
     expect(createTextRecording).toHaveBeenCalledOnce()

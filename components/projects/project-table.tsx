@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -291,7 +292,7 @@ export function ProjectTable<TProject extends ProjectTableRow>({
         else delete next[movedKey]
         return next
       })
-      toast.error(t('Could not move the project.'))
+      toast.error(localizedNotice(t, 'Could not move the project.'))
     }
 
     moveProject(movedKey, { aboveId: aboveKey, belowId: belowKey })
@@ -309,7 +310,7 @@ export function ProjectTable<TProject extends ProjectTableRow>({
   function handleEditClient(clientId: string) {
     const client = editingClients?.find((entry) => entry.id === clientId)
     if (!client) {
-      toast.error(t('Client not found. Please reload the page.'))
+      toast.error(localizedNotice(t, 'Client not found. Please reload the page.'))
       return
     }
     setEditingClient(client)
@@ -504,12 +505,12 @@ export function ProjectTable<TProject extends ProjectTableRow>({
           setListFilters(NO_PROJECT_FILTERS)
           onClearFilters?.()
         }}
-        emptyTitle={emptyTitle ?? t('No projects yet')}
-        emptyDescription={emptyDescription ?? t('Create your first project to get started')}
+        emptyTitle={emptyTitle ?? 'No projects yet'}
+        emptyDescription={emptyDescription ?? 'Create your first project to get started'}
         emptyActionLabel={emptyActionLabel}
         emptyActionHref={emptyActionHref}
-        noResultsTitle={noResultsTitle ?? t('No projects match your search')}
-        noFilterResultsTitle={t('No projects match your filters')}
+        noResultsTitle={noResultsTitle ?? 'No projects match your search'}
+        noFilterResultsTitle="No projects match your filters"
         noResultsDescription={noResultsDescription ?? ''}
         emptyIcon={FolderOpen}
         headerRight={headerRight}

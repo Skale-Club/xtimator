@@ -3,6 +3,7 @@
 import { useRef, useImperativeHandle, forwardRef } from 'react'
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
 import { useTheme } from 'next-themes'
+import { useAppLanguage } from '@/lib/i18n/language-context'
 
 export type TurnstileWidgetRef = {
   reset: () => void
@@ -28,6 +29,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, Props>(
   function TurnstileWidget({ onToken, onExpire }, ref) {
     const widgetRef = useRef<TurnstileInstance | null>(null)
     const { resolvedTheme } = useTheme()
+    const language = useAppLanguage()
 
     useImperativeHandle(ref, () => ({
       reset: () => widgetRef.current?.reset(),
@@ -50,6 +52,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, Props>(
             theme: resolvedTheme === 'light' ? 'light' : 'dark',
             size: 'flexible',
             appearance: 'interaction-only',
+            language: language === 'pt' ? 'pt-BR' : language,
           }}
         />
       </div>

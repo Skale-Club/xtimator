@@ -26,6 +26,7 @@
 // inside the sheet approximates the PDF's.
 'use client'
 
+import { useAppTranslation } from '@/lib/i18n/use-translation'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { formatMoney } from '@/lib/money/currency'
@@ -451,6 +452,7 @@ export function PaginatedPreview({
   editLabels = DEFAULT_EDIT_LABELS,
   bottomBar,
 }: PaginatedPreviewProps) {
+  const { t } = useAppTranslation()
   const lang = (language ?? 'en') as EstimateLanguage
   const L = DOC_LABELS[lang] ?? DOC_LABELS.en
   const brandColor = brandColorProp ?? company.brand_primary_color ?? SYSTEM_COLORS.primary
@@ -674,10 +676,10 @@ export function PaginatedPreview({
   // Zoom: its own small box at the bottom-right corner of the page, on the
   // action bar's line but apart from it, so it never competes with the bar.
   const zoomControl = (
-    <div role="group" aria-label="Zoom" className="pointer-events-auto flex shrink-0 items-center rounded-full border border-border bg-background/95 p-1 text-foreground shadow-xl backdrop-blur">
+    <div role="group" aria-label={t('Zoom')} className="pointer-events-auto flex shrink-0 items-center rounded-full border border-border bg-background/95 p-1 text-foreground shadow-xl backdrop-blur">
       <button
         type="button"
-        aria-label="Zoom out"
+        aria-label={t('Zoom out')}
         className="flex size-9 items-center justify-center rounded-full hover:bg-muted disabled:opacity-40"
         disabled={zoom <= 0.5}
         onClick={() => zoomStep(-0.1)}
@@ -686,8 +688,8 @@ export function PaginatedPreview({
       </button>
       <button
         type="button"
-        aria-label="Fit width"
-        title="Fit width"
+        aria-label={t('Fit width')}
+        title={t('Fit width')}
         className="h-9 min-w-12 rounded-full px-1.5 text-center text-sm tabular-nums hover:bg-muted"
         onClick={() => setManualZoom(null)}
       >
@@ -695,7 +697,7 @@ export function PaginatedPreview({
       </button>
       <button
         type="button"
-        aria-label="Zoom in"
+        aria-label={t('Zoom in')}
         className="flex size-9 items-center justify-center rounded-full hover:bg-muted disabled:opacity-40"
         disabled={zoom >= 1.5}
         onClick={() => zoomStep(0.1)}
@@ -728,7 +730,7 @@ export function PaginatedPreview({
 
 
         {pages.length > 1 && (
-          <nav aria-label="Pages" className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1 pr-1">
+          <nav aria-label={t('Pages')} className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1 pr-1">
             {pages.map((page) => (
               <button
                 key={page.pageIndex}

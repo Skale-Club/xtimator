@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -136,7 +138,7 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
       <DropdownMenuSeparator />
       <DropdownMenuItem
         className="cursor-pointer gap-2 text-red-400 focus:text-red-400"
-        onClick={() => signOut()}
+        onClick={() => signOut(t)}
       >
         <LogOut className="h-4 w-4" />{t('Sign Out')}
       </DropdownMenuItem>
@@ -335,7 +337,7 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
             return (
               <Tooltip key={item.href}>
                 <TooltipTrigger asChild>{offlineEl}</TooltipTrigger>
-                <TooltipContent side="right">Requires internet connection</TooltipContent>
+                <TooltipContent side="right"><T text={"Requires internet connection"} /></TooltipContent>
               </Tooltip>
             )
           }
@@ -391,7 +393,7 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
                 <button
                   onClick={toggle}
                   className="ml-auto h-7 w-5 flex items-center justify-center rounded-[var(--radius-md)] text-muted-foreground/40 hover:text-muted-foreground hover:bg-[var(--glass-bg-light)] transition-colors"
-                  aria-label="Expand sidebar"
+                  aria-label={t('Expand sidebar')}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
@@ -417,7 +419,7 @@ export function Sidebar({ branding, company, memberships, isDemo, isAdmin, user,
             <button
               onClick={toggle}
               className="p-1 rounded text-muted-foreground/40 hover:text-muted-foreground transition-colors shrink-0"
-              aria-label="Collapse sidebar"
+              aria-label={t('Collapse sidebar')}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>

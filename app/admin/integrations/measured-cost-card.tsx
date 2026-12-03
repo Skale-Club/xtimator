@@ -62,7 +62,7 @@ export function MeasuredCostCard({
                 <th className="py-1.5 pr-3 font-medium text-right"><T>Samples</T></th>
                 <th className="py-1.5 pr-3 font-medium text-right"><T>Mean</T></th>
                 <th className="py-1.5 pr-3 font-medium text-right"><T>Median</T></th>
-                <th className="py-1.5 pr-3 font-medium text-right">p90</th>
+                <th className="py-1.5 pr-3 font-medium text-right"><T text={"p90"} /></th>
                 <th className="py-1.5 font-medium text-right"><T>Mean in credits</T></th>
               </tr>
             </thead>
@@ -80,7 +80,7 @@ export function MeasuredCostCard({
             </tbody>
           </table>
           <p className="mt-3 text-xs text-muted-foreground">
-            <T text={`At each operation's markup and $${creditUnitUsd}/credit, "mean in credits" is what each operation debits on average. A monthly grant of G credits ≈ G ÷ (that number) operations.`} />
+            <T text="At each operation's markup and ${rate}/credit, &quot;mean in credits&quot; is what each operation debits on average. A monthly grant of G credits ≈ G ÷ (that number) operations." values={{ rate: creditUnitUsd }} />
           </p>
         </div>
       )}

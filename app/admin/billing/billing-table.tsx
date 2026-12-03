@@ -39,6 +39,7 @@ const TIER_OPTIONS: TierName[] = ['free', 'pro', 'business']
 
 function TierBadge({ tier }: { tier: string }) {
   const { t } = useTranslation()
+  const labels: Record<string, string> = { free: 'Free', pro: 'Pro', business: 'Business' }
   const colors: Record<string, string> = {
     free: 'bg-muted text-muted-foreground',
     pro: 'bg-emerald-500/15 text-emerald-400',
@@ -48,7 +49,7 @@ function TierBadge({ tier }: { tier: string }) {
     <span
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${colors[tier] ?? colors.free}`}
     >
-      {t(tier)}
+      {t(labels[tier] ?? 'Unknown plan')}
     </span>
   )
 }

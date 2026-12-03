@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -67,14 +69,14 @@ function AcceptCard({ message, isError }: { message: string; isError?: boolean }
     <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm rounded-2xl border border-border bg-card/60 p-8 text-center shadow-sm backdrop-blur">
         <h1 className="text-lg font-semibold text-foreground">
-          {isError ? "We couldn't accept this invite" : 'Invite link'}
+          {isError ? <T text={'We couldn\'t accept this invite'} /> : <T text={'Invite link'} />}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">{message}</p>
         <Link
           href="/dashboard"
           className="mt-6 inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          Back to dashboard
+          <T text={"Back to dashboard"} />
         </Link>
       </div>
     </main>

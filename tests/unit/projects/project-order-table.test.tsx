@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { noticeText } from '../../helpers/localized-notice'
 
 const h = vi.hoisted(() => ({
   params: new URLSearchParams('sort=custom'),
@@ -119,7 +120,8 @@ describe('ProjectTable custom order', () => {
     h.moveProject.mockResolvedValue({ error: 'Failed to move the project.' })
     renderTable()
     await act(async () => h.dragEnd[0]({ active: { id: 'p1' }, over: { id: 'p2' } }))
-    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith('Could not move the project.'))
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledTimes(1))
+    expect(noticeText(h.toastError.mock.calls[0][0], 'en')).toBe('Could not move the project.')
     expect(names()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Echo', 'Delta'])
   })
 
@@ -127,7 +129,8 @@ describe('ProjectTable custom order', () => {
     h.moveProject.mockRejectedValue(new Error('network'))
     renderTable()
     await act(async () => h.dragEnd[0]({ active: { id: 'p1' }, over: { id: 'p2' } }))
-    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith('Could not move the project.'))
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledTimes(1))
+    expect(noticeText(h.toastError.mock.calls[0][0], 'en')).toBe('Could not move the project.')
     expect(names()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Echo', 'Delta'])
   })
 

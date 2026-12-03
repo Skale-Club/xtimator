@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Lock, Loader2 } from 'lucide-react'
@@ -8,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { unlockEstimate } from '@/app/estimate/[token]/actions'
 import { ensureReadableOnWhite, readableTextColor } from '@/lib/color/contrast'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
@@ -20,8 +23,7 @@ export interface EstimateUnlockFormProps {
 }
 
 /**
- * Phase 193-02 — rendered by both public share pages
- * (app/estimate/[token]/page.tsx and its friendly-URL sibling) INSTEAD of
+ * Phase 193-02 — rendered by the canonical and friendly public routes INSTEAD of
  * EstimateView whenever the estimate is password-locked and the visitor
  * holds no valid unlock cookie. Deliberately receives only branding fields
  * (company name/logo/brand color) — no project name, client name, or totals
@@ -33,7 +35,7 @@ export function EstimateUnlockForm({
   logoUrl,
   brandColor,
 }: EstimateUnlockFormProps) {
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
   const router = useRouter()
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -56,17 +58,19 @@ export function EstimateUnlockForm({
         // estimate normally instead of returning this form.
         router.refresh()
       } else {
-        setError(t(result.error ?? 'Incorrect password. Please try again.'))
+        setError(pickUiError(result.error, [
+          "Too many attempts. Please wait a minute and try again.",
+        ], 'Incorrect password. Please try again.'))
         setSubmitting(false)
       }
     } catch {
-      setError(t('Something went wrong. Please try again.'))
+      setError('Something went wrong. Please try again.')
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-12 sm:py-24">
+    <div lang={language} className="max-w-md mx-auto px-4 py-12 sm:py-24">
       <Card variant="glass">
         <CardContent className="p-6 sm:p-8 space-y-6 text-center">
           {logoUrl ? (
@@ -105,7 +109,7 @@ export function EstimateUnlockForm({
             </div>
             {error && (
               <p role="alert" className="text-sm text-red-600">
-                {error}
+                <LocalizedError message={error} />
               </p>
             )}
             <Button

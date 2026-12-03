@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useId, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -30,7 +31,7 @@ export function ColorPicker({ value, onChange, onEnter }: ColorPickerProps) {
 
   function applyCustom() {
     if (validHex(normalizedHex)) { onChange(normalizedHex.toUpperCase()); return true }
-    if (customHex.trim()) toast.error(t('Enter a valid 6-digit hex color.'))
+    if (customHex.trim()) toast.error(localizedNotice(t, 'Enter a valid 6-digit hex color.'))
     return false
   }
 

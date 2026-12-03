@@ -1,3 +1,6 @@
+'use client'
+
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { Skeleton } from '@/components/ui/skeleton'
 
 /**
@@ -14,9 +17,10 @@ import { Skeleton } from '@/components/ui/skeleton'
  * exceeds the viewport.
  */
 export function AdminSubnavSkeleton() {
+  const { t } = useTranslation()
   return (
     <nav
-      aria-label="Platform admin navigation"
+      aria-label={t('Platform admin navigation')}
       aria-busy
       className="w-[240px] flex-shrink-0 border-r border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] flex flex-col h-full overflow-y-auto"
     >

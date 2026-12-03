@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import { AppIcon } from '@/components/ui/app-icon'
 import { GooglePlayBadge } from '@/components/landing/google-play-badge'
@@ -46,22 +48,21 @@ export function SiteFooter({ branding }: SiteFooterProps) {
               </span>
             </Link>
             <p className="mt-6 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              AI-powered estimates for service businesses that quote on site.
-              Built for speed, designed for pros.
+              <T text={"AI-powered estimates for service businesses that quote on site. Built for speed, designed for pros."} />
             </p>
             {/* Hidden in the Android app and on iOS by the badge itself. */}
             <GooglePlayBadge placement="site_footer" className="-ml-[9px] mt-5 h-[52px]" />
           </div>
 
           <div>
-            <h2 className="text-sm font-semibold text-white">Product</h2>
+            <h2 className="text-sm font-semibold text-white"><T text={"Product"} /></h2>
             <ul className="mt-6 space-y-1 text-sm text-muted-foreground">
               <li>
                 <Link
                   href="/#features"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  Features
+                  <T text={"Features"} />
                 </Link>
               </li>
               <li>
@@ -69,7 +70,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
                   href="/#how-it-works"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  How it works
+                  <T text={"How it works"} />
                 </Link>
               </li>
               <li>
@@ -77,21 +78,21 @@ export function SiteFooter({ branding }: SiteFooterProps) {
                   href="/?auth=signup"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  Start
+                  <T text={"Start"} />
                 </Link>
               </li>
             </ul>
           </div>
 
           <div>
-            <h2 className="text-sm font-semibold text-white">Legal</h2>
+            <h2 className="text-sm font-semibold text-white"><T text={"Legal"} /></h2>
             <ul className="mt-6 space-y-1 text-sm text-muted-foreground">
               <li>
                 <Link
                   href="/privacy-policy"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  Privacy Policy
+                  <T text={"Privacy Policy"} />
                 </Link>
               </li>
               <li>
@@ -99,7 +100,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
                   href="/terms-of-service"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  Terms of Service
+                  <T text={"Terms of Service"} />
                 </Link>
               </li>
               <li>
@@ -107,7 +108,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
                   href="/delete-account"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  Delete Account
+                  <T text={"Delete Account"} />
                 </Link>
               </li>
               <li>
@@ -118,7 +119,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
                   href="/?auth=login"
                   className="inline-block py-1.5 transition-colors hover:text-white"
                 >
-                  See Demo
+                  <T text={"See Demo"} />
                 </Link>
               </li>
             </ul>
@@ -130,7 +131,7 @@ export function SiteFooter({ branding }: SiteFooterProps) {
             <p className="text-sm text-muted-foreground">
               &copy; {year} {branding.appName}. All rights reserved.
             </p>
-            <p className="text-xs text-muted-foreground">Developed by Skale Club</p>
+            <p className="text-xs text-muted-foreground"><T text={"Developed by Skale Club"} /></p>
           </div>
           <div className="flex gap-6 text-muted-foreground">
             <Link

@@ -10,7 +10,12 @@ import { renderHook } from '@testing-library/react'
 const toast = vi.fn()
 vi.mock('sonner', () => ({ toast: { info: (...args: unknown[]) => toast(...args) } }))
 vi.mock('@/lib/i18n/use-translation', () => ({
-  useTranslation: () => ({ t: (s: string) => s, language: 'en' }),
+  useTranslation: () => ({
+    t: (source: string, values?: Record<string, string | number>) => source.replace(/\{(\w+)\}/g, (match, key) =>
+      values?.[key] === undefined ? match : String(values[key]),
+    ),
+    language: 'en',
+  }),
 }))
 
 import { mergeReviewQuestions, useSharedEditHint } from '@/components/workspace/estimate/shared-edit-hint'

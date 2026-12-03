@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { OnboardingValues } from '@/lib/schemas/onboarding'
@@ -22,7 +24,7 @@ export function DefaultsStep({ values, setValue, onNext }: Props) {
   return (
     <div className="grid grid-cols-2 gap-3">
       <div className="flex flex-col gap-1">
-        <Label htmlFor="survey-tax">Tax rate (%)</Label>
+        <Label htmlFor="survey-tax"><T text={"Tax rate (%)"} /></Label>
         <Input
           id="survey-tax"
           autoFocus
@@ -41,7 +43,7 @@ export function DefaultsStep({ values, setValue, onNext }: Props) {
         />
       </div>
       <div className="flex flex-col gap-1">
-        <Label htmlFor="survey-validity">Validity (days)</Label>
+        <Label htmlFor="survey-validity"><T text={"Validity (days)"} /></Label>
         <Input
           id="survey-validity"
           type="number"
@@ -57,7 +59,7 @@ export function DefaultsStep({ values, setValue, onNext }: Props) {
         />
       </div>
       <div className="col-span-2 flex flex-col gap-1">
-        <Label htmlFor="survey-payment">Payment terms</Label>
+        <Label htmlFor="survey-payment"><T text={"Payment terms"} /></Label>
         <Input
           id="survey-payment"
           placeholder={t('Optional')}
@@ -68,7 +70,7 @@ export function DefaultsStep({ values, setValue, onNext }: Props) {
         />
       </div>
       <div className="col-span-2 flex flex-col gap-1">
-        <Label htmlFor="survey-warranty">Warranty terms</Label>
+        <Label htmlFor="survey-warranty"><T text={"Warranty terms"} /></Label>
         <Input
           id="survey-warranty"
           placeholder={t('Optional')}

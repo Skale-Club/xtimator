@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -18,6 +19,7 @@ import {
 import { voidInvoice } from '@/lib/actions/invoice-void'
 import { formatMinorUnits } from '@/lib/money/currency'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import type { InvoiceRow } from '@/lib/queries/invoice'
 
 interface IssuedInvoicesPanelProps {
@@ -63,14 +65,20 @@ export function VoidInvoiceButton({
     try {
       const result = await onVoid(invoiceId)
       if ('error' in result) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, [
+          "Invoice not found",
+          "Only the company owner can void invoices.",
+          "A paid invoice cannot be voided. Refund it in Stripe instead.",
+          "This invoice is still being verified with Stripe. Retry issuing it to recover its status before voiding it.",
+          "Too many requests. Please try again later.",
+        ], 'Could not void the invoice. Please try again.')))
         return
       }
-      toast.success(t('Invoice voided'))
+      toast.success(localizedNotice(t, 'Invoice voided'))
       setOpen(false)
       router.refresh()
     } catch {
-      toast.error(t('Could not void the invoice. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not void the invoice. Please try again.'))
     } finally {
       setBusy(false)
     }

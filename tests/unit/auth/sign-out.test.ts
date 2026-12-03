@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OWNED_SIGN_OUT_FAILED, OWNED_SIGN_OUT_STARTED } from '@/lib/auth/browser-events'
 import { signOut } from '@/lib/auth/sign-out'
+import { createTranslator } from '@/lib/i18n/translator'
+import { noticeText } from '@/tests/helpers/localized-notice'
 
 const mocks = vi.hoisted(() => ({
   ownedAuthEnabled: vi.fn<() => boolean>(),
@@ -19,6 +21,7 @@ vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 const assign = vi.fn()
 const openBroadcastChannel = vi.fn()
 const dispatchEvent = vi.fn<(_event: Event) => boolean>(() => true)
+const english = createTranslator('en').t
 
 function dispatchedEvents() {
   return dispatchEvent.mock.calls.map(([event]) => event.type)
@@ -38,7 +41,7 @@ describe('signOut', () => {
   it('navigates exactly once after an owned logout succeeds', async () => {
     mocks.ownedSignOut.mockResolvedValueOnce({ error: null })
 
-    await signOut()
+    await signOut(english)
 
     expect(mocks.ownedSignOut).toHaveBeenCalledOnce()
     expect(dispatchedEvents()).toEqual([OWNED_SIGN_OUT_STARTED])
@@ -56,13 +59,17 @@ describe('signOut', () => {
       mocks.ownedSignOut.mockRejectedValueOnce(new TypeError('Internal network detail'))
     }
 
-    await expect(signOut()).resolves.toBeUndefined()
+    await expect(signOut(createTranslator('pt').t)).resolves.toBeUndefined()
 
     expect(mocks.ownedSignOut).toHaveBeenCalledOnce()
     expect(dispatchedEvents()).toEqual([OWNED_SIGN_OUT_STARTED, OWNED_SIGN_OUT_FAILED])
     expect(dispatchEvent.mock.invocationCallOrder[0]).toBeLessThan(mocks.ownedSignOut.mock.invocationCallOrder[0])
     expect(dispatchEvent.mock.invocationCallOrder[1]).toBeGreaterThan(mocks.ownedSignOut.mock.invocationCallOrder[0])
-    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith('Sign out failed. Please try again.')
+    expect(mocks.toastError).toHaveBeenCalledOnce()
+    const [notice] = mocks.toastError.mock.calls[0]
+    expect(noticeText(notice, 'pt')).toBe('Não foi possível sair da conta. Tente novamente.')
+    expect(noticeText(notice, 'en')).toBe('Sign out failed. Please try again.')
+    expect(noticeText(notice, 'en')).not.toMatch(/Internal (service|network) detail/)
     expect(assign).not.toHaveBeenCalled()
     expect(openBroadcastChannel).not.toHaveBeenCalled()
     expect(mocks.legacySignOut).not.toHaveBeenCalled()
@@ -73,7 +80,7 @@ describe('signOut', () => {
     const redirect = new Error('NEXT_REDIRECT')
     mocks.legacySignOut.mockRejectedValueOnce(redirect)
 
-    await expect(signOut()).rejects.toBe(redirect)
+    await expect(signOut(english)).rejects.toBe(redirect)
 
     expect(mocks.legacySignOut).toHaveBeenCalledOnce()
     expect(mocks.createClient).not.toHaveBeenCalled()

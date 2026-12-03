@@ -17,6 +17,7 @@
  * eligible categories in the dedicated consent action.
  */
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { Bell, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,6 +26,7 @@ import { SettingsCard, SettingsRow, SettingsRows, SettingsSaveBar, SettingsStack
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useAppLanguage } from '@/lib/i18n/language-context'
 import { useClientReady } from '@/hooks/use-client-ready'
 import { CategoryIcon } from '@/components/notifications/category-icon'
@@ -196,13 +198,13 @@ export function NotificationsForm({
           }),
         })
         if (!res.ok && res.status !== 204) {
-          toast.error(t('Could not save notification preferences.'))
+          toast.error(localizedNotice(t, 'Could not save notification preferences.'))
           return
         }
         setSaved({ matrix, emailDigest, smsConsent })
-        toast.success(t('Notification preferences saved.'))
+        toast.success(localizedNotice(t, 'Notification preferences saved.'))
       } catch {
-        toast.error(t('Could not save notification preferences.'))
+        toast.error(localizedNotice(t, 'Could not save notification preferences.'))
       }
     })
   }
@@ -212,13 +214,15 @@ export function NotificationsForm({
       try {
         const result = await (enabled ? recordWhatsAppOptIn() : recordWhatsAppOptOut())
         if ('error' in result) {
-          toast.error(t(result.error))
+          toast.error(localizedNotice(t, pickUiError(result.error, [
+            "Not authenticated",
+          ], 'Could not save your WhatsApp preferences. Please try again.')))
           return
         }
         setWhatsAppEnabled(enabled)
-        toast.success(t(enabled ? 'WhatsApp updates enabled.' : 'WhatsApp updates turned off.'))
+        toast.success(localizedNotice(t, enabled ? 'WhatsApp updates enabled.' : 'WhatsApp updates turned off.'))
       } catch {
-        toast.error(t('Could not save your WhatsApp preferences. Please try again.'))
+        toast.error(localizedNotice(t, 'Could not save your WhatsApp preferences. Please try again.'))
       }
     })
   }
@@ -229,21 +233,21 @@ export function NotificationsForm({
       if (pushEnabled) {
         await disableBrowserPush()
         setPushEnabled(false)
-        toast.success(t('Browser notifications disabled.'))
+        toast.success(localizedNotice(t, 'Browser notifications disabled.'))
         return
       }
       const result = await enableBrowserPush(appLanguage)
       if (result.ok) {
         setPushEnabled(true)
-        toast.success(t('Browser notifications enabled.'))
+        toast.success(localizedNotice(t, 'Browser notifications enabled.'))
       } else if (result.reason === 'denied') {
-        toast.error(t('Permission denied | enable in browser settings.'))
+        toast.error(localizedNotice(t, 'Permission denied | enable in browser settings.'))
       } else if (result.reason === 'not_configured') {
-        toast.error(t('Push notifications are not available yet.'))
+        toast.error(localizedNotice(t, 'Push notifications are not available yet.'))
       } else if (result.reason === 'unsupported') {
-        toast.error(t('Browser notifications not supported in this browser.'))
+        toast.error(localizedNotice(t, 'Browser notifications not supported in this browser.'))
       } else {
-        toast.error(t('Could not enable browser notifications.'))
+        toast.error(localizedNotice(t, 'Could not enable browser notifications.'))
       }
     } finally {
       setPushBusy(false)

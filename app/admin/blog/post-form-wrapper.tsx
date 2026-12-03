@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -15,10 +17,10 @@ export function PostFormWrapper() {
     startTransition(async () => {
       const result = await createPost(data)
       if (result.ok) {
-        toast.success(t('Post created.'))
+        toast.success(localizedNotice(t, 'Post created.'))
         router.push('/admin/blog')
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Validation failed', 'Slug already in use.'], 'Something went wrong. Please try again.')))
       }
     })
   }

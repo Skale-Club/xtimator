@@ -1,3 +1,8 @@
+'use client'
+
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { LocalizedError } from '@/components/i18n/localized-error'
 // components/workspace/send/send-hub-dialog.tsx
 // "Share estimate" sheet. Xtimator never sends the estimate itself: the owner copies the link or the message and sends it from their OWN apps, so
 // the client's reply lands where they already talk to the client. Two blocks:
@@ -6,7 +11,7 @@
 //   2. the ready message, always visible and editable in place.
 // Download PDF is a plain text button at the end.
 
-'use client'
+
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -164,7 +169,7 @@ export function SendHubDialog({
     try {
       await navigator.clipboard.writeText(buildAbsoluteUrl())
       setUrlCopied(true)
-      toast.success(t('Link copied'))
+      toast.success(localizedNotice(t, 'Link copied'))
       setTimeout(() => setUrlCopied(false), 2000)
       void logDeliveryAction({
         estimateId: estimate!.id,
@@ -172,7 +177,7 @@ export function SendHubDialog({
         channel: 'copy',
       })
     } catch {
-      toast.error(t('Failed to copy link'))
+      toast.error(localizedNotice(t, 'Failed to copy link'))
     }
   }
 
@@ -481,10 +486,10 @@ export function SharePasswordControl({
       setIsProtected(true)
       setEditing(false)
       setPassword('')
-      toast.success(t('Password set'))
+      toast.success(localizedNotice(t, 'Password set'))
       router.refresh()
     } else {
-      setError(result.error ?? t('Failed to update the estimate password.'))
+      setError(result.error ?? 'Failed to update the estimate password.')
     }
   }
 
@@ -495,10 +500,10 @@ export function SharePasswordControl({
     setSaving(false)
     if (result.success) {
       setIsProtected(false)
-      toast.success(t('Password removed'))
+      toast.success(localizedNotice(t, 'Password removed'))
       router.refresh()
     } else {
-      setError(result.error ?? t('Failed to update the estimate password.'))
+      setError(result.error ?? 'Failed to update the estimate password.')
     }
   }
 
@@ -587,7 +592,7 @@ export function SharePasswordControl({
           {t('Remember to send the password to the client through another channel.')}
         </p>
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-destructive"><LocalizedError message={error} /></p>}
     </div>
   )
 }
@@ -620,7 +625,7 @@ function MessageTextBlock({
     try {
       await navigator.clipboard.writeText(`${value}\n\n${linkUrl}`)
       setCopied(true)
-      toast.success(t('Message copied'))
+      toast.success(localizedNotice(t, 'Message copied'))
       setTimeout(() => setCopied(false), 2000)
       // Fire-and-forget delivery log -- a log-write failure must never
       // surface a toast, the copy already succeeded.
@@ -630,7 +635,7 @@ function MessageTextBlock({
         channel: 'copy',
       })
     } catch {
-      toast.error(t('Failed to copy message'))
+      toast.error(localizedNotice(t, 'Failed to copy message'))
     }
   }
 

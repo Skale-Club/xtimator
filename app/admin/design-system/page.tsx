@@ -1,5 +1,7 @@
 "use client"
 
+
+import { T } from '@/components/i18n/t'
 import * as React from "react"
 import { toast } from "sonner"
 import { ArrowUpRight, Inbox, Sparkles } from "lucide-react"
@@ -68,13 +70,13 @@ const badgeVariants = [
 export default function DesignSystemPage() {
   return (
     <div className="container mx-auto py-12 max-w-6xl">
-      <h1 className="text-4xl font-semibold tracking-tight mb-2">Design System</h1>
+      <h1 className="text-4xl font-semibold tracking-tight mb-2"><T text={"Design System"} /></h1>
       <p className="text-muted-foreground">
-        Phase 71 — every primitive variant + every glass pattern. Living style guide.
+        <T text={"Phase 71 — every primitive variant + every glass pattern. Living style guide."} />
       </p>
 
       {/* ============ TOKENS ============ */}
-      <h2 className={sectionHeading}>1. Gradient Tokens</h2>
+      <h2 className={sectionHeading}><T text={"1. Gradient Tokens"} /></h2>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {gradientSwatches.map(({ name, className }) => (
           <div key={name} className="flex flex-col gap-2">
@@ -85,40 +87,40 @@ export default function DesignSystemPage() {
       </div>
 
       {/* ============ GLASS SURFACES ============ */}
-      <h2 className={sectionHeading}>2. Glass Surfaces (Card variants)</h2>
+      <h2 className={sectionHeading}><T text={"2. Glass Surfaces (Card variants)"} /></h2>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card variant="glass">
           <CardHeader>
-            <CardTitle>variant=&quot;glass&quot;</CardTitle>
-            <CardDescription>16px backdrop blur, subtle surface</CardDescription>
+            <CardTitle><T text={"variant=\"glass\""} /></CardTitle>
+            <CardDescription><T text={"16px backdrop blur, subtle surface"} /></CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Use for section panels, hover surfaces.
+            <T text={"Use for section panels, hover surfaces."} />
           </CardContent>
         </Card>
         <Card variant="glass-strong">
           <CardHeader>
-            <CardTitle>variant=&quot;glass-strong&quot;</CardTitle>
-            <CardDescription>24px blur, denser bg</CardDescription>
+            <CardTitle><T text={"variant=\"glass-strong\""} /></CardTitle>
+            <CardDescription><T text={"24px blur, denser bg"} /></CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Use for modal content, popovers, sidebars.
+            <T text={"Use for modal content, popovers, sidebars."} />
           </CardContent>
         </Card>
         <Card variant="stat">
           <CardHeader>
-            <CardTitle>variant=&quot;stat&quot;</CardTitle>
-            <CardDescription>3px gradient-brand top edge</CardDescription>
+            <CardTitle><T text={"variant=\"stat\""} /></CardTitle>
+            <CardDescription><T text={"3px gradient-brand top edge"} /></CardDescription>
           </CardHeader>
           <CardContent>
             <div className="font-mono text-3xl">$42,180</div>
-            <div className="text-xs text-emerald-400 mt-1">+12.4% vs last week</div>
+            <div className="text-xs text-emerald-400 mt-1"><T text={"+12.4% vs last week"} /></div>
           </CardContent>
         </Card>
       </div>
 
       {/* ============ BUTTONS ============ */}
-      <h2 className={sectionHeading}>3. Buttons (variant × size)</h2>
+      <h2 className={sectionHeading}><T text={"3. Buttons (variant × size)"} /></h2>
       <div className="space-y-4">
         {buttonVariants.map((variant) => (
           <div key={variant} className="flex flex-wrap items-center gap-3">
@@ -133,7 +135,7 @@ export default function DesignSystemPage() {
       </div>
 
       {/* ============ BADGES ============ */}
-      <h2 className={sectionHeading}>4. Badges</h2>
+      <h2 className={sectionHeading}><T text={"4. Badges"} /></h2>
       <div className="flex flex-wrap gap-2">
         {badgeVariants.map((v) => (
           <Badge key={v} variant={v}>
@@ -143,79 +145,79 @@ export default function DesignSystemPage() {
       </div>
 
       {/* ============ INPUT + TEXTAREA ============ */}
-      <h2 className={sectionHeading}>5. Input + Textarea (focused state)</h2>
+      <h2 className={sectionHeading}><T text={"5. Input + Textarea (focused state)"} /></h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
         <Input autoFocus placeholder="Focused input — gradient border + glow" />
         <Textarea placeholder="Click to focus the textarea" rows={3} />
       </div>
 
       {/* ============ TABS ============ */}
-      <h2 className={sectionHeading}>6. Tabs (default + line)</h2>
+      <h2 className={sectionHeading}><T text={"6. Tabs (default + line)"} /></h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <div>
-          <p className="text-xs text-muted-foreground mb-2">variant=&quot;default&quot;</p>
+          <p className="text-xs text-muted-foreground mb-2"><T text={"variant=\"default\""} /></p>
           <Tabs defaultValue="overview">
             <TabsList>
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="details">Details</TabsTrigger>
-              <TabsTrigger value="settings">Settings</TabsTrigger>
+              <TabsTrigger value="overview"><T text={"Overview"} /></TabsTrigger>
+              <TabsTrigger value="details"><T text={"Details"} /></TabsTrigger>
+              <TabsTrigger value="settings"><T text={"Settings"} /></TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="mt-3 text-sm text-muted-foreground">
-              Overview panel
+              <T text={"Overview panel"} />
             </TabsContent>
             <TabsContent value="details" className="mt-3 text-sm text-muted-foreground">
-              Details panel
+              <T text={"Details panel"} />
             </TabsContent>
             <TabsContent value="settings" className="mt-3 text-sm text-muted-foreground">
-              Settings panel
+              <T text={"Settings panel"} />
             </TabsContent>
           </Tabs>
         </div>
         <div>
-          <p className="text-xs text-muted-foreground mb-2">variant=&quot;line&quot; (gradient underline)</p>
+          <p className="text-xs text-muted-foreground mb-2"><T text={"variant=\"line\" (gradient underline)"} /></p>
           <Tabs defaultValue="estimate">
             <TabsList variant="line">
-              <TabsTrigger value="estimate">Estimate</TabsTrigger>
-              <TabsTrigger value="photos">Photos</TabsTrigger>
-              <TabsTrigger value="send">Send</TabsTrigger>
+              <TabsTrigger value="estimate"><T text={"Estimate"} /></TabsTrigger>
+              <TabsTrigger value="photos"><T text={"Photos"} /></TabsTrigger>
+              <TabsTrigger value="send"><T text={"Send"} /></TabsTrigger>
             </TabsList>
             <TabsContent value="estimate" className="mt-3 text-sm text-muted-foreground">
-              Estimate panel
+              <T text={"Estimate panel"} />
             </TabsContent>
             <TabsContent value="photos" className="mt-3 text-sm text-muted-foreground">
-              Photos panel
+              <T text={"Photos panel"} />
             </TabsContent>
             <TabsContent value="send" className="mt-3 text-sm text-muted-foreground">
-              Send panel
+              <T text={"Send panel"} />
             </TabsContent>
           </Tabs>
         </div>
       </div>
 
       {/* ============ DIALOG ============ */}
-      <h2 className={sectionHeading}>7. Dialog (glass-strong overlay)</h2>
+      <h2 className={sectionHeading}><T text={"7. Dialog (glass-strong overlay)"} /></h2>
       <Dialog>
         <DialogTrigger asChild>
-          <Button variant="outline">Open dialog</Button>
+          <Button variant="outline"><T text={"Open dialog"} /></Button>
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Confirm action</DialogTitle>
+            <DialogTitle><T text={"Confirm action"} /></DialogTitle>
             <DialogDescription>
-              Dialog content uses glass-strong + 24px backdrop blur. The overlay also blurs.
+              <T text={"Dialog content uses glass-strong + 24px backdrop blur. The overlay also blurs."} />
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="ghost">Cancel</Button>
+              <Button variant="ghost"><T text={"Cancel"} /></Button>
             </DialogClose>
-            <Button variant="primary">Confirm</Button>
+            <Button variant="primary"><T text={"Confirm"} /></Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ============ SKELETON ============ */}
-      <h2 className={sectionHeading}>8. Skeleton (brand-tinted shimmer)</h2>
+      <h2 className={sectionHeading}><T text={"8. Skeleton (brand-tinted shimmer)"} /></h2>
       <div className="max-w-md space-y-3">
         <Skeleton className="h-4 w-3/4" />
         <Skeleton className="h-4 w-full" />
@@ -223,25 +225,25 @@ export default function DesignSystemPage() {
       </div>
 
       {/* ============ PATTERNS ============ */}
-      <h2 className={sectionHeading}>9. Patterns (UI-SPEC catalog)</h2>
+      <h2 className={sectionHeading}><T text={"9. Patterns (UI-SPEC catalog)"} /></h2>
 
       {/* Pattern 1: Hero */}
       <div className="mt-6 mb-10">
-        <p className="text-xs text-muted-foreground mb-3">9.1 Hero zone (gradient-hero backdrop)</p>
+        <p className="text-xs text-muted-foreground mb-3"><T text={"9.1 Hero zone (gradient-hero backdrop)"} /></p>
         <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--glass-border)] px-8 py-16">
           <div className="absolute inset-0 gradient-hero -z-10" />
           <h3
             className="font-semibold tracking-tight"
             style={{ fontSize: "clamp(2.5rem, 6vw, 4.5rem)", lineHeight: 1.05 }}
           >
-            From job site to sent estimate in 5 minutes.
+            <T text={"From job site to sent estimate in 5 minutes."} />
           </h3>
           <p className="mt-4 text-muted-foreground max-w-xl">
-            Record audio, snap photos, and Xtimator does the rest.
+            <T text={"Record audio, snap photos, and Xtimator does the rest."} />
           </p>
           <div className="mt-6">
             <Button variant="primary" size="lg">
-              Get started <ArrowUpRight />
+              <T text={"Get started"} /> <ArrowUpRight />
             </Button>
           </div>
         </div>
@@ -249,7 +251,7 @@ export default function DesignSystemPage() {
 
       {/* Pattern 2: Stat card */}
       <div className="mb-10">
-        <p className="text-xs text-muted-foreground mb-3">9.2 Stat card</p>
+        <p className="text-xs text-muted-foreground mb-3"><T text={"9.2 Stat card"} /></p>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {[
             { label: "Revenue (30d)", value: "$42,180", delta: "+12.4%" },
@@ -275,14 +277,14 @@ export default function DesignSystemPage() {
       {/* Pattern 3: Modal — same as section 7 */}
       <div className="mb-10">
         <p className="text-xs text-muted-foreground mb-3">
-          9.3 Modal — see section 7 above.
+          <T text={"9.3 Modal — see section 7 above."} />
         </p>
       </div>
 
       {/* Pattern 4: Sidebar nav item */}
       <div className="mb-10">
         <p className="text-xs text-muted-foreground mb-3">
-          9.4 Side panel (SidePanelList; SidePanelColumn wraps it as a collapsible desktop column and SidePanelMobilePicker opens it as a bottom sheet on phones)
+          <T text={"9.4 Side panel (SidePanelList; SidePanelColumn wraps it as a collapsible desktop column and SidePanelMobilePicker opens it as a bottom sheet on phones)"} />
         </p>
         <div className="w-56 rounded-md border border-[var(--glass-border)] p-2">
           <SidePanelList
@@ -304,37 +306,37 @@ export default function DesignSystemPage() {
 
       {/* Pattern 5: Toast */}
       <div className="mb-10">
-        <p className="text-xs text-muted-foreground mb-3">9.5 Toast (glass + colored left border)</p>
+        <p className="text-xs text-muted-foreground mb-3"><T text={"9.5 Toast (glass + colored left border)"} /></p>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => toast.success("Estimate saved")}>
-            Success toast
+            <T text={"Success toast"} />
           </Button>
           <Button variant="outline" onClick={() => toast.error("Failed to save")}>
-            Error toast
+            <T text={"Error toast"} />
           </Button>
           <Button variant="outline" onClick={() => toast.warning("Trial expiring soon")}>
-            Warning toast
+            <T text={"Warning toast"} />
           </Button>
           <Button variant="outline" onClick={() => toast.info("New version available")}>
-            Info toast
+            <T text={"Info toast"} />
           </Button>
         </div>
       </div>
 
       {/* Pattern 6: Empty state */}
       <div className="mb-10">
-        <p className="text-xs text-muted-foreground mb-3">9.6 Empty state</p>
+        <p className="text-xs text-muted-foreground mb-3"><T text={"9.6 Empty state"} /></p>
         <Card variant="glass">
           <CardContent className="flex flex-col items-center text-center py-12">
             <div className="size-12 rounded-full gradient-brand flex items-center justify-center text-white">
               <Inbox className="size-6" />
             </div>
-            <h3 className="mt-4 text-lg font-semibold">No estimates yet</h3>
+            <h3 className="mt-4 text-lg font-semibold"><T text={"No estimates yet"} /></h3>
             <p className="mt-1 text-sm text-muted-foreground max-w-sm">
-              Create your first estimate to see it here. It takes 5 minutes from audio to sent PDF.
+              <T text={"Create your first estimate to see it here. It takes 5 minutes from audio to sent PDF."} />
             </p>
             <div className="mt-6">
-              <Button variant="primary">Create estimate</Button>
+              <Button variant="primary"><T text={"Create estimate"} /></Button>
             </div>
           </CardContent>
         </Card>
@@ -343,41 +345,41 @@ export default function DesignSystemPage() {
       {/* Pattern 7: Loading skeleton — same as section 8 */}
       <div className="mb-10">
         <p className="text-xs text-muted-foreground mb-3">
-          9.7 Loading skeleton — see section 8 above.
+          <T text={"9.7 Loading skeleton — see section 8 above."} />
         </p>
       </div>
 
       {/* Pattern 8: Tier cards */}
       <div className="mb-10">
-        <p className="text-xs text-muted-foreground mb-3">9.8 Tier cards (escalating gradient)</p>
+        <p className="text-xs text-muted-foreground mb-3"><T text={"9.8 Tier cards (escalating gradient)"} /></p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card variant="glass">
             <CardHeader>
-              <CardTitle>Free</CardTitle>
-              <CardDescription>3 estimates / month</CardDescription>
+              <CardTitle><T text={"Free"} /></CardTitle>
+              <CardDescription><T text={"3 estimates / month"} /></CardDescription>
             </CardHeader>
             <CardContent>
               <div className="font-mono text-3xl">$0</div>
             </CardContent>
             <CardFooter>
               <Button variant="outline" className="w-full">
-                Current plan
+                <T text={"Current plan"} />
               </Button>
             </CardFooter>
           </Card>
           <Card variant="stat">
             <CardHeader>
               <CardTitle>
-                Pro <Badge variant="brand" className="ml-2">Most popular</Badge>
+                <T text={"Pro"} /> <Badge variant="brand" className="ml-2"><T text={"Most popular"} /></Badge>
               </CardTitle>
-              <CardDescription>Unlimited estimates</CardDescription>
+              <CardDescription><T text={"Unlimited estimates"} /></CardDescription>
             </CardHeader>
             <CardContent>
               <div className="font-mono text-3xl">$29<span className="text-sm text-muted-foreground">/mo</span></div>
             </CardContent>
             <CardFooter>
               <Button variant="primary" className="w-full">
-                Upgrade to Pro
+                <T text={"Upgrade to Pro"} />
               </Button>
             </CardFooter>
           </Card>
@@ -386,15 +388,15 @@ export default function DesignSystemPage() {
             className="relative overflow-hidden before:content-[''] before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-[image:var(--gradient-premium)] before:rounded-t-[var(--radius-lg)]"
           >
             <CardHeader>
-              <CardTitle>Business</CardTitle>
-              <CardDescription>Teams + branding + SSO</CardDescription>
+              <CardTitle><T text={"Business"} /></CardTitle>
+              <CardDescription><T text={"Teams + branding + SSO"} /></CardDescription>
             </CardHeader>
             <CardContent>
               <div className="font-mono text-3xl">$99<span className="text-sm text-muted-foreground">/mo</span></div>
             </CardContent>
             <CardFooter>
               <Button variant="premium" className="w-full">
-                Talk to sales
+                <T text={"Talk to sales"} />
               </Button>
             </CardFooter>
           </Card>

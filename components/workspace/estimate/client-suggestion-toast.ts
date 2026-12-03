@@ -1,9 +1,11 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import { toast } from 'sonner'
 
 import { linkProjectToClient, unlinkProjectFromClient } from '@/lib/actions/project'
+import type { UiTranslate } from '@/lib/i18n/translator'
 
 export type ClientSuggestion = {
   detectedName: string
@@ -50,26 +52,28 @@ export function showClientSuggestionToast({
   projectId,
   router,
   suggestion,
+  t,
 }: {
   projectId: string
   router: AppRouterInstance
   suggestion: ClientSuggestion | null
+  t: UiTranslate
 }) {
   if (!suggestion) return
 
   // Auto-link succeeded server-side — show informative toast with Undo
   if (suggestion.autoLinked && suggestion.matchedClientId) {
-    toast(`Client auto-linked: ${suggestion.matchedClientName ?? suggestion.detectedName}`, {
-      description: `Detected from audio: "${suggestion.detectedName}"`,
+    toast(localizedNotice(t, 'Client auto-linked: {name}', { name: suggestion.matchedClientName ?? suggestion.detectedName }), {
+      description: localizedNotice(t, 'Detected from audio: "{name}"', { name: suggestion.detectedName }),
       action: {
-        label: 'Undo',
+        label: localizedNotice(t, 'Undo'),
         onClick: async () => {
           const result = await unlinkProjectFromClient(projectId)
           if ('error' in result) {
-            toast.error(result.error)
+            toast.error(localizedNotice(t, result.error ?? 'Failed to unlink client. Please try again.'))
             return
           }
-          toast.success('Client unlinked')
+          toast.success(localizedNotice(t, 'Client unlinked'))
           router.refresh()
         },
       },
@@ -79,17 +83,17 @@ export function showClientSuggestionToast({
 
   // Match exists but auto-link failed (e.g. server update errored) — fallback to manual Link
   if (suggestion.matchedClientId) {
-    toast(`Detected client: ${suggestion.detectedName}`, {
-      description: `Match found: ${suggestion.matchedClientName ?? suggestion.detectedName}`,
+    toast(localizedNotice(t, 'Detected client: {name}', { name: suggestion.detectedName }), {
+      description: localizedNotice(t, 'Match found: {name}', { name: suggestion.matchedClientName ?? suggestion.detectedName }),
       action: {
-        label: 'Link',
+        label: localizedNotice(t, 'Link'),
         onClick: async () => {
           const result = await linkProjectToClient(projectId, suggestion.matchedClientId!)
           if ('error' in result) {
-            toast.error(result.error)
+            toast.error(localizedNotice(t, result.error ?? 'Failed to link client. Please try again.'))
             return
           }
-          toast.success('Client linked successfully')
+          toast.success(localizedNotice(t, 'Client linked successfully'))
           router.refresh()
         },
       },
@@ -98,10 +102,10 @@ export function showClientSuggestionToast({
   }
 
   // No match — review existing clients (unchanged)
-  toast(`Detected client: ${suggestion.detectedName}`, {
-    description: 'No existing client matched this name.',
+  toast(localizedNotice(t, 'Detected client: {name}', { name: suggestion.detectedName }), {
+    description: localizedNotice(t, 'No existing client matched this name.'),
     action: {
-      label: 'Review',
+      label: localizedNotice(t, 'Review'),
       onClick: () => router.push('/clients'),
     },
   })

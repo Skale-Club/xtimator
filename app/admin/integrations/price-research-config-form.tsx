@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { SettingsSaveBar } from '@/components/settings/settings-ui'
@@ -29,9 +31,9 @@ export function PriceResearchConfigForm({ current }: Props) {
       const res = await setPriceResearchSource({ enabled, source, engine })
       if (res.ok) {
         setSaved({ enabled, source, engine })
-        toast.success(res.message ?? t('Saved'))
+        toast.success(localizedNotice(t, 'Saved'))
       } else {
-        toast.error(res.message)
+        toast.error(localizedNotice(t, pickUiError(res.message, ['Invalid source', 'Invalid engine'], 'Something went wrong. Please try again.')))
       }
     })
   }

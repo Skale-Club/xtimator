@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
@@ -47,11 +48,11 @@ export function ClientDetailActions({ client, companyId }: ClientDetailActionsPr
     startTransition(async () => {
       const result = await deleteClientAction(client.id)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         setDeleteDialogOpen(false)
         return
       }
-      toast.success(`"${client.name}" deleted`)
+      toast.success(localizedNotice(t, '"{name}" deleted', { name: client.name }))
       router.push('/clients')
     })
   }

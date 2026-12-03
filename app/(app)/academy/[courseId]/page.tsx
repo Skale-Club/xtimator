@@ -6,10 +6,9 @@ import { getCourse } from '@/lib/academy/catalog'
 import { getUserProgress, summariseCourse } from '@/lib/academy/progress'
 import { LessonList } from '@/components/academy/lesson-list'
 import { T } from '@/components/i18n/t'
+import { CourseLanguageNotice } from '@/components/academy/course-language-notice'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-
-export const metadata = { title: 'Academy' }
+import { CourseProgress } from '@/components/academy/course-progress'
 
 export default async function AcademyCoursePage({
   params,
@@ -36,8 +35,9 @@ export default async function AcademyCoursePage({
       </Link>
 
       <header className="space-y-3">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{course.title}</h1>
-        {course.description && <p className="text-muted-foreground">{course.description}</p>}
+        <CourseLanguageNotice language={course.language} />
+        <h1 lang={course.language} className="text-2xl font-semibold tracking-tight md:text-3xl">{course.title}</h1>
+        {course.description && <p lang={course.language} className="text-muted-foreground">{course.description}</p>}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="tabular-nums">
@@ -45,7 +45,7 @@ export default async function AcademyCoursePage({
             </span>
             <span className="tabular-nums">{summary.percent}%</span>
           </div>
-          <Progress value={summary.percent} aria-label="Course progress" />
+          <CourseProgress value={summary.percent} />
         </div>
         {target && (
           <Button variant="primary" asChild>

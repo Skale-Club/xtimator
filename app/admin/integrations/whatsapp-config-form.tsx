@@ -1,5 +1,10 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { Input } from '@/components/ui/input'
 import { SettingsSaveBar } from '@/components/settings/settings-ui'
@@ -18,6 +23,7 @@ export function WhatsAppConfigForm({
   currentWabaId,
   currentDisplayNumber = '',
 }: WhatsAppConfigFormProps) {
+  const { t } = useTranslation()
   const [phoneNumberId, setPhoneNumberId] = useState(currentPhoneNumberId)
   const [wabaId, setWabaId] = useState(currentWabaId)
   const [displayNumber, setDisplayNumber] = useState(currentDisplayNumber)
@@ -36,10 +42,10 @@ export function WhatsAppConfigForm({
     startTransition(async () => {
       const result = await saveWhatsAppConfig({ phoneNumberId, wabaId, displayNumber })
       if (!result.ok) {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Display number must be in E.164 format (e.g. +15551234567)'], 'Something went wrong. Please try again.')))
       } else {
         setSaved({ phoneNumberId, wabaId, displayNumber })
-        toast.success('WhatsApp config saved.')
+        toast.success(localizedNotice(t, 'WhatsApp config saved.'))
       }
     })
   }
@@ -47,15 +53,14 @@ export function WhatsAppConfigForm({
   return (
     <div className="rounded-lg border border-border bg-card/40 p-4 md:p-6 space-y-4">
       <div>
-        <h3 className="text-sm font-semibold">WhatsApp Platform Config</h3>
+        <h3 className="text-sm font-semibold"><T text={"WhatsApp Platform Config"} /></h3>
         <p className="text-sm text-muted-foreground mt-1">
-          Phone Number ID and WhatsApp Business Account ID from the Meta Business dashboard.
-          These are non-secret identifiers required for sending messages.
+          <T text={"Phone Number ID and WhatsApp Business Account ID from the Meta Business dashboard. These are non-secret identifiers required for sending messages."} />
         </p>
       </div>
       <div className="grid gap-6 sm:grid-cols-2 max-w-2xl">
         <div className="grid gap-2">
-          <Label htmlFor="wa-phone-number-id">Phone Number ID</Label>
+          <Label htmlFor="wa-phone-number-id"><T text={"Phone Number ID"} /></Label>
           <Input
             id="wa-phone-number-id"
             value={phoneNumberId}
@@ -65,7 +70,7 @@ export function WhatsAppConfigForm({
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="wa-waba-id">WhatsApp Business Account ID</Label>
+          <Label htmlFor="wa-waba-id"><T text={"WhatsApp Business Account ID"} /></Label>
           <Input
             id="wa-waba-id"
             value={wabaId}
@@ -75,7 +80,7 @@ export function WhatsAppConfigForm({
           />
         </div>
         <div className="grid gap-2 sm:col-span-2">
-          <Label htmlFor="wa-display-number">Display Number (E.164)</Label>
+          <Label htmlFor="wa-display-number"><T text={"Display Number (E.164)"} /></Label>
           <Input
             id="wa-display-number"
             value={displayNumber}
@@ -84,7 +89,7 @@ export function WhatsAppConfigForm({
             disabled={isPending}
           />
           <p className="text-xs text-muted-foreground">
-            The platform WhatsApp number owners message. This powers click-to-chat links on onboarding and in welcome emails.
+            <T text={"The platform WhatsApp number owners message. This powers click-to-chat links on onboarding and in welcome emails."} />
           </p>
         </div>
       </div>

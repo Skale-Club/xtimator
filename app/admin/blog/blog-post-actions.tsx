@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -19,10 +21,10 @@ export function BlogPostActions({ id, status }: BlogPostActionsProps) {
     startTransition(async () => {
       const result = await togglePostStatus(id, status)
       if (result.ok) {
-        toast.success(status === 'draft' ? t('Post published.') : t('Post moved to draft.'))
+        toast.success(status === 'draft' ? localizedNotice(t, 'Post published.') : localizedNotice(t, 'Post moved to draft.'))
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
       }
     })
   }
@@ -32,10 +34,10 @@ export function BlogPostActions({ id, status }: BlogPostActionsProps) {
     startTransition(async () => {
       const result = await deletePost(id)
       if (result.ok) {
-        toast.success(t('Post deleted.'))
+        toast.success(localizedNotice(t, 'Post deleted.'))
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
       }
     })
   }

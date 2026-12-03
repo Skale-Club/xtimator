@@ -1,10 +1,12 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { TierCard, type Tier } from './tier-card'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { formatUsd } from '@/lib/billing/format-usd'
 import { filterPlanBullets } from '@/lib/billing/plan-bullets'
 import { SettingsCard } from '@/components/settings/settings-ui'
@@ -131,6 +133,8 @@ const TIERS: Array<{
   },
 ]
 
+const PRODUCT_FEATURES = [...TIERS.flatMap(tier => tier.features), PRO_SCOPE_BULLET, PRO_TOPUP_BULLET]
+
 export function TierCardsGrid({
   currentTier,
   annualPrices,
@@ -159,12 +163,12 @@ export function TierCardsGrid({
       })
       const data = await res.json()
       if (!res.ok || !data.url) {
-        toast.error(data.error ? t(data.error) : t('Could not start checkout. Please try again.'))
+        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start checkout. Please try again.')))
         return
       }
       window.location.href = data.url
     } catch {
-      toast.error(t('Could not start checkout. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not start checkout. Please try again.'))
     } finally {
       setLoading(null)
     }
@@ -179,12 +183,12 @@ export function TierCardsGrid({
       const res = await fetch('/api/billing/create-portal-session', { method: 'POST' })
       const data = await res.json()
       if (!res.ok || !data.url) {
-        toast.error(data.error ? t(data.error) : t('Could not open subscription portal. Please try again.'))
+        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not open subscription portal. Please try again.')))
         return
       }
       window.location.href = data.url
     } catch {
-      toast.error(t('Could not open subscription portal. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not open subscription portal. Please try again.'))
     } finally {
       setLoading(null)
     }
@@ -269,7 +273,10 @@ export function TierCardsGrid({
                   ...(configured.includes(PRO_TOPUP_BULLET) ? [] : [PRO_TOPUP_BULLET]),
                 ]
               : configured
-          const shownFeatures = filterPlanBullets(features)
+          const shownFeatures = filterPlanBullets(features).map(feature => {
+            const source = PRODUCT_FEATURES.find(productFeature => productFeature === feature)
+            return source ? t(source) : feature
+          })
           // Free card is a portal-only downgrade path for paid users — render it
           // disabled (it never had a checkout wire-up; onSelect returns early)
           // so it doesn't read as an enabled no-op.
@@ -289,24 +296,25 @@ export function TierCardsGrid({
             isCurrentTier && !sameInterval && currentInterval !== undefined && !isPendingCancelCurrent
           const current = isCurrentTier && sameInterval && !isPendingCancelCurrent
 
+          const plan = t(tierItem.name)
           const ctaLabel =
             loading === tierItem.tier
-              ? 'Redirecting…'
+              ? t('Redirecting…')
               : tierItem.tier === 'free'
                 ? freeDisabledForPaid
-                  ? 'Downgrade via portal'
-                  : 'Get started'
+                  ? t('Downgrade via portal')
+                  : t('Get started')
                 : isPendingCancelCurrent
-                  ? 'Resume subscription'
+                  ? t('Resume subscription')
                   : isIntervalSwitch
                     ? billingInterval === 'year'
-                      ? 'Switch to annual'
-                      : 'Switch to monthly'
+                      ? t('Switch to annual')
+                      : t('Switch to monthly')
                     : ranksAbove
-                      ? `Switch to ${tierItem.name}`
+                      ? t('Switch to {plan}', { plan })
                       : isPaidUser
-                        ? `Upgrade to ${tierItem.name}`
-                        : `Subscribe to ${tierItem.name}`
+                        ? t('Upgrade to {plan}', { plan })
+                        : t('Subscribe to {plan}', { plan })
 
           return (
             <TierCard

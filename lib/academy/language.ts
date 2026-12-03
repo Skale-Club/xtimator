@@ -1,14 +1,12 @@
 import type { AcademyCourse } from './types'
+import { DEFAULT_UI_LANGUAGE, parseUiLanguage } from '@/lib/i18n/locale-config'
 
 /** Academy content languages, in display order. */
 export const ACADEMY_LANGUAGES = ['en', 'pt', 'es'] as const
 export type AcademyLanguage = (typeof ACADEMY_LANGUAGES)[number]
 
-/** Interface language mirrored from the client (the app keeps it in localStorage); the only language control. */
-export const ACADEMY_UI_LANG_COOKIE = 'academy_ui_lang'
-
 export function isAcademyLanguage(value: unknown): value is AcademyLanguage {
-  return typeof value === 'string' && (ACADEMY_LANGUAGES as readonly string[]).includes(value)
+  return parseUiLanguage(value) !== null
 }
 
 /** Notion `Language` select option -> code. Empty or unknown means English. */
@@ -61,5 +59,5 @@ export function resolveCatalogForLanguage(
 
 /** The requested Academy language is the interface language, else English. */
 export function pickRequestedLanguage(ui: string | null | undefined): AcademyLanguage {
-  return isAcademyLanguage(ui) ? ui : 'en'
+  return parseUiLanguage(ui) ?? DEFAULT_UI_LANGUAGE
 }

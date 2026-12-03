@@ -123,10 +123,10 @@ export default async function ClientActionsPage({
           variant="glass"
           className="border-l-[3px] border-l-[hsl(var(--destructive))] p-4 text-sm text-destructive"
         >
-          {ERROR_TEXT[errorCode] ? (
+          {Object.hasOwn(ERROR_TEXT, errorCode) ? (
             <T text={ERROR_TEXT[errorCode]} />
           ) : (
-            <T text={`Connection failed: ${errorCode}`} />
+            <T>Could not connect Stripe. Please try again.</T>
           )}
         </Card>
       )}

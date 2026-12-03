@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useTransition } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -44,9 +45,9 @@ export function EstimateTemplateForm({ company }: EstimateTemplateFormProps) {
         signature: values.signature || null,
       })
       if ('error' in result) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success(t('Template saved.'))
+        toast.success(localizedNotice(t, 'Template saved.'))
         form.reset(values)
         router.refresh()
       }

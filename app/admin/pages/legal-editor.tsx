@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -42,10 +44,10 @@ export function LegalEditor({ page }: LegalEditorProps) {
     startTransition(async () => {
       const result = await saveLegalPage(page.id, values)
       if (result.ok) {
-        toast.success(t('Legal page saved.'))
+        toast.success(localizedNotice(t, 'Legal page saved.'))
         form.reset(values)
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Invalid page id.', 'Validation failed'], 'Something went wrong. Please try again.')))
       }
     })
   }
