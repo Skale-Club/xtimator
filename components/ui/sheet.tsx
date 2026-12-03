@@ -11,6 +11,7 @@ import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { useDrawerMotion } from "@/components/ui/use-drawer-motion"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -60,6 +61,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const motion = useDrawerMotion(props)
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -79,6 +81,7 @@ function SheetContent({
           className
         )}
         {...props}
+        {...motion}
       >
         {children}
         {showCloseButton && (

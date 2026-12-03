@@ -12,6 +12,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { useDrawerMotion } from "@/components/ui/use-drawer-motion"
 
 function Dialog({
   ...props
@@ -61,6 +62,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const motion = useDrawerMotion(props)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -74,6 +76,7 @@ function DialogContent({
           className
         )}
         {...props}
+        {...motion}
       >
         {children}
         {/* The X is a 16px icon; the invisible ::before extends its hit area

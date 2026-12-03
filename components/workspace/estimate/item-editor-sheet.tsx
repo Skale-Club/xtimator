@@ -84,6 +84,13 @@ export function ItemEditorSheet({
   priceBookItems = [],
 }: ItemEditorSheetProps): JSX.Element {
   const { t } = useTranslation()
+  // Radix retains the surface during its exit. Keep its last item and stable
+  // editor identity too, so dismissing never collapses into an empty shell.
+  const [lastEditor, setLastEditor] = useState({ item, editorKey, isNew })
+  if (item && (lastEditor.item !== item || lastEditor.editorKey !== editorKey || lastEditor.isNew !== isNew)) {
+    setLastEditor({ item, editorKey, isNew })
+  }
+  const visibleEditor = item ? { item, editorKey, isNew } : lastEditor
 
   return (
     <Sheet open={item !== null} onOpenChange={(open) => { if (!open) onClose() }}>
@@ -109,13 +116,13 @@ export function ItemEditorSheet({
             ?.focus()
         }}
       >
-        {item && (
+        {visibleEditor.item && (
           <ItemEditorBody
             // Remount per item so local UI state (More options, Other unit)
             // never leaks from one item to the next (see editorKey).
-            key={editorKey ?? item.id}
-            item={item}
-            isNew={isNew}
+            key={visibleEditor.editorKey ?? visibleEditor.item.id}
+            item={visibleEditor.item}
+            isNew={visibleEditor.isNew}
             onClose={onClose}
             onUpdate={onUpdate}
             onSelectPriceBookItem={onSelectPriceBookItem}

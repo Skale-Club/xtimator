@@ -2,19 +2,18 @@
 
 // One bottom sheet for the whole app: a Radix dialog that is a sheet pinned to
 // the bottom on phones (< sm) and a centred card from sm up, with a grab handle
-// that really drags. Pull the handle (or any element marked data-sheet-drag,
-// usually the header) up and the sheet grows taller, up to its max-height; it
-// never leaves the bottom edge. Pull it down and it shrinks back to the height
-// it opened at, then follows the finger down; let go past ~30% of its height,
+// that really drags. Pull the handle or the body at its scroll top and the sheet
+// grows taller, up to its max-height, while pinned to the bottom edge. Pull it
+// down and it first shrinks to its natural height, then follows the finger
+// down. Let go past ~30% of its height,
 // or flick it down, and it closes. Otherwise it springs back.
 //
 // The drag closes through a hidden Radix Close button, so it goes through the
 // caller's onOpenChange exactly like the X or Escape: a caller that refuses to
 // close (a pending save, a confirm step) keeps the sheet, which springs back.
 //
-// No dependency: vaul (the usual choice) is marked unmaintained. Plain pointer
-// events; the sheet moves with an inline transform, which stacks with the
-// Tailwind `translate` property the layout classes use.
+// Pointer moves update the DOM once per frame. A single position covers both
+// resizing above the natural height and translating below it.
 
 import * as React from 'react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
@@ -22,6 +21,13 @@ import { X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { DialogContent } from '@/components/ui/dialog'
+import {
+  animateDrawerSpring,
+  DRAWER_DRAG_SLOP,
+  DRAWER_REDUCED_MOTION_QUERY,
+  getDrawerScrollers,
+  isDrawerControl,
+} from '@/lib/ui/drawer-motion'
 
 /** Surface shared by every bottom sheet (no glass: blur inside a tall
  *  scrolling surface froze phones). */
@@ -31,15 +37,13 @@ export const BOTTOM_SHEET_SURFACE =
 /** Phones: full width, pinned to the bottom, square bottom corners, safe area,
  *  slides up on open. */
 export const BOTTOM_SHEET_PHONE =
-  'top-auto bottom-0 left-0 max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-t-[28px] rounded-b-none pb-[env(safe-area-inset-bottom)] max-sm:motion-safe:animate-[bottom-sheet-in_280ms_cubic-bezier(0.32,0.72,0,1)]'
+  'top-auto bottom-0 left-0 max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-t-[28px] rounded-b-none pb-[env(safe-area-inset-bottom)]'
 
 /** sm and up: centred card. The caller adds its own sm:max-w-[…]. */
 export const BOTTOM_SHEET_DESKTOP =
   'sm:top-[50%] sm:bottom-auto sm:left-[50%] sm:max-h-[85dvh] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-[28px] sm:pb-0'
 
 const PHONE_QUERY = '(max-width: 639px)'
-/** Elements inside a drag area that keep their own tap (they never start a drag). */
-const INTERACTIVE = 'button, a, input, textarea, select, label, [role="button"], [role="combobox"], [role="switch"], [role="radio"], [contenteditable="true"]'
 
 type BottomSheetContentProps = React.ComponentProps<typeof DialogContent> & {
   /** Desktop width, e.g. "sm:max-w-[560px]". */
@@ -48,7 +52,8 @@ type BottomSheetContentProps = React.ComponentProps<typeof DialogContent> & {
 
 /**
  * Drop-in for DialogContent: bottom sheet on phones, centred card from sm up,
- * with the drag handle on top. Mark the header `data-sheet-drag` so it drags too.
+ * with the drag handle on top. Mark the header `data-sheet-drag` to give it
+ * the handle's direct drag behavior.
  */
 export function BottomSheetContent({
   className,
@@ -135,198 +140,413 @@ export function SheetGrabber({ className, alwaysVisible = false }: { className?:
 }
 
 
-/** Animation shared by the spring-back, the snap and the close slide. */
-const SHEET_EASE = '220ms cubic-bezier(0.32,0.72,0,1)'
-/** Below this speed (px/ms) a release is a placement, above it a flick. */
-const FLICK_VELOCITY = 0.5
+const FLICK_SPEED = 500 // pixels per second
+const VELOCITY_WINDOW_MS = 80
+
+type DragInput = { source: 'pointer' | 'touch'; id: number }
+type BodyStart = DragInput & { target: Element; x: number; y: number; time: number }
+
+function getAnimatedOffset(sheet: HTMLElement) {
+  const transform = window.getComputedStyle(sheet).transform
+  const matrix = transform.match(/^matrix(3d)?\((.+)\)$/)
+  if (!matrix) return 0
+  const y = Number(matrix[2].split(',')[matrix[1] ? 13 : 5])
+  return Number.isFinite(y) ? Math.max(0, y) : 0
+}
 
 /**
- * The gesture behind the handle (phones only).
- *
- * The sheet stays pinned to the bottom of the screen; it never moves up.
- *  - Pulling up makes it taller, up to its own CSS max-height (92dvh, or the
- *    area the keyboard leaves visible). The height asked for is written to
- *    --sheet-h with [data-sheet-resized]; globals.css turns that into a
- *    clamped min-height, so the content can still grow past it and the cap
- *    follows the keyboard and rotation without any code.
- *  - Its natural height (what it opens at) is the floor. Pulling down from a
- *    taller sheet shrinks it to that floor first; past the floor the sheet
- *    slides down and closes after ~30% of its height or a flick.
- *  - Released between the floor and the cap it stays where it was left; a
- *    flick up goes to the cap and a flick down back to the floor.
+ * Position is the distance of the sheet's top from its natural resting point.
+ * Negative positions expand from the bottom edge. Positive positions slide
+ * the natural-height sheet down. That shared coordinate keeps the gesture
+ * continuous across the natural height and when a settling spring is grabbed.
  */
 function useSheetDrag(
   zoneRef: React.RefObject<HTMLDivElement | null>,
   closeRef: React.RefObject<HTMLButtonElement | null>,
 ) {
   React.useEffect(() => {
-    const zone = zoneRef.current
-    const sheet = zone?.closest<HTMLElement>('[role="dialog"]')
-    if (!zone || !sheet || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const node = zoneRef.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!node || typeof window.matchMedia !== 'function') return
+    const sheet = node
     const phone = window.matchMedia(PHONE_QUERY)
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const reduceMotion = window.matchMedia(DRAWER_REDUCED_MOTION_QUERY)
+    const viewport = window.visualViewport
 
-    let pointerId: number | null = null
+    let input: DragInput | null = null
+    let bodyStart: BodyStart | null = null
+    let bodyScroller: HTMLElement | null = null
     let startY = 0
-    let startHeight = 0 // rendered height when the drag began
-    let natural = 0 // height the content asks for (the floor)
-    let cap = 0 // the sheet's max-height in px (the ceiling)
-    let height = 0 // height asked for right now (>= natural)
-    let offset = 0 // slide down below the floor, px (>= 0)
+    let startPosition = 0
     let lastY = 0
-    let lastT = 0
-    let velocity = 0 // px per ms, positive = down
-    let frame = 0
+    let lastTime = 0
+    let velocity = 0
+    let natural = 0
+    let cap = 0
+    let position = 0
+    let offset = 0
+    let pendingPosition = 0
+    let pendingScroll = 0
+    let scrollAtCap = false
+    let dragFrame: number | null = null
+    let settleTarget: number | null = null
+    let cancelSpring: (() => void) | null = null
 
-    const animate = (on: boolean) => {
-      sheet.style.transition = on && !reduceMotion.matches ? `transform ${SHEET_EASE}, min-height ${SHEET_EASE}` : 'none'
+    const isOpen = () => sheet.dataset.state === 'open'
+    const readHeight = () => sheet.getBoundingClientRect().height || sheet.offsetHeight
+    const currentOffset = () => sheet.hasAttribute('data-drawer-interacted') ? offset : getAnimatedOffset(sheet)
+    const hasSelection = () => window.getSelection()?.isCollapsed === false
+
+    function owns(source: DragInput['source'], id: number) {
+      return input?.source === source && input.id === id
     }
 
-    function applyHeight(px: number) {
-      if (px > natural + 0.5) {
-        sheet!.style.setProperty('--sheet-h', `${Math.round(px)}px`)
-        sheet!.setAttribute('data-sheet-resized', '')
-      } else {
-        sheet!.style.removeProperty('--sheet-h')
-        sheet!.removeAttribute('data-sheet-resized')
-      }
+    function clearHeight() {
+      sheet.style.removeProperty('--sheet-h')
+      sheet.removeAttribute('data-sheet-resized')
     }
 
-    function applyOffset(px: number) {
-      sheet!.style.transform = px > 0 ? `translate3d(0, ${px}px, 0)` : ''
-    }
-
-    function flush() {
-      if (frame) window.cancelAnimationFrame(frame)
-      frame = 0
-      applyHeight(height)
-      applyOffset(offset)
-    }
-
-    // At most one style write per frame while the finger moves.
-    function schedule() {
-      if (typeof window.requestAnimationFrame !== 'function') return flush()
-      if (!frame) frame = window.requestAnimationFrame(flush)
-    }
-
-    /** The height the content asks for: measured without the resize, in one
-     *  synchronous layout (no paint in between, so nothing flickers). */
-    function measureNatural(): number {
-      const resized = sheet!.hasAttribute('data-sheet-resized')
-      if (resized) sheet!.removeAttribute('data-sheet-resized')
-      const h = sheet!.offsetHeight
-      if (resized) sheet!.setAttribute('data-sheet-resized', '')
-      return h
-    }
-
-    function measureCap(): number {
-      const max = Number.parseFloat(window.getComputedStyle(sheet!).maxHeight)
-      return Number.isFinite(max) && max > 0 ? max : window.innerHeight
-    }
-
-    function onDown(e: PointerEvent) {
-      if (!phone.matches || pointerId !== null) return
-      if (e.pointerType === 'mouse' && e.button !== 0) return
-      const target = e.target as Element | null
-      const area = target?.closest('[data-sheet-drag]')
-      if (!area || !sheet!.contains(area)) return
-      // A button inside the header keeps its tap; the handle itself always drags.
-      if (!target!.closest('[data-sheet-grabber]') && target!.closest(INTERACTIVE)) return
-      pointerId = e.pointerId
-      startY = lastY = e.clientY
-      lastT = e.timeStamp
-      velocity = 0
-      offset = 0
-      natural = measureNatural()
-      startHeight = sheet!.offsetHeight
-      cap = Math.max(measureCap(), natural)
-      height = Math.max(startHeight, natural)
-      animate(false)
-      try { sheet!.setPointerCapture(e.pointerId) } catch { /* not capturable: drag still works while over the sheet */ }
-    }
-
-    function onMove(e: PointerEvent) {
-      if (e.pointerId !== pointerId) return
-      const dy = e.clientY - startY
-      const wanted = startHeight - dy
-      if (wanted >= natural) {
-        height = Math.min(wanted, cap)
-        offset = 0
-      } else {
-        height = natural
-        offset = natural - wanted
-      }
-      const dt = e.timeStamp - lastT
-      if (dt > 0) velocity = (e.clientY - lastY) / dt
-      lastY = e.clientY
-      lastT = e.timeStamp
-      if (Math.abs(dy) > 2) e.preventDefault()
-      schedule()
-    }
-
-    function onUp(e: PointerEvent) {
-      if (e.pointerId !== pointerId) return
-      pointerId = null
-      try { sheet!.releasePointerCapture(e.pointerId) } catch { /* already released */ }
-      flush()
-
-      // Below the floor: the close gesture.
+    function applyOffset(next: number) {
+      offset = next
       if (offset > 0) {
-        const shouldClose = offset > Math.min(natural * 0.3, 180) || (velocity > FLICK_VELOCITY && offset > 24)
-        animate(true)
-        if (!shouldClose) {
-          offset = 0
-          applyOffset(0)
-          return
-        }
-        applyOffset(natural + 32)
-        window.setTimeout(() => {
-          closeRef.current?.click()
-          // The caller may refuse to close (pending work, a confirm step): bring
-          // the sheet back if it is still on screen a moment later.
-          window.setTimeout(() => {
-            if (sheet!.isConnected) { offset = 0; applyOffset(0) }
-          }, 120)
-        }, reduceMotion.matches ? 0 : 180)
+        sheet.style.transform = 'translate3d(0, ' + offset + 'px, 0)'
+        sheet.style.setProperty('--drawer-dismiss-offset', offset + 'px')
+      } else {
+        sheet.style.removeProperty('transform')
+        sheet.style.removeProperty('--drawer-dismiss-offset')
+      }
+    }
+
+    function applyPosition(next: number) {
+      position = next
+      if (position < 0) {
+        sheet.style.setProperty('--sheet-h', natural - position + 'px')
+        sheet.setAttribute('data-sheet-resized', '')
+      } else {
+        clearHeight()
+      }
+      applyOffset(Math.max(0, position))
+    }
+
+    /** Measure the content without its user-set minimum, before the next paint. */
+    function measureNatural() {
+      const resized = sheet.hasAttribute('data-sheet-resized')
+      if (resized) sheet.removeAttribute('data-sheet-resized')
+      const height = readHeight()
+      if (resized) sheet.setAttribute('data-sheet-resized', '')
+      return height
+    }
+
+    function measureCap() {
+      const maxHeight = window.getComputedStyle(sheet).maxHeight
+      return maxHeight.endsWith('px') ? Number.parseFloat(maxHeight) : window.innerHeight
+    }
+
+    function cancelDragFrame() {
+      if (dragFrame !== null) window.cancelAnimationFrame(dragFrame)
+      dragFrame = null
+    }
+
+    function stopSpring() {
+      cancelSpring?.()
+      cancelSpring = null
+      settleTarget = null
+    }
+
+    function settle(to: number, releaseVelocity = 0) {
+      if (!isOpen() || !sheet.isConnected) return
+      settleTarget = to
+      const cancel = animateDrawerSpring({
+        from: position,
+        to,
+        velocity: releaseVelocity,
+        reducedMotion: reduceMotion.matches,
+        onUpdate: (next) => { if (isOpen()) applyPosition(next) },
+        onComplete: () => {
+          cancelSpring = null
+          settleTarget = null
+        },
+      })
+      if (settleTarget !== null) cancelSpring = cancel
+    }
+
+    function releaseInput() {
+      const released = input
+      input = null
+      if (released?.source !== 'pointer') return
+      try {
+        if (sheet.hasPointerCapture?.(released.id)) sheet.releasePointerCapture(released.id)
+      } catch { /* capture is already gone */ }
+    }
+
+    function stopMotion() {
+      bodyStart = null
+      releaseInput()
+      cancelDragFrame()
+      stopSpring()
+    }
+
+    function resetPosition() {
+      applyPosition(0)
+      sheet.removeAttribute('data-drawer-interacted')
+    }
+
+    function begin(nextInput: DragInput, y: number, time: number, scroller: HTMLElement | null = null) {
+      stopSpring()
+      const animatedOffset = currentOffset()
+      const renderedHeight = readHeight()
+      natural = measureNatural()
+      cap = Math.max(natural, measureCap())
+      startPosition = position = pendingPosition = natural - renderedHeight + animatedOffset
+      startY = lastY = y
+      lastTime = time
+      velocity = 0
+      input = nextInput
+      bodyStart = null
+      bodyScroller = scroller
+      pendingScroll = 0
+      scrollAtCap = false
+
+      // Stop the CSS entrance only after sampling where it is currently drawn.
+      sheet.setAttribute('data-drawer-interacted', '')
+      applyOffset(animatedOffset)
+      if (nextInput.source === 'pointer') {
+        try {
+          sheet.setPointerCapture?.(nextInput.id)
+        } catch { /* window listeners still track the pointer */ }
+      }
+    }
+
+    function canStart(target: EventTarget | null): target is Element {
+      return phone.matches && isOpen() && input === null && bodyStart === null &&
+        target instanceof Element && target.closest('[role="dialog"]') === sheet && !isDrawerControl(target)
+    }
+
+    function fromHeader(target: Element) {
+      const area = target.closest('[data-sheet-drag]')
+      return area !== null && sheet.contains(area)
+    }
+
+    function onDown(event: PointerEvent) {
+      if (event.button !== 0 || !canStart(event.target)) return
+      const pointer = { source: 'pointer' as const, id: event.pointerId }
+      if (fromHeader(event.target)) begin(pointer, event.clientY, event.timeStamp)
+      else if (event.pointerType !== 'touch' && !hasSelection()) {
+        bodyStart = { ...pointer, target: event.target, x: event.clientX, y: event.clientY, time: event.timeStamp }
+      }
+    }
+
+    function takeBody(source: DragInput['source'], id: number, x: number, y: number, cancelable: boolean) {
+      const start = bodyStart
+      if (!start || start.source !== source || start.id !== id) return false
+      const dx = Math.abs(x - start.x)
+      const dy = y - start.y
+      if (Math.max(dx, Math.abs(dy)) < DRAWER_DRAG_SLOP) return false
+
+      bodyStart = null
+      if (!cancelable || dx >= Math.abs(dy) || hasSelection()) return false
+      const scrollers = getDrawerScrollers(start.target, sheet)
+      if (scrollers.some((scroller) => scroller.scrollTop > 1)) return false
+      if (dy < 0 && currentOffset() === 0 && readHeight() >= measureCap() - 0.5) return false
+
+      begin(start, start.y, start.time, scrollers[0])
+      return true
+    }
+
+    function track(y: number, time: number) {
+      const elapsed = time - lastTime
+      if (elapsed > 0) {
+        const speed = (y - lastY) * 1000 / elapsed
+        const weight = Math.min(1, elapsed / 40)
+        velocity += (speed - velocity) * weight
+      }
+      lastY = y
+      lastTime = time
+      const wanted = startPosition + y - startY
+      pendingPosition = Math.max(natural - cap, wanted)
+      pendingScroll = Math.max(0, natural - cap - wanted)
+    }
+
+    function applyPending() {
+      applyPosition(pendingPosition)
+      // This touch already owns the drag. At the cap the remaining movement
+      // scrolls its original ancestor; a later touch can scroll natively.
+      if (bodyScroller && (pendingScroll > 0 || scrollAtCap)) {
+        bodyScroller.scrollTop = pendingScroll
+        scrollAtCap = pendingScroll > 0
+      }
+    }
+
+    function move(y: number, time: number) {
+      track(y, time)
+      if (dragFrame !== null) return
+      dragFrame = window.requestAnimationFrame(() => {
+        dragFrame = null
+        if (isOpen()) applyPending()
+      })
+    }
+
+    function onMove(event: PointerEvent) {
+      if (!owns('pointer', event.pointerId) && !takeBody('pointer', event.pointerId, event.clientX, event.clientY, event.cancelable)) return
+      if (Math.abs(event.clientY - startY) > 2) event.preventDefault()
+      move(event.clientY, event.timeStamp)
+    }
+
+    function finish(y: number, time: number) {
+      const movedAtRelease = y !== lastY
+      if (movedAtRelease) track(y, time)
+      const idle = Math.max(0, time - lastTime)
+      const releaseVelocity = velocity * Math.max(0, 1 - idle / VELOCITY_WINDOW_MS)
+      releaseInput()
+      const hasPendingMove = dragFrame !== null || movedAtRelease
+      cancelDragFrame()
+      if (!isOpen()) return
+      if (hasPendingMove) applyPending()
+      if (scrollAtCap) return
+
+      if (position > 0) {
+        const threshold = Math.min(natural * 0.3, 180)
+        const shouldClose = y - startY > 2 &&
+          (position > threshold || (releaseVelocity > FLICK_SPEED && position > 24))
+        if (shouldClose) closeRef.current?.click()
+        // A controlled caller may keep the sheet open. Start the return spring
+        // right away, and stop it if Radix commits the close before the next frame.
+        settle(0, releaseVelocity)
+      } else if (releaseVelocity < -FLICK_SPEED && position > natural - cap) {
+        settle(natural - cap, releaseVelocity)
+      } else if (releaseVelocity > FLICK_SPEED && position < 0) {
+        settle(0, releaseVelocity)
+      }
+    }
+
+    function onUp(event: PointerEvent) {
+      if (bodyStart?.source === 'pointer' && bodyStart.id === event.pointerId) bodyStart = null
+      if (owns('pointer', event.pointerId)) finish(event.clientY, event.timeStamp)
+    }
+
+    function cancelDrag() {
+      releaseInput()
+      const hasPendingMove = dragFrame !== null
+      cancelDragFrame()
+      if (!isOpen()) return
+      if (hasPendingMove) applyPending()
+      if (position > 0) settle(0)
+    }
+
+    function onCancel(event: PointerEvent) {
+      if (bodyStart?.source === 'pointer' && bodyStart.id === event.pointerId) bodyStart = null
+      if (owns('pointer', event.pointerId)) cancelDrag()
+    }
+
+    function onTouchStart(event: TouchEvent) {
+      if (event.touches.length !== 1) {
+        if (bodyStart?.source === 'touch') bodyStart = null
+        if (input?.source === 'touch') cancelDrag()
         return
       }
-
-      // At or above the floor: a flick snaps, a slow release stays put.
-      if (velocity < -FLICK_VELOCITY && height < cap) {
-        animate(true)
-        height = cap
-        applyHeight(cap)
-      } else if (velocity > FLICK_VELOCITY && height > natural + 0.5) {
-        animate(true)
-        // min-height cannot animate to auto: animate to the natural height in
-        // px, then drop the resize once the transition is over.
-        sheet!.style.setProperty('--sheet-h', `${Math.round(natural)}px`)
-        height = natural
-        window.setTimeout(() => {
-          if (pointerId === null && height <= natural + 0.5) applyHeight(natural)
-        }, reduceMotion.matches ? 0 : 240)
+      if (!canStart(event.target) || fromHeader(event.target) || hasSelection()) return
+      const touch = event.changedTouches[0]
+      if (!touch) return
+      bodyStart = {
+        source: 'touch', id: touch.identifier, target: event.target,
+        x: touch.clientX, y: touch.clientY, time: event.timeStamp,
       }
     }
 
-    function onCancel(e: PointerEvent) {
-      if (e.pointerId !== pointerId) return
-      pointerId = null
-      flush()
-      animate(true)
-      offset = 0
-      applyOffset(0)
+    function changedTouch(event: TouchEvent) {
+      const tracked = input ?? bodyStart
+      if (tracked?.source !== 'touch') return
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        const touch = event.changedTouches[i]
+        if (touch.identifier === tracked.id) return touch
+      }
     }
 
+    function onTouchMove(event: TouchEvent) {
+      const touch = changedTouch(event)
+      if (!touch) return
+      if (!owns('touch', touch.identifier) && !takeBody('touch', touch.identifier, touch.clientX, touch.clientY, event.cancelable)) return
+      if (!event.cancelable) {
+        cancelDrag()
+        return
+      }
+      event.preventDefault()
+      move(touch.clientY, event.timeStamp)
+    }
+
+    function onTouchEnd(event: TouchEvent) {
+      const touch = changedTouch(event)
+      if (!touch) return
+      bodyStart = null
+      if (!owns('touch', touch.identifier)) return
+      if (event.type === 'touchcancel') {
+        cancelDrag()
+        return
+      }
+      if (event.cancelable) event.preventDefault()
+      finish(touch.clientY, event.timeStamp)
+    }
+
+    function onViewportResize() {
+      if (input === null && bodyStart === null && settleTarget === null) return
+      stopMotion()
+      // The CSS cap follows the keyboard and viewport while retaining the
+      // placed height. In-flight gestures must remeasure on their next grab.
+      if (isOpen() && position > 0) applyPosition(0)
+    }
+
+    function onBreakpointChange() {
+      if (phone.matches) return
+      stopMotion()
+      if (isOpen()) resetPosition()
+    }
+
+    function onMotionPreferenceChange() {
+      if (!reduceMotion.matches || settleTarget === null) return
+      const target = settleTarget
+      stopSpring()
+      if (isOpen()) applyPosition(target)
+    }
+
+    const observer = new MutationObserver(() => {
+      stopMotion()
+      if (isOpen()) resetPosition()
+    })
+    observer.observe(sheet, { attributes: true, attributeFilter: ['data-state'] })
+
     sheet.addEventListener('pointerdown', onDown)
-    sheet.addEventListener('pointermove', onMove)
-    sheet.addEventListener('pointerup', onUp)
-    sheet.addEventListener('pointercancel', onCancel)
+    sheet.addEventListener('lostpointercapture', onCancel)
+    sheet.addEventListener('touchstart', onTouchStart, { passive: true })
+    sheet.addEventListener('touchmove', onTouchMove, { passive: false })
+    sheet.addEventListener('touchend', onTouchEnd)
+    sheet.addEventListener('touchcancel', onTouchEnd)
+    window.addEventListener('pointermove', onMove, { passive: false })
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('resize', onViewportResize)
+    window.addEventListener('blur', onViewportResize)
+    viewport?.addEventListener('resize', onViewportResize)
+    phone.addEventListener('change', onBreakpointChange)
+    reduceMotion.addEventListener('change', onMotionPreferenceChange)
     return () => {
-      if (frame) window.cancelAnimationFrame(frame)
+      stopMotion()
+      observer.disconnect()
       sheet.removeEventListener('pointerdown', onDown)
-      sheet.removeEventListener('pointermove', onMove)
-      sheet.removeEventListener('pointerup', onUp)
-      sheet.removeEventListener('pointercancel', onCancel)
+      sheet.removeEventListener('lostpointercapture', onCancel)
+      sheet.removeEventListener('touchstart', onTouchStart)
+      sheet.removeEventListener('touchmove', onTouchMove)
+      sheet.removeEventListener('touchend', onTouchEnd)
+      sheet.removeEventListener('touchcancel', onTouchEnd)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('resize', onViewportResize)
+      window.removeEventListener('blur', onViewportResize)
+      viewport?.removeEventListener('resize', onViewportResize)
+      phone.removeEventListener('change', onBreakpointChange)
+      reduceMotion.removeEventListener('change', onMotionPreferenceChange)
+      // Radix can keep the surface mounted for the exit CSS animation after
+      // the grabber's subtree unmounts. Leave its starting offset in place.
+      if (isOpen() && position > 0) applyPosition(0)
     }
   }, [zoneRef, closeRef])
 }
