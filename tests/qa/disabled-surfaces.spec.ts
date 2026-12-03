@@ -16,7 +16,7 @@ test('[QA:DISABLED-SURFACES] launch-disabled domain settings and the retired ten
           // Streaming may send200 before the nested notFound boundary resolves.
           expect([200, 404]).toContain(response?.status())
           await expect(page).toHaveURL(new URL(path, baseURL).href)
-          await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+          await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
           await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached()
           await expect(page.getByRole('heading', { name: 'Custom Domain', exact: true })).toHaveCount(0)
           await expect(page.getByRole('textbox')).toHaveCount(0)

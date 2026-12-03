@@ -27,7 +27,8 @@ async function expectRenderedTotals(block: Locator, editable: boolean) {
       : label === 'Discount' ? 'Discount (13.33%)'
       : label === 'Tax' ? 'Tax (7.25%)'
       : label
-    const row = block.getByText(renderedLabel, { exact: true }).locator('..')
+    // Paginated editor labels can have an inner wrapper for the edit pencil.
+    const row = block.getByText(renderedLabel, { exact: true }).locator('xpath=ancestor::div[1]')
     await expect(row.getByText(amount, { exact: true })).toBeVisible()
   }
 }

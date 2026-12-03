@@ -124,7 +124,7 @@ test('[QA:SHARE-BRANDED] the owner opens a branded estimate link that resolves b
       const response = await page.goto(badPath)
       // Next can stream its not-found UI after the response status is committed.
       expect([200, 404]).toContain(response?.status())
-      await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
       await expectHiddenEstimate(page, fixture)
     }
   })
@@ -207,10 +207,11 @@ test('[QA:SHARE-EXPIRED] expired canonical and branded links do not disclose est
     expect(Date.parse(estimate?.share_expires_at)).toBe(Date.parse(fixture.shareExpiresAt!))
     expect(Date.parse(estimate?.share_expires_at)).toBeLessThan(Date.now())
 
+    const title = 'This estimate link has expired'
     for (const path of [`/estimate/${fixture.shareToken}`, brandedPath(fixture)]) {
       expect((await page.goto(path))?.status()).toBe(200)
-      await expect(page.getByRole('heading', { name: 'This estimate link has expired', exact: true })).toBeVisible()
-      await expect(page).toHaveTitle('Estimate Not Found')
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+      await expect(page).toHaveTitle(title)
       await expectHiddenEstimate(page, fixture)
     }
 

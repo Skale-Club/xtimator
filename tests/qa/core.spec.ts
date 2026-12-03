@@ -91,7 +91,7 @@ test('[QA:TENANT-ISOLATION] tenant identity cannot read another tenant project o
     const denied = await page.goto(`/projects/${other.projectId}`)
     // A streamed notFound response may have sent its 200 headers already.
     expect([200, 404]).toContain(denied?.status())
-    await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
     await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached()
     await expect(page.getByText(other.projectName, { exact: true })).toHaveCount(0)
     await expect(page.getByText(other.lineDescription, { exact: true })).toHaveCount(0)
@@ -186,7 +186,7 @@ test('[QA:PUBLIC-SHARE] anonymous document shows persisted content and rejects a
   const missing = await page.goto(`/estimate/${missingToken}`)
   // Next streams its notFound UI with HTTP 200 once headers have been sent.
   expect([200, 404]).toContain(missing?.status())
-  await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
   await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached()
   await expect(page.getByText(fixture.companyName, { exact: true })).toHaveCount(0)
   const denied = await page.request.get(`/api/estimates/${fixture.estimateId}/pdf?token=${missingToken}`)

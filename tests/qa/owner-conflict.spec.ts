@@ -3,6 +3,7 @@ import { createQaFixture } from './fixtures/tenant'
 import { expect, test } from './test'
 
 type Tenant = ReturnType<typeof createQaFixture>
+const conflictMessage = 'This estimate changed elsewhere. Reload and try again.'
 
 function lineOn(page: Page, fixture: Tenant, desktop: boolean) {
   const attribute = desktop ? 'data-item-id' : 'data-mobile-item-id'
@@ -63,7 +64,7 @@ test('[QA:ESTIMATE-OWNER-CONFLICT] a stale owner tab cannot overwrite the newer 
 
     await editLine(stale, fixture, desktop, 'quantity', '3')
     const conflict = stale.getByRole('button', { name: 'Reload latest', exact: true })
-    await expect(stale.getByText(/This estimate was changed elsewhere since you last loaded it/)).toBeVisible()
+    await expect(stale.getByText(conflictMessage, { exact: true })).toBeVisible()
     await expect(stale.getByRole('button', { name: 'Keep my changes', exact: true })).toBeVisible()
     expect(await fixture.readOwn('estimate_items', fixture.itemId)).toMatchObject({ description, quantity: 2, total: 1000 })
     expect(await fixture.readEstimate()).toMatchObject({ id: fixture.estimateId, is_current: true, total: 1000 })
@@ -86,7 +87,7 @@ test('[QA:ESTIMATE-OWNER-CONFLICT] a stale owner tab cannot overwrite the newer 
     await expect(editorTotal(page, '$1,000.00')).toBeVisible()
     await editLine(page, fixture, desktop, 'quantity', '4')
     const keep = page.getByRole('button', { name: 'Keep my changes', exact: true })
-    await expect(page.getByText(/This estimate was changed elsewhere since you last loaded it/)).toBeVisible()
+    await expect(page.getByText(conflictMessage, { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Reload latest', exact: true })).toBeVisible()
     await expect(keep).toBeVisible()
     expect(await fixture.readOwn('estimate_items', fixture.itemId)).toMatchObject({ description, quantity: 3, total: 1500 })

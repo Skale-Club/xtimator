@@ -67,7 +67,8 @@ test('[QA:ADM-BLOG-DETAIL] admin reads the managed article and cannot edit a pri
         denied.status = (await page.goto(path, { waitUntil: 'load' }))?.status() ?? null
         expect([200, 404]).toContain(denied.status)
         await expect(page).toHaveURL(new URL(path, origin).href)
-        await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
+        await expect(page.getByText('404', { exact: true })).toBeVisible()
         await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached()
         await expect(page.getByRole('heading', { name: 'Edit knowledge entry', exact: true })).toHaveCount(0)
         await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveCount(0)

@@ -121,7 +121,7 @@ test('[QA:KNOWLEDGE-OWNER] owns, edits and deletes an isolated knowledge entry',
     await expect(page.getByRole('heading', { name: 'AI knowledge', exact: true })).toBeVisible()
     await expect(ownedLink).toHaveCount(0)
     expect([200, 404]).toContain((await page.goto(detailPath))?.status())
-    await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
     await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached()
     await expect(page.getByText(owner.knowledgeTitle, { exact: true })).toHaveCount(0)
     await expect(page.getByLabel('Body', { exact: true })).toHaveCount(0)

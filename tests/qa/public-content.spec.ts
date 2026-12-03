@@ -105,7 +105,7 @@ test('[QA:PUBLIC-CONTENT-ROUTES] published article, author, tag and archive link
   // Next may stream notFound after sending a successful document header.
   expect([200, 404]).toContain(draft?.status())
   await expect(page).toHaveURL(new URL(draftPath, page.url()).href)
-  await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
   await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached()
   await expect(page.getByText(qaBlogDraft.title, { exact: true })).toHaveCount(0)
   await expect(page.getByText(qaBlogDraft.content, { exact: true })).toHaveCount(0)
