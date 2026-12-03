@@ -113,12 +113,12 @@ test('[QA:CLIENT-CRUD] client form edits persist and survive navigation and relo
   await expect(page).toHaveURL(/\/clients\/[a-f0-9-]{36}$/)
   const createdId = new URL(page.url()).pathname.split('/').at(-1)!
   expect((await fixture.readClient(createdId))?.name).toBe(createdName)
-  await page.getByRole('button', { name: `Client actions: ${createdName}` }).click()
-  await page.getByRole('menuitem', { name: 'Edit client', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit: Name', exact: true }).click()
+  const editName = page.getByRole('form', { name: 'Edit: Name', exact: true })
   const name = `${fixture.clientName} Updated`
-  await page.getByPlaceholder('Client name', { exact: true }).fill(name)
-  await page.getByRole('button', { name: 'Update Client', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await editName.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await editName.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(editName).toHaveCount(0)
   await expect.poll(async () => (await fixture.readClient(createdId))?.name).toBe(name)
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   await page.reload()

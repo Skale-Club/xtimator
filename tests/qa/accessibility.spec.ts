@@ -81,15 +81,32 @@ async function noHorizontalOverflow(page: Page, surface: string, dialog?: Locato
 
 test('[QA:AXE-WORKSPACE] dashboard, clients and project editor have named controls and no major axe violations', async ({ page, baseURL }, info) => {
   await withTenant(page, baseURL!, async fixture => {
+    const desktop = info.project.name === 'chromium'
+    const viewProjects = page.getByRole('link', { name: 'View all', exact: true })
+      .and(page.locator('a[href="/projects"]'))
     await page.context().addCookies(fixture.cookies())
     await test.step('Scan the account dashboard', async () => {
       expect((await page.goto('/dashboard'))?.status()).toBe(200)
       await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
       await expect(page.getByText('Total Projects', { exact: true })).toBeVisible()
       await expect(page.getByText(fixture.projectName, { exact: true }).filter({ visible: true })).toBeVisible()
-      await expect.soft(page.getByRole('button', { name: 'New Xtimate', exact: true })).toBeVisible()
+      if (desktop) {
+        await expect.soft(viewProjects).toBeVisible()
+      } else {
+        await expect.soft(page.getByTestId('bottom-nav').getByRole('button', { name: 'New Xtimate', exact: true })).toBeVisible()
+      }
       await noHorizontalOverflow(page, 'dashboard')
       await audit(page, info, 'dashboard')
+    })
+
+    await test.step('Check the named project creation control', async () => {
+      if (desktop) {
+        await viewProjects.click()
+        await expect(page).toHaveURL(/\/projects$/)
+      } else {
+        expect((await page.goto('/projects'))?.status()).toBe(200)
+      }
+      await expect.soft(page.getByRole('button', { name: 'New Project', exact: true })).toBeVisible()
     })
 
     await test.step('Scan the populated Clients page', async () => {
