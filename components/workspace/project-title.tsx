@@ -1,11 +1,13 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { renameProjectAction } from '@/lib/actions/project'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 
 interface ProjectTitleProps {
   projectId: string
@@ -66,18 +68,27 @@ export function ProjectTitle({ projectId, initialName, onRenameSuccess, size = '
 
     // Client-side validation mirrors server-side
     if (trimmed.length === 0) {
-      toast.error(t('Project name is required'))
+      toast.error(localizedNotice(t, 'Project name is required'))
       return
     }
     if (trimmed.length > 200) {
-      toast.error(t('Name must be 200 characters or less'))
+      toast.error(localizedNotice(t, 'Name must be 200 characters or less'))
       return
     }
 
     startTransition(async () => {
       const result = await renameProjectAction(projectId, trimmed)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, pickUiError(result.error, [
+          'Project name is required',
+          'Name must be 200 characters or less',
+          'Not authenticated',
+          'No company found',
+          'This is a read-only demo. Create a free account to make changes.',
+          'Your free credits are used up. Subscribe to Xtimator Pro to keep working.',
+          "You're out of credits. Buy credits to create new estimates.",
+          "We couldn't check your account right now. Please try again.",
+        ], 'Failed to rename project. Please try again.')))
         // Revert draft to last saved name; keep editing open so user can retry
         setDraft(name)
         return
@@ -87,7 +98,7 @@ export function ProjectTitle({ projectId, initialName, onRenameSuccess, size = '
       setEditing(false)
       onRenameSuccess?.(trimmed)
       if (result.data?.renamed) {
-        toast.success(t('Changes saved'), { id: `project-saved-${projectId}`, duration: 2500, position: 'top-center' })
+        toast.success(localizedNotice(t, 'Changes saved'), { id: `project-saved-${projectId}`, duration: 2500, position: 'top-center' })
       }
       router.refresh()
     })

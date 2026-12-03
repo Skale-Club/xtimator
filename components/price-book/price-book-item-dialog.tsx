@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useState, useTransition } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -277,11 +278,11 @@ export function PriceBookItemDialog({
         : await createPriceBookItem(values, imageFile, options, imagePosition)
 
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         return
       }
 
-      toast.success(item ? t('Item updated') : t('Item added'))
+      toast.success(item ? localizedNotice(t, 'Item updated') : localizedNotice(t, 'Item added'))
       onOpenChange(false)
       router.refresh()
     })
@@ -756,11 +757,11 @@ export function PriceBookItemDialog({
                         if (!file) return
                         e.target.value = ''
                         if (!ACCEPTED_ITEM_PHOTO_TYPES.includes(file.type)) {
-                          toast.error(t('Unsupported format. Please upload PNG, JPG, or WebP.'))
+                          toast.error(localizedNotice(t, 'Unsupported format. Please upload PNG, JPG, or WebP.'))
                           return
                         }
                         if (file.size > MAX_ITEM_PHOTO_SIZE) {
-                          toast.error(t('Photo must be under 4MB.'))
+                          toast.error(localizedNotice(t, 'Photo must be under 4MB.'))
                           return
                         }
                         setImageFile(file)

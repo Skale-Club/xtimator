@@ -13,7 +13,6 @@ import { Sidebar } from '@/components/app-shell/sidebar'
 import { Topbar } from '@/components/app-shell/topbar'
 import { BottomNav } from '@/components/app-shell/bottom-nav'
 import { MobileHeader } from '@/components/app-shell/mobile-header'
-import { TranslationLoadingOverlay } from '@/components/i18n/translation-loading-overlay'
 import { PaywallBanner } from '@/components/billing/paywall-banner'
 import { BillingStateProvider } from '@/components/billing/billing-state-context'
 import { getPaywallContext } from '@/lib/billing/access-guard'
@@ -150,7 +149,6 @@ export default async function AppShellLayout({
               <NewProjectDialog />
               <EstimateCreationPopup />
               <BackgroundGenerationWatcher />
-              <TranslationLoadingOverlay />
               <UpgradeModal />
               <WelcomeModal />
               <TourSpotlight />
@@ -295,7 +293,6 @@ export default async function AppShellLayout({
           <NewProjectDialog />
           <EstimateCreationPopup />
           <BackgroundGenerationWatcher />
-          <TranslationLoadingOverlay />
           <UpgradeModal />
           {/* Credits plan 2026-11-20: one buy dialog for every "Buy credits",
               and the Stripe return toast on whichever page Checkout comes back to. */}

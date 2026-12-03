@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Check, CreditCard, Loader2 } from 'lucide-react'
@@ -10,6 +11,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/componen
 import { BottomSheetCloseButton, BottomSheetContent } from '@/components/ui/bottom-sheet'
 import { saveAutoTopupSettings, disableAutoTopup } from '@/lib/actions/auto-topup'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { formatCredits } from '@/lib/billing/format-usd'
 import { formatBillingAmount, type BillingCurrency } from '@/lib/billing/billing-currency'
 import { packViews } from '@/lib/billing/pack-display'
@@ -67,10 +69,16 @@ export function AutoTopupDialogLauncher({
     startTransition(async () => {
       const result = await saveAutoTopupSettings({ thresholdCredits: threshold, packIndex })
       if ('error' in result) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, [
+          "Auto top-up is not available right now.",
+          "Enter a valid threshold amount.",
+          "Invalid top-up pack selected.",
+          "Auto top-up is available on paid plans. Subscribe to a plan to turn it on.",
+          "Add a payment method before enabling auto top-up.",
+        ], 'Could not save auto top-up settings. Please try again.')))
         return
       }
-      toast.success(t('Auto top-up settings saved.'))
+      toast.success(localizedNotice(t, 'Auto top-up settings saved.'))
       setOpen(false)
     })
   }
@@ -79,10 +87,10 @@ export function AutoTopupDialogLauncher({
     startTransition(async () => {
       const result = await disableAutoTopup()
       if ('error' in result) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, [], 'Could not turn off auto top-up. Please try again.')))
         return
       }
-      toast.success(t('Auto top-up turned off.'))
+      toast.success(localizedNotice(t, 'Auto top-up turned off.'))
       setOpen(false)
     })
   }
@@ -268,12 +276,12 @@ function PaymentMethodSetupButton({ hasPaymentMethod }: { hasPaymentMethod: bool
       const res = await fetch('/api/billing/create-autotopup-setup-session', { method: 'POST' })
       const data = await res.json()
       if (!res.ok || !data.url) {
-        toast.error(data.error ? t(data.error) : t('Could not start payment method setup. Please try again.'))
+        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start payment method setup. Please try again.')))
         return
       }
       window.location.href = data.url
     } catch {
-      toast.error(t('Could not start payment method setup. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not start payment method setup. Please try again.'))
     } finally {
       setLoading(false)
     }

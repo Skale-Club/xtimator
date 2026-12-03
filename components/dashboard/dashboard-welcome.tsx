@@ -16,7 +16,7 @@ export function DashboardWelcome({ firstName }: { firstName: string }) {
         <T>Dashboard</T>
       </h1>
       <p className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere] sm:text-3xl sm:font-semibold">
-        <T text={`Welcome back, ${firstName}`} />
+        <T text="Welcome back, {name}" values={{ name: firstName }} />
       </p>
       <p className="mt-1.5 max-w-xl text-sm text-muted-foreground sm:mt-2">
         <T>Track active projects, monitor estimate health, and start new work.</T>

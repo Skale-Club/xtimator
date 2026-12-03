@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -24,8 +25,8 @@ export function PhotosInput({ project, companyId, projectId }: PhotosInputProps)
   const [photos, setPhotos] = useState<Photo[]>([])
   const { ready, isGenerating, checkingStatus, canResume, run } = useDedicatedGeneration({
     companyId, projectId, inputType: 'photo', router, t,
-    vagueMessage: t('Photos too vague — please add a voice description or more detailed photos'),
-    timeoutMessage: t('Your photos are saved. Check the estimate status again or open the project.'),
+    vagueMessage: localizedNotice(t, 'Photos too vague — please add a voice description or more detailed photos'),
+    timeoutMessage: localizedNotice(t, 'Your photos are saved. Check the estimate status again or open the project.'),
   })
 
   const handlePhotosUploaded = useCallback((newPhotos: Photo[]) => {

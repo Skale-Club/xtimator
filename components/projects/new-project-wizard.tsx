@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -15,7 +17,7 @@ import { BILLING_SETTINGS_PATH, isBillingWallCode, type BillingWallCode } from '
 import { CreditCard } from 'lucide-react'
 import { BuyCreditsInline } from '@/components/billing/buy-credits'
 import { Button } from '@/components/ui/button'
-import { useAppTranslation, useTranslation } from '@/lib/i18n/use-translation'
+import { useAppTranslation } from '@/lib/i18n/use-translation'
 import { LoadingDots } from '@/components/ui/loading-dots'
 import type { ProjectDetail } from '@/lib/queries/project'
 import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
@@ -101,9 +103,8 @@ export function NewProjectWizard({
   setEstimateLanguage,
 }: NewProjectWizardProps = {}) {
   const router = useRouter()
-  const { t } = useTranslation()
-  // The popup scopes useTranslation to the ESTIMATE language; the block card is
-  // app chrome, so it speaks the app language (like the processing overlay).
+  // The dialog can be inside a document scope. Recovery and billing controls
+  // still follow the operator's app language, like the processing overlay.
   const { t: tApp } = useAppTranslation()
   const searchParams = useSearchParams()
   const prelinkedClientId = searchParams.get(NEW_PROJECT_CLIENT_PARAM) || undefined
@@ -237,8 +238,12 @@ export function NewProjectWizard({
     if (!project) return false
     const result = await createBlankEstimate(project.id)
     if ('error' in result || !result.data) {
-      if (!showBillingBlockToast((result as { code?: unknown }).code, router, t)) {
-        toast.error((result as { error?: string }).error ?? 'Failed to create estimate')
+      if (!showBillingBlockToast((result as { code?: unknown }).code, router, tApp)) {
+        toast.error(localizedNotice(tApp, pickUiError((result as { error?: string }).error, [
+          'This is a read-only demo. Create a free account to make changes.',
+          'Project not found',
+          'Failed to read current estimate',
+        ], 'Failed to create estimate')))
       }
       return false
     }

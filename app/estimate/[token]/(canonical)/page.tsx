@@ -1,10 +1,11 @@
 import type { CSSProperties } from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { headers, cookies } from 'next/headers'
-import { getEstimateByShareToken, getShareLinkState, getShareLockCheck } from '@/lib/queries/share'
-import { logEstimateView } from './actions'
-import { loadPublicContract } from './contract-links'
+import { headers } from 'next/headers'
+import { getShareLinkState } from '@/lib/queries/share'
+import { logEstimateView } from '../actions'
+import { loadPublicContract } from '../contract-links'
+import { hasPublicEstimateAccess, loadCanonicalEstimate, loadCanonicalEstimateLock, publicEstimateMetadata } from '../public-data'
 import { EstimateView } from '@/components/share/estimate-view'
 import { isOwnerVisit } from '@/lib/estimates/owner-visit'
 import { ExpiredLinkNotice } from '@/components/share/expired-link-notice'
@@ -12,8 +13,6 @@ import { EstimateUnlockForm } from '@/components/share/estimate-unlock-form'
 import { getBranding } from '@/lib/platform-config'
 import { hexToHslTriplet } from '@/lib/color'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
-import { ESTIMATE_UNLOCK_COOKIE, hasValidUnlock } from '@/lib/auth/share-password'
-import { ScopedLanguageProvider, type Language } from '@/lib/i18n/language-context'
 
 interface SharePageProps {
   params: Promise<{ token: string }>
@@ -24,32 +23,7 @@ export async function generateMetadata({
 }: SharePageProps): Promise<Metadata> {
   const { token } = await params
 
-  // Phase 193-02: the lock gate runs BEFORE any content-shaped fetch, even
-  // for metadata -- a locked estimate's title/description must never carry
-  // the project name (it would otherwise leak into page source / social
-  // previews for anyone holding just the URL).
-  const lock = await getShareLockCheck(token)
-  if (lock.status !== 'ok') {
-    return { title: { absolute: 'Estimate Not Found' } }
-  }
-  if (lock.passwordHash) {
-    const cookieStore = await cookies()
-    const cookieValue = cookieStore.get(ESTIMATE_UNLOCK_COOKIE)?.value
-    if (!hasValidUnlock(cookieValue, lock.shareToken)) {
-      return { title: { absolute: 'Protected estimate' } }
-    }
-  }
-
-  const data = await getEstimateByShareToken(token)
-
-  if (!data) {
-    return { title: { absolute: 'Estimate Not Found' } }
-  }
-
-  return {
-    title: { absolute: `Estimate from ${data.estimate.company.name}` },
-    description: `View estimate for ${data.estimate.project.name}`,
-  }
+  return publicEstimateMetadata(await loadCanonicalEstimateLock(token), () => loadCanonicalEstimate(token))
 }
 
 export default async function SharePage({ params }: SharePageProps) {
@@ -60,7 +34,7 @@ export default async function SharePage({ params }: SharePageProps) {
   // selects share_password_hash/share_expires_at/language/company_id (plus
   // branding, only when a password is actually set) -- the full
   // getEstimateByShareToken fetch below never runs while locked.
-  const lock = await getShareLockCheck(token)
+  const lock = await loadCanonicalEstimateLock(token)
   if (lock.status === 'missing') notFound()
   if (lock.status === 'expired') {
     return (
@@ -68,24 +42,18 @@ export default async function SharePage({ params }: SharePageProps) {
     )
   }
 
-  if (lock.passwordHash) {
-    const cookieStore = await cookies()
-    const cookieValue = cookieStore.get(ESTIMATE_UNLOCK_COOKIE)?.value
-    if (!hasValidUnlock(cookieValue, lock.shareToken)) {
-      return (
-        <ScopedLanguageProvider language={lock.language as Language}>
-          <EstimateUnlockForm
-            token={token}
-            companyName={lock.branding.companyName}
-            logoUrl={lock.branding.logoUrl}
-            brandColor={lock.branding.brandColor}
-          />
-        </ScopedLanguageProvider>
-      )
-    }
+  if (!(await hasPublicEstimateAccess(lock))) {
+    return (
+      <EstimateUnlockForm
+        token={lock.shareToken}
+        companyName={lock.branding.companyName}
+        logoUrl={lock.branding.logoUrl}
+        brandColor={lock.branding.brandColor}
+      />
+    )
   }
 
-  const data = await getEstimateByShareToken(token)
+  const data = await loadCanonicalEstimate(token)
 
   if (!data) {
     // Distinguish an expired link from a genuinely missing one so the recipient

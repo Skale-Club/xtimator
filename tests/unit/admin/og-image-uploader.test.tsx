@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
+import { noticeText } from '@/tests/helpers/localized-notice'
 
 /**
  * Phase 78 plan 01 — OgImageUploader component coverage.
@@ -94,7 +95,7 @@ describe('OgImageUploader', () => {
     fireEvent.change(input, { target: { files: [file] } })
     expect(onFileSelect).not.toHaveBeenCalled()
     expect(toastErrorMock).toHaveBeenCalledTimes(1)
-    expect(String(toastErrorMock.mock.calls[0][0])).toMatch(/Unsupported image format/i)
+    expect(noticeText(toastErrorMock.mock.calls[0][0], 'en')).toBe('Unsupported image format. Please upload a PNG or JPG file.')
   })
 
   it('5. file >2MB triggers toast.error and does not call onFileSelect', () => {
@@ -107,7 +108,7 @@ describe('OgImageUploader', () => {
     fireEvent.change(input, { target: { files: [file] } })
     expect(onFileSelect).not.toHaveBeenCalled()
     expect(toastErrorMock).toHaveBeenCalledTimes(1)
-    expect(String(toastErrorMock.mock.calls[0][0])).toMatch(/under 2MB/i)
+    expect(noticeText(toastErrorMock.mock.calls[0][0], 'en')).toBe('OG image must be under 2MB. Please choose a smaller file.')
   })
 
   it('6. small dimensions (500x200) → red warning text shown', () => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -133,10 +134,10 @@ export function InlineAudioRecorder({ projectId, onBack, onComplete }: InlineAud
     elapsedMsRef.current = elapsed
     if (elapsed >= WARN_AT_MS && !warnedRef.current) {
       warnedRef.current = true
-      toast.warning(t('60 seconds remaining'), { description: t('Recording will auto-stop at 10 minutes.') })
+      toast.warning(localizedNotice(t, '60 seconds remaining'), { description: localizedNotice(t, 'Recording will auto-stop at 10 minutes.') })
     }
     if (elapsed >= HARD_CAP_MS) {
-      toast.info(t('Time limit reached'), { description: t('Recording stopped at 10 minutes.') })
+      toast.info(localizedNotice(t, 'Time limit reached'), { description: localizedNotice(t, 'Recording stopped at 10 minutes.') })
       stopRecording()
     }
   }, [stopRecording, t])
@@ -280,11 +281,11 @@ export function InlineAudioRecorder({ projectId, onBack, onComplete }: InlineAud
     } catch (err: unknown) {
       const error = err as { name?: string }
       if (error?.name === 'NotAllowedError') {
-        toast.error(t('Microphone permission denied. Please allow microphone access and try again.'))
+        toast.error(localizedNotice(t, 'Microphone permission denied. Please allow microphone access and try again.'))
       } else if (error?.name === 'NotFoundError') {
-        toast.error(t('No microphone found. Please connect a microphone and try again.'))
+        toast.error(localizedNotice(t, 'No microphone found. Please connect a microphone and try again.'))
       } else {
-        toast.error(t('Failed to start recording. Please try again.'))
+        toast.error(localizedNotice(t, 'Failed to start recording. Please try again.'))
       }
     }
   }, [tick, runPipeline, t, estimateLanguage])

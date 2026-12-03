@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
+import { defaultMessageByType, makeCode } from '@/lib/errors/codes'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
@@ -23,6 +24,7 @@ import { registerRefineEditor, consumePendingRefinement, type RefineEditorHandle
 import type { EditorSection, RefinementPayload } from '@/components/workspace/estimate/use-estimate-reducer'
 
 const fetchMock = vi.fn()
+const mountedEditors: Array<() => void> = []
 
 const sections: EditorSection[] = [
   {
@@ -65,6 +67,10 @@ function makeEditor(over: Partial<RefineEditorHandle> = {}): RefineEditorHandle 
   }
 }
 
+function mountEditor(editor: RefineEditorHandle) {
+  mountedEditors.push(registerRefineEditor(editor))
+}
+
 function setup() {
   const onDone = vi.fn()
   const onApplied = vi.fn()
@@ -77,6 +83,12 @@ beforeEach(() => {
   sessionStorage.clear()
   vi.stubGlobal('fetch', fetchMock)
   fetchMock.mockReset()
+  getEstimateByIdAction.mockReset()
+})
+
+afterEach(() => {
+  for (const unregister of mountedEditors.splice(0).reverse()) unregister()
+  vi.unstubAllGlobals()
 })
 
 describe('useRefineFlow', () => {
@@ -88,7 +100,7 @@ describe('useRefineFlow', () => {
         return { ok: true as const }
       }),
     })
-    const off = registerRefineEditor(editor)
+    mountEditor(editor)
     fetchMock.mockImplementation(async () => {
       order.push('fetch')
       return okResponse()
@@ -109,34 +121,39 @@ describe('useRefineFlow', () => {
     expect(diff.fields.summary).toEqual({ old: 'Old summary', new: 'New summary' })
     // Line subtotal: 100 + 50 before, 140 + 3 * 25 after.
     expect(result.current.review!.totals).toEqual({ before: 150, after: 215, label: 'subtotal' })
-    off()
   })
 
-  it('aborts BEFORE the fetch when the flush fails, and shows the error', async () => {
-    const off = registerRefineEditor(makeEditor({ flush: vi.fn(async () => ({ ok: false as const, error: 'Save conflict' })) }))
+  it('aborts before the fetch and shows a safe notice when flushing fails', async () => {
+    mountEditor(makeEditor({ flush: vi.fn(async () => ({ ok: false as const, error: 'Save conflict' })) }))
     const { result } = setup()
     await act(async () => {
       await result.current.submit({ instruction: 'x' })
     })
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(toastError).toHaveBeenCalledWith('Save conflict')
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not save your latest edits. Fix that first, then try again.')
     expect(result.current.phase).toBe('idle')
     expect(result.current.review).toBeNull()
-    off()
   })
 
-  it('shows the route message for a locked estimate and does not proceed', async () => {
+  it('gives next steps for a locked estimate and does not proceed', async () => {
     fetchMock.mockResolvedValue({
       ok: false,
       status: 409,
-      json: async () => ({ error: 'Estimate has been delivered and is locked', code: 'estimate_locked' }),
+      json: async () => ({
+        error: defaultMessageByType.estimate_locked,
+        code: makeCode('estimate_locked', 'estimates'),
+      }),
     })
     const { result } = setup()
     getEstimateByIdAction.mockResolvedValue({ error: 'unused' })
     await act(async () => {
       await result.current.submit({ instruction: 'x' })
     })
-    expect(toastError).toHaveBeenCalledWith('Estimate has been delivered and is locked')
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(getEstimateByIdAction).not.toHaveBeenCalled()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(
+      'This estimate is locked, so it cannot be changed. If the client declined it, use Revise and reopen; if they accepted it, add a change order.',
+    )
     expect(result.current.phase).toBe('idle')
     expect(result.current.review).toBeNull()
   })
@@ -152,15 +169,21 @@ describe('useRefineFlow', () => {
       await result.current.submit({ instruction: 'answers kept' })
     })
     expect(showBillingBlockToast).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
     expect(result.current.creditBlocked).toBe(true)
     expect(result.current.phase).toBe('idle')
 
     fetchMock.mockResolvedValueOnce(okResponse())
+    getEstimateByIdAction.mockResolvedValueOnce({
+      data: { currency_code: 'USD', summary: 'Old summary', notes: null, timeline: null, payment_terms: null, warranty_terms: null, sections },
+    })
     await act(async () => {
       await result.current.retryAfterPurchase()
     })
     expect(result.current.creditBlocked).toBe(false)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].body.get('instruction')).toBe('answers kept')
+    expect(result.current.phase).toBe('review')
   })
 
   it('a paywalled 402 still goes to the billing toast', async () => {
@@ -193,7 +216,7 @@ describe('useRefineFlow', () => {
 
   it('Apply delivers exactly the reviewed payload to the editor, then closes', async () => {
     const editor = makeEditor()
-    const off = registerRefineEditor(editor)
+    mountEditor(editor)
     fetchMock.mockResolvedValue(okResponse())
     const { result, onDone, onApplied } = setup()
     await act(async () => {
@@ -207,12 +230,11 @@ describe('useRefineFlow', () => {
     expect((editor.apply as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe(reviewed)
     expect(onApplied).toHaveBeenCalled()
     expect(onDone).toHaveBeenCalled()
-    off()
   })
 
   it('Apply keeps the review open when the editor is locked', async () => {
     const editor = makeEditor({ apply: vi.fn(async () => 'blocked' as const) })
-    const off = registerRefineEditor(editor)
+    mountEditor(editor)
     fetchMock.mockResolvedValue(okResponse())
     const { result, onDone } = setup()
     await act(async () => {
@@ -223,7 +245,6 @@ describe('useRefineFlow', () => {
     })
     expect(onDone).not.toHaveBeenCalled()
     expect(result.current.phase).toBe('review')
-    off()
   })
 
   it('Apply with no editor hands the payload off and navigates to the estimate tab', async () => {
@@ -246,7 +267,7 @@ describe('useRefineFlow', () => {
 
   it('Discard changes nothing and closes', async () => {
     const editor = makeEditor()
-    const off = registerRefineEditor(editor)
+    mountEditor(editor)
     fetchMock.mockResolvedValue(okResponse())
     const { result, onDone } = setup()
     await act(async () => {
@@ -257,6 +278,5 @@ describe('useRefineFlow', () => {
     expect(editor.apply).not.toHaveBeenCalled()
     expect(sessionStorage.length).toBe(0)
     expect(onDone).toHaveBeenCalledTimes(1)
-    off()
   })
 })

@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -15,10 +17,10 @@ export function EntryActions({ id }: { id: string }) {
     startTransition(async () => {
       const result = await deleteEntry(id)
       if (result.ok) {
-        toast.success(t('Entry deleted.'))
+        toast.success(localizedNotice(t, 'Entry deleted.'))
         router.refresh()
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Knowledge entry not found.'], 'Something went wrong. Please try again.')))
       }
     })
   }

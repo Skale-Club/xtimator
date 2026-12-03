@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Receipt, Loader2 } from 'lucide-react'
@@ -22,6 +23,7 @@ import {
 } from '@/lib/change-orders/invoicing'
 import { formatMinorUnits, toMinorUnits } from '@/lib/money/currency'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { ISSUE_INVOICE_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 
 type InvoiceKind = 'full' | 'deposit' | 'balance'
 
@@ -165,17 +167,17 @@ export function GenerateInvoiceDialog({
     try {
       const result = await generateInvoice(estimateId, opts)
       if ('error' in result) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, ISSUE_INVOICE_ERRORS, 'Could not send the invoice. Please try again.')))
         return
       }
 
-      toast.success(t('Invoice issued'))
+      toast.success(localizedNotice(t, 'Invoice issued'))
       // Close first, then refresh the persisted invoice snapshot.
       setOpen(false)
       router.refresh()
       onIssued?.()
     } catch {
-      toast.error(t('Could not confirm the invoice. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not confirm the invoice. Please try again.'))
     } finally {
       setPending(false)
     }

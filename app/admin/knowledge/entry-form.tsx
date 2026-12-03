@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { knowledgeEntrySchema, type KnowledgeEntryInput } from '@/lib/schemas/knowledge'
@@ -74,7 +76,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
           </SelectContent>
         </Select>
         {errors.industry_id && (
-          <p className="text-sm text-destructive">{errors.industry_id.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.industry_id.message} field /></p>
         )}
       </div>
 
@@ -86,7 +88,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
           placeholder={t('Entry title')}
         />
         {errors.title && (
-          <p className="text-sm text-destructive">{errors.title.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.title.message} field /></p>
         )}
       </div>
 
@@ -99,7 +101,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
           placeholder={t('The knowledge content (how-to, guidance, facts)…')}
         />
         {errors.body && (
-          <p className="text-sm text-destructive">{errors.body.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.body.message} field /></p>
         )}
       </div>
 
@@ -111,7 +113,7 @@ export function EntryForm({ initial, onSave, isPending }: EntryFormProps) {
           placeholder={t('Where this came from (URL, reference)')}
         />
         {errors.source && (
-          <p className="text-sm text-destructive">{errors.source.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.source.message} field /></p>
         )}
       </div>
 

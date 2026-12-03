@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { Lightbulb } from 'lucide-react'
 import { toast } from 'sonner'
@@ -36,9 +37,9 @@ export function TradeSuggestionBanner({ suggestedTrade, occurrences }: TradeSugg
     startTransition(async () => {
       const result = await applyTradeSuggestion(suggestedTrade)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success(t('Primary trade updated.'))
+        toast.success(localizedNotice(t, 'Primary trade updated.'))
         setDismissed(true)
       }
     })
@@ -48,7 +49,7 @@ export function TradeSuggestionBanner({ suggestedTrade, occurrences }: TradeSugg
     startTransition(async () => {
       const result = await dismissTradeSuggestion()
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
         setDismissed(true)
       }

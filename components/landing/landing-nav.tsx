@@ -1,5 +1,8 @@
 'use client'
 
+
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Menu } from 'lucide-react'
@@ -15,6 +18,7 @@ interface LandingNavProps {
 }
 
 export function LandingNav({ appName, logoUrl, onOpenAuth }: LandingNavProps) {
+  const { t } = useTranslation()
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
@@ -44,20 +48,20 @@ export function LandingNav({ appName, logoUrl, onOpenAuth }: LandingNavProps) {
         {/* Desktop nav — hidden below md */}
         <div className="hidden md:flex items-center gap-6">
           <a href="#how-it-works" className="text-[length:var(--font-size-base)] text-muted-foreground hover:text-foreground transition-colors">
-            How It Works
+            <T text={"How It Works"} />
           </a>
           <a href="#features" className="text-[length:var(--font-size-base)] text-muted-foreground hover:text-foreground transition-colors">
-            Features
+            <T text={"Features"} />
           </a>
         </div>
 
         {/* Desktop CTAs — hidden below md */}
         <div className="hidden md:flex items-center gap-3">
 <Button variant="ghost" size="sm" onClick={() => onOpenAuth?.('login')}>
-                  Sign In
+                  <T text={"Sign In"} />
                 </Button>
                 <Button size="sm" onClick={() => onOpenAuth?.('signup')}>
-                  Get Started
+                  <T text={"Get Started"} />
                 </Button>
         </div>
 
@@ -68,7 +72,7 @@ export function LandingNav({ appName, logoUrl, onOpenAuth }: LandingNavProps) {
               variant="ghost"
               size="icon"
               className="md:hidden min-h-[44px] min-w-[44px]"
-              aria-label="Open navigation"
+              aria-label={t('Open navigation')}
             >
               <Menu className="h-5 w-5" />
             </Button>
@@ -77,20 +81,20 @@ export function LandingNav({ appName, logoUrl, onOpenAuth }: LandingNavProps) {
             <div className="flex flex-col gap-4 px-2">
               <SheetClose asChild>
                 <a href="#how-it-works" className="text-[length:var(--font-size-base)] text-muted-foreground hover:text-foreground transition-colors py-2">
-                  How It Works
+                  <T text={"How It Works"} />
                 </a>
               </SheetClose>
               <SheetClose asChild>
                 <a href="#features" className="text-[length:var(--font-size-base)] text-muted-foreground hover:text-foreground transition-colors py-2">
-                  Features
+                  <T text={"Features"} />
                 </a>
               </SheetClose>
               <div className="pt-4 flex flex-col gap-3 border-t border-border">
                 <Button variant="ghost" className="w-full justify-center min-h-[44px]" onClick={() => onOpenAuth?.('login')}>
-                  Sign In
+                  <T text={"Sign In"} />
                 </Button>
                 <Button className="w-full justify-center min-h-[44px]" onClick={() => onOpenAuth?.('signup')}>
-                  Get Started Free
+                  <T text={"Get Started Free"} />
                 </Button>
               </div>
             </div>

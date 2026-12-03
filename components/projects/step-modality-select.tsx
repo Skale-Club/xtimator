@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import type { UseFormReturn } from 'react-hook-form'
 import { Mic, FileText, Camera, Check, Loader2 } from 'lucide-react'
 import type { ComponentType, SVGProps } from 'react'
@@ -146,7 +148,7 @@ export function StepModalitySelect({ form, onSelect, isPending, pendingMode }: S
 
       {form?.formState.errors.inputMode?.message && (
         <p className="text-sm text-destructive mt-3">
-          {form.formState.errors.inputMode.message}
+          <LocalizedError message={form.formState.errors.inputMode.message} field />
         </p>
       )}
     </div>

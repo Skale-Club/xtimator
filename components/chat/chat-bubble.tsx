@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 /**
  * components/chat/chat-bubble.tsx — the floating chat launcher + panel.
  *
@@ -283,7 +286,7 @@ export function ChatBubble({ chatEnabled, logoUrl }: { chatEnabled: boolean; log
       }
       setLoadedOnce(true)
     } catch {
-      toast.error(t('Could not load conversations. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not load conversations. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -298,7 +301,7 @@ export function ChatBubble({ chatEnabled, logoUrl }: { chatEnabled: boolean; log
         setThread((s) => ({ id: th.id, messages: th.messages, votes: th.votes, key: s.key + 1 }))
       }
     } catch {
-      toast.error(t('Could not load conversations. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not load conversations. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -415,7 +418,7 @@ export function ChatBubble({ chatEnabled, logoUrl }: { chatEnabled: boolean; log
           >
             <AppIcon logoUrl={logoUrl} className="pointer-events-none mr-1 h-6 w-6 shrink-0" />
             <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight sm:text-sm">
-              Xtimator AI
+              <T text={"Xtimator AI"} />
             </h2>
 
             {chatEnabled && (

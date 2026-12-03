@@ -2,6 +2,7 @@
 
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 const STEP_TITLES = [
   'Select Client',
@@ -15,6 +16,7 @@ interface ProjectStepIndicatorProps {
 }
 
 export function ProjectStepIndicator({ currentStep, onStepClick }: ProjectStepIndicatorProps) {
+  const { t } = useTranslation()
   return (
     <div className="flex items-center gap-2">
       {STEP_TITLES.map((title, index) => {
@@ -28,7 +30,7 @@ export function ProjectStepIndicator({ currentStep, onStepClick }: ProjectStepIn
             <button
               type="button"
               onClick={() => onStepClick(step)}
-              aria-label={`Step ${step} of 3: ${title}`}
+              aria-label={t('Step {step} of {total}: {title}', { step, total: STEP_TITLES.length, title: t(title) })}
               aria-current={isActive ? 'step' : undefined}
               className={cn(
                 'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors',
@@ -53,7 +55,7 @@ export function ProjectStepIndicator({ currentStep, onStepClick }: ProjectStepIn
                 !isActive && !isCompleted && 'text-muted-foreground'
               )}
             >
-              {title}
+              {t(title)}
             </span>
 
             {/* Connecting line (not after last step) */}

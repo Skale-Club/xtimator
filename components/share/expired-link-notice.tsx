@@ -7,7 +7,7 @@ import { shareText } from '@/lib/i18n/share-translations'
  */
 export function ExpiredLinkNotice({ language }: { language: 'en' | 'pt' | 'es' | null | undefined }) {
   return (
-    <main className="mx-4 mt-16 max-w-lg rounded-xl bg-white px-6 py-10 text-center shadow-lg sm:mx-auto sm:mt-24">
+    <main lang={language ?? 'en'} className="mx-4 mt-16 max-w-lg rounded-xl bg-white px-6 py-10 text-center shadow-lg sm:mx-auto sm:mt-24">
       <h1 className="text-2xl font-semibold tracking-tight">
         {shareText(language, 'This estimate link has expired')}
       </h1>

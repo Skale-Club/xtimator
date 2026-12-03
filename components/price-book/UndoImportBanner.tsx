@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Undo2 } from 'lucide-react'
@@ -67,11 +68,14 @@ export function UndoImportBanner() {
     try {
       const res = await undoLastImport(imp.id)
       if ('error' in res) {
-        toast.error(res.error)
+        toast.error(localizedNotice(t, res.error))
         return
       }
       toast.success(
-        `${t('Removed')} ${res.data.removedItems} ${t('items')}, ${t('reverted')} ${res.data.revertedItems}.`,
+        localizedNotice(t, 'Import undone. Items removed: {removed}. Items restored: {restored}.', {
+          removed: res.data.removedItems,
+          restored: res.data.revertedItems,
+        }),
       )
       setImp(null)
       router.refresh()

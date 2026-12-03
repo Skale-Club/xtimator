@@ -1,5 +1,9 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useMemo, useState, useTransition } from 'react'
 import { Loader2, Mail, MessageSquare, Send } from 'lucide-react'
 import { toast } from 'sonner'
@@ -105,17 +109,17 @@ export function NotificationTemplateEditor({
       })
       if (res.ok) {
         setSaved({ subject, title, body, isActive })
-        toast.success(t('Template saved'))
+        toast.success(localizedNotice(t, 'Template saved'))
         onSaved?.()
       } else {
-        toast.error(res.error ?? t('Failed to save template'))
+        toast.error(localizedNotice(t, pickUiError(res.error, [], 'Failed to save template')))
       }
     })
   }
 
   async function handleTestSend(target: TestSendTarget) {
     if (target === 'sms' && !phone.trim()) {
-      toast.error(t('Enter a phone number to send a test SMS.'))
+      toast.error(localizedNotice(t, 'Enter a phone number to send a test SMS.'))
       return
     }
     setTestingTarget(target)
@@ -129,9 +133,9 @@ export function NotificationTemplateEditor({
     })
     setTestingTarget(null)
     if (res.ok) {
-      toast.success(t('Test sent'))
+      toast.success(localizedNotice(t, 'Test sent'))
     } else {
-      toast.error(res.message ?? t('Test send failed'))
+      toast.error(localizedNotice(t, pickUiError(res.message, ['The rendered message is empty against sample data — cannot send a blank test.'], 'Test send failed')))
     }
   }
 
@@ -207,7 +211,7 @@ export function NotificationTemplateEditor({
         />
         {!validation.valid && (
           <p data-testid="tpl-body-error" className="text-sm text-destructive">
-            {validation.error}
+            <LocalizedError message={validation.error} />
           </p>
         )}
       </div>

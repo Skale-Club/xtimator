@@ -180,7 +180,7 @@ export default async function BillingPage() {
       ? formatCredits(autoTopupCompany.auto_topup_threshold_credits)
       : null
 
-  const tierDisplay = TIER_DISPLAY[data.tier] ?? data.tier
+  const tierDisplay = TIER_DISPLAY[data.tier] ?? 'Unknown plan'
 
   const isPaid = data.tier === 'pro' || data.tier === 'business'
 

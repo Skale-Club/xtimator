@@ -7,10 +7,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { PhoneInput } from '@/components/ui/phone-input'
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { clientPatchSchema, type ClientFormValues } from '@/lib/schemas/client'
 import { updateClientFieldsAction } from '@/lib/actions/client'
 import type { ClientDetail } from '@/lib/queries/clients'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { cn } from '@/lib/utils'
 
 const GROUP_FIELDS = {
@@ -21,19 +24,20 @@ const GROUP_FIELDS = {
 type FieldGroup = keyof typeof GROUP_FIELDS
 type EditableKey = keyof ClientFormValues
 
-const LABELS: Record<EditableKey, string> = {
+const LABELS = {
   name: 'Name', phone: 'Phone', email: 'Email', address: 'Street address',
   city: 'City', state: 'State', zip: 'ZIP', notes: 'Notes', preferred_language: 'Preferred estimate language',
-}
+} as const satisfies Record<EditableKey, string>
+const FIELD_ERRORS = ['Client name is required', 'Invalid email'] as const
+const SAVE_FAILED = 'Failed to update client. Please try again.'
 const AUTOCOMPLETE: Partial<Record<EditableKey, string>> = {
   name: 'name', phone: 'tel', email: 'email', address: 'street-address',
   city: 'address-level2', state: 'address-level1', zip: 'postal-code',
 }
 
-export function ClientInlineField({ client, field, label, children, empty, heading, className, onSaved }: {
+export function ClientInlineField({ client, field, children, empty, heading, className, onSaved }: {
   client: ClientDetail
   field: FieldGroup
-  label: string
   children: ReactNode
   empty?: boolean
   heading?: boolean
@@ -51,6 +55,7 @@ export function ClientInlineField({ client, field, label, children, empty, headi
   const [draft, setDraft] = useState<Partial<ClientFormValues>>({})
   const [error, setError] = useState<string | null>(null)
   const fields = GROUP_FIELDS[field]
+  const editLabel = t('Edit: {field}', { field: field === 'address' ? t('Address') : t(LABELS[field]) })
 
   useEffect(() => {
     if (editing) formRef.current?.querySelector<HTMLElement>('input, textarea, select')?.focus()
@@ -69,7 +74,7 @@ export function ClientInlineField({ client, field, label, children, empty, headi
     if (savingRef.current) return
     const parsed = clientPatchSchema.safeParse(draft)
     if (!parsed.success) {
-      setError(t(parsed.error.issues[0]?.message ?? 'Failed to update client. Please try again.'))
+      setError(pickUiError(parsed.error.issues[0]?.message, FIELD_ERRORS, 'Check this field and try again.'))
       return
     }
     const changedFields = fields.filter((key) => (parsed.data[key] ?? '') !== (initialValuesRef.current[key] ?? ''))
@@ -84,15 +89,19 @@ export function ClientInlineField({ client, field, label, children, empty, headi
     try {
       const result = await updateClientFieldsAction(client.id, changes)
       if (result.error || !result.data) {
-        setError(t(result.error || 'Failed to update client. Please try again.'))
+        setError(pickUiError(result.error, [
+          ...FIELD_ERRORS,
+          'Your free credits are used up. Subscribe to Xtimator Pro to keep working.',
+          'This is a read-only demo. Create a free account to make changes.',
+        ], SAVE_FAILED))
         return
       }
       // Merge only this edit: another field may have saved in the meantime.
       onSaved(Object.fromEntries(changedFields.map((key) => [key, result.data[key]])))
-      toast.success(t('Client updated'), { id: `client-updated-${client.id}`, position: 'top-center' })
+      toast.success(localizedNotice(t, 'Client updated'), { id: `client-updated-${client.id}`, position: 'top-center' })
       finish()
     } catch {
-      setError(t('Failed to update client. Please try again.'))
+      setError(SAVE_FAILED)
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -104,7 +113,7 @@ export function ClientInlineField({ client, field, label, children, empty, headi
     <button
       ref={triggerRef}
       type="button"
-      aria-label={`${t('Edit')}: ${t(label)}`}
+      aria-label={editLabel}
       data-client-edit={field}
       onClick={() => {
         const initial = Object.fromEntries(fields.map((key) => [key, client[key] ?? '']))
@@ -127,7 +136,7 @@ export function ClientInlineField({ client, field, label, children, empty, headi
     <form
       ref={formRef}
       noValidate
-      aria-label={`${t('Edit')}: ${t(label)}`}
+      aria-label={editLabel}
       aria-busy={saving}
       data-client-editor={field}
       className="min-w-0 space-y-3 rounded-xl border border-border bg-background p-3"
@@ -167,7 +176,7 @@ export function ClientInlineField({ client, field, label, children, empty, headi
           </div>
         )
       })}
-      {error && <p id={`${id}-error`} role="alert" className="text-sm text-[hsl(var(--destructive-text))]">{error}</p>}
+      {error && <p id={`${id}-error`} role="alert" className="text-sm text-[hsl(var(--destructive-text))]"><LocalizedError message={error} /></p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" className="min-h-11" disabled={saving} onClick={finish}>{t('Cancel')}</Button>
         <Button type="submit" size="sm" className="min-h-11" disabled={saving}>{t(saving ? 'Saving...' : 'Save')}</Button>

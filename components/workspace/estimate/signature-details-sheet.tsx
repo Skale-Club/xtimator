@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -72,18 +74,18 @@ export function SignatureDetailsSheet({ estimateId, open, onOpenChange, initialE
       const result = await getSignatureEvidence(estimateId)
       if (result.error) {
         // Server reasons (session, membership) are not customer copy.
-        setError(t('Could not load the signature details'))
+        setError('Could not load the signature details')
       } else if (!result.data) {
-        setError(t('No signature was found for this estimate.'))
+        setError('No signature was found for this estimate.')
       } else {
         setEvidence(result.data)
       }
     } catch {
-      setError(t('Could not load the signature details'))
+      setError('Could not load the signature details')
     } finally {
       setLoading(false)
     }
-  }, [estimateId, t])
+  }, [estimateId])
 
   useEffect(() => {
     if (!open || requested.current === estimateId) return
@@ -148,7 +150,7 @@ export function SignatureDetailsSheet({ estimateId, open, onOpenChange, initialE
 
           {error && !loading && !evidence && (
             <div role="alert" className="flex flex-col items-start gap-3 py-4" data-testid="signature-error">
-              <p className="text-sm text-destructive">{error}</p>
+              <p className="text-sm text-destructive"><LocalizedError message={error} /></p>
               <Button type="button" variant="outline" size="sm" onClick={retry}>
                 {t('Retry')}
               </Button>

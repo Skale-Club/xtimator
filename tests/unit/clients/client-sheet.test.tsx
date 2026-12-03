@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientDetail } from '@/lib/queries/clients'
+import { noticeText } from '../../helpers/localized-notice'
 
 const { refresh, updateClient, createClient, toastError, toastSuccess } = vi.hoisted(() => ({
   refresh: vi.fn(), updateClient: vi.fn(), createClient: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
@@ -93,17 +94,20 @@ describe('ClientSheet', () => {
       address: client.address, notes: client.notes, preferred_language: 'pt',
     }))
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(toastSuccess).toHaveBeenCalledWith('Client updated', { id: `client-updated-${client.id}`, position: 'top-center' })
+    expect(toastSuccess).toHaveBeenCalledTimes(1)
+    expect(noticeText(toastSuccess.mock.calls[0][0], 'en')).toBe('Client updated')
+    expect(toastSuccess.mock.calls[0][1]).toEqual({ id: `client-updated-${client.id}`, position: 'top-center' })
   })
 
   it('keeps the editor open without refreshing when saving fails', async () => {
-    updateClient.mockResolvedValue({ error: 'Could not save' })
+    updateClient.mockResolvedValue({ error: 'Failed to update client. Please try again.' })
     const onOpenChange = vi.fn()
     render(<ClientSheet open client={client} companyId="company-one" onOpenChange={onOpenChange} />)
     fireEvent.change(screen.getByPlaceholderText('Client name'), { target: { value: 'Renamed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update Client' }))
 
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Could not save'))
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+    expect(noticeText(toastError.mock.calls[0][0], 'en')).toBe('Failed to update client. Please try again.')
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(refresh).not.toHaveBeenCalled()
   })
@@ -118,7 +122,9 @@ describe('ClientSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Client' }))
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-client'))
-    expect(toastSuccess).toHaveBeenCalledWith('Client created', { id: 'client-created-new-client', position: 'top-center' })
+    expect(toastSuccess).toHaveBeenCalledTimes(1)
+    expect(noticeText(toastSuccess.mock.calls[0][0], 'en')).toBe('Client created')
+    expect(toastSuccess.mock.calls[0][1]).toEqual({ id: 'client-created-new-client', position: 'top-center' })
     expect(refresh).not.toHaveBeenCalled()
     expect(onOpenChange).not.toHaveBeenCalled()
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)

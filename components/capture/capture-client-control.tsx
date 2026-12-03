@@ -6,6 +6,7 @@ import { ClientPicker } from '@/components/clients/client-picker'
 import { ClientSheet } from '@/components/clients/client-sheet'
 import { linkProjectToClient } from '@/lib/actions/project'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 
 /** Reuses the project's client relationship in every capture layout. */
 export function CaptureClientControl({ projectId, companyId, currentClientId, onClientChange }: {
@@ -39,9 +40,9 @@ export function CaptureClientControl({ projectId, companyId, currentClientId, on
         returnFocus={triggerRef}
         onCreated={async (createdId) => {
           const result = await linkProjectToClient(projectId, createdId)
-          if (result.error) throw new Error(result.error)
+          if (result.error) throw new Error('Could not finish linking the client.')
           onClientChange(createdId)
-          toast.success(t('Client linked'))
+          toast.success(localizedNotice(t, 'Client linked'))
         }}
       />
     </>

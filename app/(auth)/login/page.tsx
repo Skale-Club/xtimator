@@ -1,9 +1,13 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getBranding } from '@/lib/platform-config'
+import { getRequestTranslator } from '@/lib/i18n/request-locale'
 import { LoginForm } from './login-form'
 
-export const metadata = { title: 'Sign in' }
+export async function generateMetadata() {
+  const { t } = await getRequestTranslator()
+  return { title: t('Sign in') }
+}
 
 export default async function LoginPage() {
   const supabase = await createClient()

@@ -3,6 +3,15 @@
   "projects": ["chromium", "mobile-safari", "mobile-chrome"],
   "scenarios": [
     {
+      "id": "EDITOR-MOBILE-NAVIGATION",
+      "titleToken": "[QA:EDITOR-MOBILE-NAVIGATION]",
+      "requiredForExecution": true,
+      "requiredForLaunch": true,
+      "routes": ["/projects/[id]", "/clients"],
+      "hypothesis": "Estimate actions move above the paper only on mobile while the desktop keeps its bottom dock and content-before-dock keyboard order.",
+      "expectedEvidence": "At 390px the action bar is above the document and the main bottom navigation remains visible through scrolling and client navigation. At 1440px the dock stays at the bottom and follows the document in DOM order."
+    },
+    {
       "id": "SESSION-OWNED",
       "titleToken": "[QA:SESSION-OWNED]",
       "requiredForExecution": true,

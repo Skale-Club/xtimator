@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
 import { LandingImage } from '@/components/landing/landing-image'
@@ -237,7 +239,7 @@ function StepCard({
           />
         ) : (
           <div className="relative z-10 flex h-full w-full items-center justify-center">
-            <span className="text-xs text-white/20 uppercase tracking-widest">Image</span>
+            <span className="text-xs text-white/20 uppercase tracking-widest"><T text={"Image"} /></span>
           </div>
         )}
       </div>
@@ -279,19 +281,19 @@ export function HowItWorksSection({
       {/* Section header — always inside the padded container */}
       <div className="mx-auto max-w-6xl px-6 sm:px-8 lg:px-10">
         <div className="mb-16 max-w-2xl text-center sm:mx-auto">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary sm:text-sm">How it works</p>
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary sm:text-sm"><T text={"How it works"} /></p>
           <h2 className="mt-2 text-[clamp(31px,4vw,44px)] sm:text-[clamp(24px,4vw,44px)] lg:text-[clamp(24px,3.8vw,42px)] font-semibold tracking-[-0.02em] sm:mt-3">
-            Built around the way
+            <T text={"Built around the way"} />
             <br />
-            estimates{' '}
+            <T text={"estimates"} />{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">
-              happen in the field.
+              <T text={"happen in the field."} />
             </span>
           </h2>
           <p className="mt-2 text-[18px] leading-[1.5] text-muted-foreground sm:mt-4 sm:text-base">
-            No clipboard rewrite later. Capture the job once and
+            <T text={"No clipboard rewrite later. Capture the job once and"} />
             <br />
-            turn that visit into a professional quote package.
+            <T text={"turn that visit into a professional quote package."} />
           </p>
         </div>
 

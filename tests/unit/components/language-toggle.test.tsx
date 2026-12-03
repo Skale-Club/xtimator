@@ -43,14 +43,14 @@ describe('LanguageToggle — I18N-01', () => {
   it('renders trigger button for pt', async () => {
     setupLanguage('pt')
     render(<LanguageToggle />)
-    const btn = await screen.findByRole('button', { name: /language: português/i })
+    const btn = await screen.findByRole('button', { name: /idioma: português/i })
     expect(btn).toBeTruthy()
   })
 
   it('renders trigger button for es', async () => {
     setupLanguage('es')
     render(<LanguageToggle />)
-    const btn = await screen.findByRole('button', { name: /language: español/i })
+    const btn = await screen.findByRole('button', { name: /idioma: español/i })
     expect(btn).toBeTruthy()
   })
 

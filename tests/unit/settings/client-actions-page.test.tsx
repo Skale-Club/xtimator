@@ -210,7 +210,7 @@ describe('/settings/client-actions page', () => {
     expect(await html(BASE, { error: 'mode_mismatch' })).toContain('different mode')
     expect(await html(BASE, { error: 'account_in_use' })).toContain('already connected to another company')
     expect(await html(BASE, { error: 'save_failed' })).toContain('could not save the Stripe connection')
-    expect(await html(BASE, { error: 'access_denied' })).toContain('Connection failed: access_denied')
+    expect(await html(BASE, { error: 'access_denied' })).toContain('Could not connect Stripe. Please try again.')
   })
 
   it('redirects to /onboarding without an active company and to /?auth=login without a session', async () => {

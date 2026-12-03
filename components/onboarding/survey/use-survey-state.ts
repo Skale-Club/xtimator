@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, startTransition } from 'react'
 import type { OnboardingValues } from '@/lib/schemas/onboarding'
-import { useLanguage, type Language } from '@/lib/i18n/language-context'
+import { useLanguage } from '@/lib/i18n/language-context'
 import { draftValues, draftValuesSchema, type OnboardingDraft } from '@/lib/onboarding/draft'
 import { surveySteps, SURVEY_VERSION, type SurveyStepDef, type SurveyStepKey } from './survey-config'
 
@@ -28,9 +28,10 @@ function readDraft(key: string): PersistedDraft {
 export function useSurveyState(initial: OnboardingValues, storageKey = 'xtimator_onboarding', serverDraft?: OnboardingDraft, options: { askPhone?: boolean } = {}): UseSurveyStateReturn {
   const askPhone = options.askPhone === true
   const steps = useMemo(() => surveySteps(askPhone), [askPhone])
-  const { setLanguage } = useLanguage()
+  const { language: appLanguage, setLanguage } = useLanguage()
   const [stepIndex, setStepIndex] = useState(0)
-  const [values, setValues] = useState(initial)
+  const [answers, setValues] = useState(initial)
+  const values = useMemo(() => ({ ...answers, language: appLanguage }), [answers, appLanguage])
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -51,10 +52,7 @@ export function useSurveyState(initial: OnboardingValues, storageKey = 'xtimator
     // Zod applies inner defaults even through partial(). Only restore keys the
     // draft actually contains, so an empty new draft keeps signup prefills.
     const restored = parsed.success ? Object.fromEntries(Object.entries(parsed.data).filter(([key]) => Object.hasOwn(source.values ?? {}, key))) as Partial<OnboardingValues> : {}
-    let selected = restored.language
-    try { selected ??= (localStorage.getItem('language') as Language | null) ?? initial.language } catch {}
-    const language: Language = selected === 'pt' || selected === 'es' ? selected : 'en'
-    const merged: OnboardingValues = { ...initial, ...restored, language,
+    const merged: OnboardingValues = { ...initial, ...restored, language: appLanguage,
       // Account contacts come from the verified session, never an old browser draft.
       phone: initial.phone, email: initial.email, ownerName: initial.ownerName,
       address: '', state: '', zip: '', licenseNumber: '', insuranceInfo: '',
@@ -63,7 +61,7 @@ export function useSurveyState(initial: OnboardingValues, storageKey = 'xtimator
     if (legacy?.industry && !merged.industries.length) merged.industries = [legacy.industry]
     const key = source.version === SURVEY_VERSION ? source.stepKey : 'language'
     startTransition(() => {
-      setValues(merged); setLanguage(language)
+      setValues(merged)
       // A draft left on the phone screen after that phone was verified resumes at the next question.
       const index = steps.findIndex(step => step.key === key)
       setStepIndex(index >= 0 ? index : key === 'phone' ? Math.max(0, steps.findIndex(step => step.key === 'industry')) : 0)
@@ -71,7 +69,7 @@ export function useSurveyState(initial: OnboardingValues, storageKey = 'xtimator
     })
   // Restore once per draft identity. Changing answers must not re-read old server props.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey, setLanguage, serverDraft?.id])
+  }, [storageKey, serverDraft?.id])
 
   useEffect(() => {
     if (!ready) return

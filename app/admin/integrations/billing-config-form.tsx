@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -242,7 +244,7 @@ export function BillingConfigForm({ current }: Props) {
     try {
       messagingRates = JSON.parse(messagingRatesJson) as BillingConfig['messagingRates']
     } catch {
-      toast.error(t('Messaging rates must be valid JSON'))
+      toast.error(localizedNotice(t, 'Messaging rates must be valid JSON'))
       return
     }
     const payload: BillingConfig = {
@@ -327,9 +329,9 @@ export function BillingConfigForm({ current }: Props) {
       const res = await saveBillingConfig(payload)
       if (res.ok) {
         setSavedJson(snapshotJson)
-        toast.success(res.message ?? t('Saved'))
+        toast.success(localizedNotice(t, 'Saved'))
       } else {
-        toast.error(res.message)
+        toast.error(localizedNotice(t, pickUiError(res.message, ['Invalid billing config'], 'Something went wrong. Please try again.')))
       }
     })
   }

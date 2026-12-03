@@ -76,11 +76,11 @@ export const captureTranslations: Record<'pt' | 'es', Dict> = {
     'Pause recording': 'Pausar gravação',
     'Resume recording': 'Retomar gravação',
     'Stop recording': 'Parar gravação',
-    'Start recording': 'Começar a gravar',
+    'Start recording': 'Iniciar gravação',
     // Failure / needs details
     'Could not generate the estimate': 'Não deu para gerar o orçamento',
     'Edit manually': 'Montar à mão',
-    'attempts left': 'tentativas restantes',
+    'attempts left': 'restantes',
     'A few details are missing to price this': 'Faltam alguns detalhes para dar preço',
     'Record again': 'Gravar de novo',
     // Edit with AI: working + review
@@ -169,11 +169,11 @@ export const captureTranslations: Record<'pt' | 'es', Dict> = {
     'Pause recording': 'Pausar grabación',
     'Resume recording': 'Reanudar grabación',
     'Stop recording': 'Detener grabación',
-    'Start recording': 'Empezar a grabar',
+    'Start recording': 'Iniciar grabación',
     // Failure / needs details
     'Could not generate the estimate': 'No se pudo generar el presupuesto',
     'Edit manually': 'Armar a mano',
-    'attempts left': 'intentos restantes',
+    'attempts left': 'restantes',
     'A few details are missing to price this': 'Faltan algunos detalles para dar precio',
     'Record again': 'Grabar de nuevo',
     // Edit with AI: working + review

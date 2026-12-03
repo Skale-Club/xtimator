@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useRef, useState } from 'react'
 import { Camera } from 'lucide-react'
 import { toast } from 'sonner'
@@ -42,6 +46,7 @@ export function OgImageUploader({
   onFileSelect,
   onRemove,
 }: OgImageUploaderProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [localPreview, setLocalPreview] = useState<string | null>(null)
   const [dimensions, setDimensions] = useState<{ w: number; h: number } | null>(null)
@@ -62,12 +67,12 @@ export function OgImageUploader({
     e.target.value = ''
 
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error('Unsupported image format. Please upload a PNG or JPG file.')
+      toast.error(localizedNotice(t, 'Unsupported image format. Please upload a PNG or JPG file.'))
       return
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      toast.error('OG image must be under 2MB. Please choose a smaller file.')
+      toast.error(localizedNotice(t, 'OG image must be under 2MB. Please choose a smaller file.'))
       return
     }
 
@@ -95,13 +100,13 @@ export function OgImageUploader({
     <div className="flex flex-col items-start gap-2">
       {showExternalHint && (
         <p className="text-xs text-muted-foreground italic">
-          Currently using external URL. Upload a managed image to better track usage.
+          <T text={"Currently using external URL. Upload a managed image to better track usage."} />
         </p>
       )}
 
       <button
         type="button"
-        aria-label="Upload OG image"
+        aria-label={t('Upload OG image')}
         onClick={handleClick}
         className="cursor-pointer rounded-lg border border-dashed border-border hover:border-muted-foreground transition-colors aspect-[1200/630] w-full max-w-md overflow-hidden bg-muted/30"
       >
@@ -109,15 +114,15 @@ export function OgImageUploader({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={preview}
-            alt="OG image preview"
+            alt={t('OG image preview')}
             onLoad={handleImgLoad}
             className="w-full h-full object-cover"
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-muted-foreground">
             <Camera className="h-8 w-8" />
-            <span className="text-sm">Upload OG image</span>
-            <span className="text-xs opacity-70">1200 x 630 recommended</span>
+            <span className="text-sm"><T text={"Upload OG image"} /></span>
+            <span className="text-xs opacity-70"><T text={"1200 x 630 recommended"} /></span>
           </div>
         )}
       </button>
@@ -133,18 +138,18 @@ export function OgImageUploader({
       {dimensions && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">
-            {dimensions.w} x {dimensions.h}
+            {dimensions.w} <T text={"x"} /> {dimensions.h}
           </span>
           {tooSmall && (
             <span className="text-xs text-destructive">
-              Recommended at least 600 x 315 (detected {dimensions.w} x {dimensions.h})
+              <T text={"Recommended at least 600 x 315 (detected"} /> {dimensions.w} <T text={"x"} /> {dimensions.h})
             </span>
           )}
         </div>
       )}
 
       <span className="text-xs text-muted-foreground">
-        Ideal: 1200 x 630 (Facebook/Twitter card spec)
+        <T text={"Ideal: 1200 x 630 (Facebook/Twitter card spec)"} />
       </span>
 
       {preview ? (
@@ -154,7 +159,7 @@ export function OgImageUploader({
             onClick={handleClick}
             className="text-sm text-muted-foreground hover:text-foreground cursor-pointer"
           >
-            Change
+            <T text={"Change"} />
           </button>
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -162,19 +167,19 @@ export function OgImageUploader({
                 type="button"
                 className="text-sm text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                Remove
+                <T text={"Remove"} />
               </button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Remove OG image?</AlertDialogTitle>
+                <AlertDialogTitle><T text={"Remove OG image?"} /></AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will remove the OG image from search and social previews. Continue?
+                  <T text={"This will remove the OG image from search and social previews. Continue?"} />
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleRemove}>Remove</AlertDialogAction>
+                <AlertDialogCancel><T text={"Cancel"} /></AlertDialogCancel>
+                <AlertDialogAction onClick={handleRemove}><T text={"Remove"} /></AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

@@ -1,5 +1,8 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { useEffect, useState, useTransition } from 'react'
 import dynamic from 'next/dynamic'
 import { LogOut, Loader2, LayoutDashboard } from 'lucide-react'
@@ -29,6 +32,7 @@ interface TopNavAuthProps {
 }
 
 export function TopNavAuth({ branding, onOpenAuth, navUser, ctaLabel = 'Start' }: TopNavAuthProps) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'login' | 'signup'>('signup')
   const [isPending, startTransition] = useTransition()
@@ -91,17 +95,17 @@ export function TopNavAuth({ branding, onOpenAuth, navUser, ctaLabel = 'Start' }
           <DropdownMenuItem asChild className="cursor-pointer">
             <Link href="/dashboard" className="flex items-center gap-2">
               <LayoutDashboard className="h-4 w-4" />
-              Dashboard
+              <T text={"Dashboard"} />
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="flex cursor-pointer items-center gap-2 text-red-400 focus:text-red-400"
             disabled={isPending}
-            onClick={() => startTransition(() => signOut())}
+            onClick={() => startTransition(() => signOut(t))}
           >
             {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-            Sign Out
+            <T text={"Sign Out"} />
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

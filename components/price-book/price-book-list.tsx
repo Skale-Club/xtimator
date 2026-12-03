@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useMemo, useRef, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -371,9 +372,9 @@ export function PriceBookList({
     startTransition(async () => {
       const result = await deletePriceBookItems(ids)
       if ('error' in result && result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success(t('Deleted'))
+        toast.success(localizedNotice(t, 'Deleted'))
         clearSelection()
         router.refresh()
       }
@@ -387,9 +388,9 @@ export function PriceBookList({
     startTransition(async () => {
       const result = await deletePriceBookItem(target.id)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success(`"${target.name}" ${t('deleted')}`)
+        toast.success(localizedNotice(t, '"{name}" deleted', { name: target.name }))
         setSelected((prev) => {
           if (!prev.has(target.id)) return prev
           const next = new Set(prev)
@@ -419,7 +420,7 @@ export function PriceBookList({
       const result = await reorderFolders(ids)
       if ('error' in result && result.error) {
         setFolderState((state) => ({ ...state, list: previous }))
-        toast.error(t('Could not reorder the categories.'))
+        toast.error(localizedNotice(t, 'Could not reorder the categories.'))
       } else {
         router.refresh()
       }
@@ -441,7 +442,7 @@ export function PriceBookList({
     if (!trimmed) return
     startTransition(async () => {
       const result = await updateFolder(folderId, trimmed)
-      if (result.error) toast.error(result.error)
+      if (result.error) toast.error(localizedNotice(t, result.error))
       else router.refresh()
     })
   }
@@ -451,7 +452,7 @@ export function PriceBookList({
     if (!trimmed) return
     startTransition(async () => {
       const result = await createFolder(trimmed)
-      if (result.error) { toast.error(result.error); return }
+      if (result.error) { toast.error(localizedNotice(t, result.error)); return }
       setNewFolderName('')
       setNewFolderDialogOpen(false)
       router.refresh()
@@ -463,8 +464,8 @@ export function PriceBookList({
     const hadItems = deletingFolderItemCount > 0
     startTransition(async () => {
       const result = await deleteFolderWithItems(deletingFolderId)
-      if (result.error) { toast.error(result.error); return }
-      toast.success(hadItems ? t('Category and its items deleted') : t('Category deleted'))
+      if (result.error) { toast.error(localizedNotice(t, result.error)); return }
+      toast.success(hadItems ? localizedNotice(t, 'Category and its items deleted') : localizedNotice(t, 'Category deleted'))
       setDeleteFolderDialogOpen(false)
       setDeletingFolderId(null)
       router.refresh()
@@ -477,9 +478,9 @@ export function PriceBookList({
       <>
         <EmptyState
           icon={BookOpen}
-          title={t('No price book items yet')}
-          description={t('Add your pricing standards and the AI will use them as anchors when generating estimates. Leaving this empty is fine | the AI will use market estimates instead.')}
-          actionLabel={readOnly ? undefined : t('Add first item')}
+          title="No price book items yet"
+          description="Add your pricing standards and the AI will use them as anchors when generating estimates. Leaving this empty is fine | the AI will use market estimates instead."
+          actionLabel={readOnly ? undefined : 'Add first item'}
           onAction={readOnly ? undefined : handleAddItem}
         />
         {!readOnly && (
@@ -516,7 +517,7 @@ export function PriceBookList({
         { key: ALL_KEY, label: t('All categories'), icon: LayoutList, count: items.length },
         ...categories.map((c) => ({
           key: c.key,
-          label: c.isVirtual ? t(c.name) : c.name,
+          label: c.isVirtual ? t('Uncategorized') : c.name,
           count: c.count,
         })),
       ],
@@ -661,8 +662,8 @@ export function PriceBookList({
             {search.trim() && visibleCount === 0 && (
               <EmptyState
                 icon={Search}
-                title={t('No items match your search')}
-                description={t('Try a different search term')}
+                title="No items match your search"
+                description="Try a different search term"
                 onClearFilter={() => setSearch('')}
               />
             )}

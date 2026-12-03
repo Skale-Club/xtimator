@@ -2,6 +2,7 @@
 
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 const STEP_TITLES = [
   'Business Information',
@@ -15,6 +16,7 @@ interface StepIndicatorProps {
 }
 
 export function StepIndicator({ currentStep, onStepClick }: StepIndicatorProps) {
+  const { t } = useTranslation()
   return (
     <div className="flex items-center gap-2">
       {STEP_TITLES.map((title, index) => {
@@ -28,7 +30,7 @@ export function StepIndicator({ currentStep, onStepClick }: StepIndicatorProps) 
             <button
               type="button"
               onClick={() => onStepClick(step)}
-              aria-label={`Step ${step} of 3: ${title}`}
+              aria-label={t('Step {step} of {total}: {title}', { step, total: STEP_TITLES.length, title: t(title) })}
               aria-current={isActive ? 'step' : undefined}
               className={cn(
                 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors',

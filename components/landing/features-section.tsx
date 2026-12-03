@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { BrainCircuit, FileBadge2, Link2, Smartphone, type LucideIcon } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
@@ -79,17 +81,17 @@ export function FeaturesSection({ features }: { features: Feature[] }) {
           transition={{ duration: 0.55, ease: 'easeOut' }}
           className="mb-16 max-w-2xl lg:max-w-3xl text-center sm:mx-auto"
         >
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary sm:text-sm">Why teams switch</p>
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary sm:text-sm"><T text={"Why teams switch"} /></p>
           <h2 className="mt-2 text-[clamp(31px,4vw,44px)] sm:text-[clamp(24px,4vw,44px)] lg:text-[clamp(24px,3.8vw,42px)] font-semibold tracking-[-0.02em] sm:mt-3">
-            Four pieces that shorten the gap
+            <T text={"Four pieces that shorten the gap"} />
             <br />
-            between{' '}
+            <T text={"between"} />{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">
-              site visit and signed work.
+              <T text={"site visit and signed work."} />
             </span>
           </h2>
           <p className="mt-2 text-[18px] leading-[1.5] text-muted-foreground sm:mt-4 sm:text-base">
-            Keep the quoting flow simple, fast, and consistent without giving up professionalism.
+            <T text={"Keep the quoting flow simple, fast, and consistent without giving up professionalism."} />
           </p>
         </motion.div>
 

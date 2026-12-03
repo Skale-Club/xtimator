@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
@@ -90,9 +92,9 @@ function SlotSelect({
     startTransition(async () => {
       const result = await setModelSlot(slot, next)
       if (result.ok) {
-        toast.success(result.message ?? t('Model updated'))
+        toast.success(localizedNotice(t, 'Model updated'))
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Invalid model id format'], 'Something went wrong. Please try again.')))
         setValue(previous)
       }
     })
@@ -149,8 +151,8 @@ export function ModelSlotsForm({ models, escalation }: Props) {
       })
       if (result.ok) {
         setSaved({ enabled, model, minTotalUsd, minSections, onLow })
-        toast.success(result.message ?? t('Saved'))
-      } else toast.error(result.message)
+        toast.success(localizedNotice(t, 'Saved'))
+      } else toast.error(localizedNotice(t, pickUiError(result.message, ['Invalid model id format'], 'Something went wrong. Please try again.')))
     })
   }
 

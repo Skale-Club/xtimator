@@ -1,34 +1,36 @@
-import { cache, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { getChangeOrderByShareToken, recordChangeOrderView } from '@/lib/change-orders/queries'
+import { recordChangeOrderView } from '@/lib/change-orders/queries'
+import { isSupportedLanguage } from '@/lib/i18n/resolve-estimate-language'
+import { createTranslator } from '@/lib/i18n/translator'
 import { ChangeOrderView } from '@/components/share/change-order-view'
 import { isOwnerVisit } from '@/lib/estimates/owner-visit'
 import { getBranding } from '@/lib/platform-config'
 import { hexToHslTriplet } from '@/lib/color'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
+import { loadPublicChangeOrder } from './public-data'
 
 interface ChangeOrderPageProps {
   params: Promise<{ token: string }>
 }
 
-// One lookup per request for both generateMetadata and the page.
-const loadChangeOrder = cache((token: string) => getChangeOrderByShareToken(token))
-
 export async function generateMetadata({ params }: ChangeOrderPageProps): Promise<Metadata> {
   const { token } = await params
-  const data = await loadChangeOrder(token)
-  if (!data) return { title: { absolute: 'Change order not found' } }
+  const data = await loadPublicChangeOrder(token)
+  const language = data?.estimate.language
+  const { t } = createTranslator(isSupportedLanguage(language) ? language : 'en')
+  if (!data) return { title: { absolute: t('Change order not found') } }
   return {
-    title: { absolute: `Change order #${data.changeOrder.number} from ${data.company.name}` },
-    description: `Review a change order for ${data.estimate.projectName}`,
+    title: { absolute: t('Change order #{number} from {company}', { number: data.changeOrder.number, company: data.company.name }) },
+    description: t('Review a change order for {project}', { project: data.estimate.projectName }),
   }
 }
 
 export default async function ChangeOrderPage({ params }: ChangeOrderPageProps) {
   const { token } = await params
-  const data = await loadChangeOrder(token)
+  const data = await loadPublicChangeOrder(token)
   if (!data) notFound()
 
   // The owner (or a teammate) previewing their own link is not a client view.

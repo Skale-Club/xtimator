@@ -128,7 +128,7 @@ export function MobileAccountMenu({
       <DropdownMenuSeparator />
       <DropdownMenuItem
         className="cursor-pointer gap-2 text-red-400 focus:text-red-400"
-        onClick={() => signOut()}
+        onClick={() => signOut(t)}
       >
         <LogOut className="h-4 w-4" />{t('Sign Out')}
       </DropdownMenuItem>
@@ -192,7 +192,7 @@ export function MobileAccountMenu({
         className={cn(PHONE_ROW, 'text-red-400')}
         onClick={() => {
           close()
-          signOut()
+          signOut(t)
         }}
       >
         <LogOut className="h-5 w-5" />{t('Sign Out')}

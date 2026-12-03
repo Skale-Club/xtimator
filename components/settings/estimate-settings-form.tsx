@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useForm, useWatch, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -145,10 +147,10 @@ export function EstimateSettingsForm({ company }: { company: CompanySettings }) 
       )
       const failed = results.find((r) => r.error)
       if (failed?.error) {
-        toast.error(failed.error)
+        toast.error(localizedNotice(t, pickUiError(failed.error, [], 'Something went wrong. Please try again.')))
         return
       }
-      toast.success(t('Estimate settings saved.'))
+      toast.success(localizedNotice(t, 'Estimate settings saved.'))
       form.reset(values)
     })
   }

@@ -53,7 +53,7 @@ export function CompanyCostCard({
           <span className="text-muted-foreground">
             <T>Estimate markup:</T>
           </span>{' '}
-          <span className="font-mono">{markup}x</span>
+          <span className="font-mono">{markup}<T text={"x"} /></span>
         </div>
       </div>
 
@@ -78,7 +78,7 @@ export function CompanyCostCard({
                 <th className="py-1.5 pr-3 font-medium text-right">
                   <T>Median</T>
                 </th>
-                <th className="py-1.5 font-medium text-right">p90</th>
+                <th className="py-1.5 font-medium text-right"><T text={"p90"} /></th>
               </tr>
             </thead>
             <tbody className="font-mono">

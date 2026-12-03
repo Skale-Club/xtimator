@@ -6,6 +6,7 @@ import { EditorTopBar } from '@/components/workspace/editor-frame/editor-top-bar
 import { WorkspaceSkeletonFrame } from '@/components/workspace/editor-frame/workspace-skeleton-frame'
 import { ProjectHeader } from '@/components/workspace/project-header'
 import type { ProjectDetail } from '@/lib/queries/project'
+import { noticeText } from '../../helpers/localized-notice'
 
 const { currentFrame, refresh, renameProject, toastError, toastSuccess } = vi.hoisted(() => ({
   currentFrame: vi.fn<() => 'v1' | 'v2'>(),
@@ -105,7 +106,11 @@ describe('project title while the workspace streams', () => {
     expect(await screen.findByRole('heading', { name: 'Replace porch railing' })).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(rename()))
     expect(renameProject).toHaveBeenCalledExactlyOnceWith(project.id, 'Replace porch railing')
-    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Changes saved', {
+    expect(toastSuccess).toHaveBeenCalledTimes(1)
+    const [message, options] = toastSuccess.mock.calls[0]
+    expect(noticeText(message, 'en')).toBe('Changes saved')
+    expect(noticeText(message, 'pt')).toBe('Alterações salvas')
+    expect(options).toEqual({
       id: 'project-saved-project-one', duration: 2500, position: 'top-center',
     })
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
@@ -125,7 +130,8 @@ describe('project title while the workspace streams', () => {
     expect(toastSuccess).not.toHaveBeenCalled()
 
     await act(async () => resolveRename({ error: 'Rename rejected' }))
-    expect(toastError).toHaveBeenCalledExactlyOnceWith('Rename rejected')
+    expect(toastError).toHaveBeenCalledTimes(1)
+    expect(noticeText(toastError.mock.calls[0][0], 'en')).toBe('Failed to rename project. Please try again.')
     expect(toastSuccess).not.toHaveBeenCalled()
     expect(input.value).toBe(project.name)
     expect(refresh).not.toHaveBeenCalled()

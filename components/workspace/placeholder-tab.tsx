@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { Construction } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
@@ -14,7 +16,7 @@ export function PlaceholderTab({ title, phase }: PlaceholderTabProps) {
       <Construction className="h-12 w-12 text-muted-foreground mb-4" />
       <h3 className="text-lg font-semibold">{title}</h3>
       <p className="text-sm text-muted-foreground mt-1">
-        Coming in Phase {phase}
+        <T text={"Coming in Phase"} /> {phase}
       </p>
     </Card>
   )

@@ -1,5 +1,8 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -52,7 +55,7 @@ export function AddAdminDialog() {
     startTransition(async () => {
       const result = await addPlatformAdmin({ email: values.email })
       if (result.ok) {
-        toast.success(`${values.email} ${t('is now a platform admin.')}`)
+        toast.success(localizedNotice(t, '{email} is now a platform admin.', { email: values.email }))
         form.reset()
         setOpen(false)
       } else {
@@ -97,12 +100,12 @@ export function AddAdminDialog() {
             />
             {form.formState.errors.email ? (
               <p className="text-sm text-destructive">
-                {form.formState.errors.email.message}
+                <LocalizedError message={form.formState.errors.email.message} field />
               </p>
             ) : null}
             {serverError ? (
               <p className="text-sm text-destructive" role="alert">
-                {serverError}
+                <LocalizedError message={serverError} />
               </p>
             ) : null}
           </div>

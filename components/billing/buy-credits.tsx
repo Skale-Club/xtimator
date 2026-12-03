@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -11,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BottomSheetCloseButton, BottomSheetContent } from '@/components/ui/bottom-sheet'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { useIsTwa } from '@/components/pwa/twa-provider'
 import { formatCredits } from '@/lib/billing/format-usd'
 import { formatBillingAmount, type BillingCurrency } from '@/lib/billing/billing-currency'
@@ -86,11 +90,6 @@ export function useBuyCreditsOffer(active: boolean) {
     opts: { useOtherCard?: boolean; returnTo?: string }
   } | null>(null)
   const requestInFlight = useRef(false)
-  // Read through a ref: loading must run once per open, not again whenever the
-  // translate function changes identity (that re-fetched in a loop).
-  const tRef = useRef(t)
-  tRef.current = t
-
   const load = useCallback(async () => {
     if (pendingPurchase.current) {
       setOffer({ status: 'pending' })
@@ -101,7 +100,7 @@ export function useBuyCreditsOffer(active: boolean) {
       const res = await fetch('/api/billing/buy-credits', { cache: 'no-store' })
       const data = await res.json().catch(() => ({}))
       if (res.status === 403 && data?.code === 'owner_required') return setOffer({ status: 'owner_required' })
-      if (!res.ok) return setOffer({ status: 'error', message: tRef.current('Could not load the credit packs. Try again.') })
+      if (!res.ok) return setOffer({ status: 'error', message: 'Could not load the credit packs. Try again.' })
       if (data.pendingPurchase) {
         const pending = data.pendingPurchase
         if (typeof pending.requestId === 'string' && Number.isInteger(pending.packIndex) && pending.packIndex >= 0) {
@@ -120,7 +119,7 @@ export function useBuyCreditsOffer(active: boolean) {
       if (!data.eligible) return setOffer({ status: 'subscribe', balance: Number(data.balance) || 0 })
       setOffer({ status: 'ready', ...data })
     } catch {
-      setOffer({ status: 'error', message: tRef.current('Could not load the credit packs. Try again.') })
+      setOffer({ status: 'error', message: 'Could not load the credit packs. Try again.' })
     }
   }, [])
 
@@ -159,7 +158,7 @@ export function useBuyCreditsOffer(active: boolean) {
           // Only this definitive outcome permits abandoning a pending identity.
           pendingPurchase.current = null
           requestId.current = newRequestId()
-          toast.error(t('This payment session has ended. Choose a pack to start again.'))
+          toast.error(localizedNotice(t, 'This payment session has ended. Choose a pack to start again.'))
           void load()
           return false
         }
@@ -170,14 +169,14 @@ export function useBuyCreditsOffer(active: boolean) {
         }
         if (!res.ok) {
           pendingPurchase.current = null
-          toast.error(data?.error ? t(data.error) : t('Could not start top-up. Please try again.'))
+          toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start top-up. Please try again.')))
           return false
         }
         if (data.mode === 'checkout' && data.url) {
           if (data.reason === 'authentication_required') {
-            toast(t('Your bank asked for a confirmation. Finish on the secure payment page.'))
+            toast(localizedNotice(t, 'Your bank asked for a confirmation. Finish on the secure payment page.'))
           } else if (data.reason === 'declined') {
-            toast(t('The card was declined. Try another card on the secure payment page.'))
+            toast(localizedNotice(t, 'The card was declined. Try another card on the secure payment page.'))
           }
           setOffer({ status: 'pending' })
           window.location.href = data.url
@@ -191,8 +190,8 @@ export function useBuyCreditsOffer(active: boolean) {
         pendingPurchase.current = null
         requestId.current = newRequestId()
         const detail: CreditsPurchasedDetail = { credits: Number(data.credits), balance: Number(data.balance) }
-        toast.success(t('{credits} credits added').replace('{credits}', formatCredits(detail.credits)), {
-          description: t('Balance: {balance} credits.').replace('{balance}', formatCredits(detail.balance)),
+        toast.success(localizedNotice(t, '{credits} credits added', { credits: formatCredits(detail.credits) }), {
+          description: localizedNotice(t, 'Balance: {balance} credits.', { balance: formatCredits(detail.balance) }),
         })
         window.dispatchEvent(new CustomEvent<CreditsPurchasedDetail>(CREDITS_PURCHASED_EVENT, { detail }))
         router.refresh()
@@ -266,7 +265,7 @@ export function BuyCreditsPicker({
   if (offer.status === 'error') {
     return (
       <div className="space-y-3 py-6 text-center">
-        <p className="text-sm text-muted-foreground">{offer.message}</p>
+        <p className="text-sm text-muted-foreground"><LocalizedError message={offer.message} /></p>
         <Button variant="outline" size="sm" onClick={onRetry}>{t('Try again')}</Button>
       </div>
     )

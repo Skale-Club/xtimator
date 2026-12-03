@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -100,7 +103,7 @@ export function CompanySelector({
       if ('error' in result) {
         // SWITCH-08: forbidden + unauthenticated branches both surface as a
         // generic access message and a layout refresh so stale data is purged.
-        toast.error('You no longer have access to that company.')
+        toast.error(localizedNotice(t, 'You no longer have access to that company.'))
         router.refresh()
       } else {
         onSwitched?.()
@@ -188,7 +191,7 @@ export function CompanySelector({
         ) : collapsed ? (
           <button
             type="button"
-            aria-label="Switch company"
+            aria-label={t('Switch company')}
             className="hidden sm:flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring transition-colors"
           >
             <Avatar aria-hidden="true" className="h-7 w-7 shrink-0">
@@ -227,7 +230,7 @@ export function CompanySelector({
         className="w-56 glass-strong border border-[var(--glass-border)] shadow-glass"
       >
         <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
-          Companies
+          <T text={"Companies"} />
         </DropdownMenuLabel>
 
         {companies.map((c) => {
@@ -274,7 +277,7 @@ export function CompanySelector({
               }}
             >
               <Building2 className="h-4 w-4" />
-              <span>Add new company</span>
+              <span><T text={"Add new company"} /></span>
             </DropdownMenuItem>
           </>
         )}

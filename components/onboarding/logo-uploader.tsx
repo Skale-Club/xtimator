@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useRef } from 'react'
 import { Camera, CheckCircle2, Loader2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,8 +28,8 @@ export function LogoUploader({ preview, onFileSelect, onRemove, presentation = '
     const file = event.target.files?.[0]
     if (!file) return
     event.target.value = ''
-    if (!ACCEPTED_TYPES.includes(file.type)) { toast.error(t('Unsupported image format. Please upload a PNG or JPG file.')); return }
-    if (!file.size || file.size > MAX_FILE_SIZE) { toast.error(t('Logo must be under 2MB. Please choose a smaller file.')); return }
+    if (!ACCEPTED_TYPES.includes(file.type)) { toast.error(localizedNotice(t, 'Unsupported image format. Please upload a PNG or JPG file.')); return }
+    if (!file.size || file.size > MAX_FILE_SIZE) { toast.error(localizedNotice(t, 'Logo must be under 2MB. Please choose a smaller file.')); return }
     onFileSelect(file, URL.createObjectURL(file))
   }
 

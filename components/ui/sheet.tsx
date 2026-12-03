@@ -1,5 +1,7 @@
 "use client"
 
+
+import { T } from '@/components/i18n/t'
 // Side effect: keeps the phone keyboard's visible area in CSS variables so
 // this primitive stays above the keyboard (see lib/visual-viewport.ts).
 import "@/lib/visual-viewport"
@@ -82,7 +84,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
             <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only"><T text={"Close"} /></span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { T } from '@/components/i18n/t'
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { isRecoverableChunkError, recoverFromStaleChunkError } from "@/lib/pwa/chunk-recovery";
@@ -20,10 +22,10 @@ export default function Error({
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
-      <p className="text-muted-foreground">Something went wrong.</p>
+      <p className="text-muted-foreground"><T text={"Something went wrong."} /></p>
       {error.digest && (
         <p className="font-mono text-xs text-muted-foreground/60">
-          Error ID: {error.digest}
+          <T text={"Error ID:"} /> {error.digest}
         </p>
       )}
       <button
@@ -36,7 +38,7 @@ export default function Error({
         }}
         className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
       >
-        Try again
+        <T text={"Try again"} />
       </button>
     </div>
   );

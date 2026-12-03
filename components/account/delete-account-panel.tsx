@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,6 +20,7 @@ const CONFIRM_WORD = 'DELETE'
  * so the same flow serves the in-app path and the web resource.
  */
 export function DeleteAccountPanel({ accountLabel }: { accountLabel: string }) {
+  const { t } = useTranslation()
   const [confirmation, setConfirmation] = useState('')
   const [isPending, startTransition] = useTransition()
   const confirmed = confirmation.trim().toUpperCase() === CONFIRM_WORD
@@ -26,10 +31,10 @@ export function DeleteAccountPanel({ accountLabel }: { accountLabel: string }) {
     startTransition(async () => {
       const result = await deleteAccount()
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         return
       }
-      toast.success('Your account was deleted.')
+      toast.success(localizedNotice(t, 'Your account was deleted.'))
       // Full navigation so no cached authenticated view survives the deletion.
       window.location.assign('/')
     })
@@ -40,10 +45,10 @@ export function DeleteAccountPanel({ accountLabel }: { accountLabel: string }) {
     // helper (lib/visual-viewport.ts) finds the submit button to keep it in view.
     <form onSubmit={onDelete} className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Signed in as <span className="font-medium text-foreground">{accountLabel}</span>.
+        <T text={"Signed in as"} /> <span className="font-medium text-foreground">{accountLabel}</span>.
       </p>
       <label htmlFor="delete-confirmation" className="block text-sm font-medium">
-        Type {CONFIRM_WORD} to confirm
+        <T text={"Type"} /> {CONFIRM_WORD} <T text={"to confirm"} />
       </label>
       <Input
         id="delete-confirmation"
@@ -62,7 +67,7 @@ export function DeleteAccountPanel({ accountLabel }: { accountLabel: string }) {
         disabled={!confirmed || isPending}
       >
         {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Delete my account permanently
+        <T text={"Delete my account permanently"} />
       </Button>
     </form>
   )

@@ -3,9 +3,14 @@ import { getAuthClaims } from '@/lib/queries/auth'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { isDemoCompany } from '@/lib/demo/config'
 import { isAcademyAvailable } from '@/lib/academy/catalog'
-import { AcademyLanguageRefresh } from '@/components/academy/academy-language-refresh'
+import { getRequestTranslator } from '@/lib/i18n/request-locale'
 
 export const dynamic = 'force-dynamic'
+
+export async function generateMetadata() {
+  const { t } = await getRequestTranslator()
+  return { title: t('Academy') }
+}
 
 /**
  * Academy gate. /academy exists only when at least one course is visible for
@@ -24,7 +29,6 @@ export default async function AcademyLayout({ children }: { children: React.Reac
 
   return (
     <div className="w-full p-4 md:p-6">
-      <AcademyLanguageRefresh />
       {children}
     </div>
   )

@@ -1,5 +1,8 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
@@ -152,10 +155,10 @@ export function IntegrationCard({
       const result = await saveIntegrationKey(values)
       if (!result.ok) {
         setSaveError(result.message)
-        toast.error(`${t("Couldn't save")} ${title} ${t('key.')}`)
+        toast.error(localizedNotice(t, "Couldn't save the {integration} key.", { integration: title }))
         return
       }
-      toast.success(`${title} ${t('key saved.')}`)
+      toast.success(localizedNotice(t, '{integration} key saved.', { integration: title }))
       form.reset({ provider, apiKey: '' })
       setParts((prev) => prev.map(() => ''))
       // The "Connected" badge and the filled-dots placeholder both derive from
@@ -173,10 +176,10 @@ export function IntegrationCard({
     startDeleting(async () => {
       const result = await deleteIntegrationKey({ provider })
       if (!result.ok) {
-        toast.error(`${t("Couldn't remove")} ${title} ${t('key.')}`)
+        toast.error(localizedNotice(t, "Couldn't remove the {integration} key.", { integration: title }))
         return
       }
-      toast.success(`${title} ${t('key removed.')}`)
+      toast.success(localizedNotice(t, '{integration} key removed.', { integration: title }))
       setConfirmOpen(false)
       router.refresh()
     })
@@ -286,7 +289,7 @@ export function IntegrationCard({
             )}
             {saveError && (
               <Alert variant="destructive">
-                <AlertDescription>{saveError}</AlertDescription>
+                <AlertDescription><LocalizedError message={saveError} /></AlertDescription>
               </Alert>
             )}
             {/* items-start (not items-center): when the Test result Alert appears

@@ -20,7 +20,7 @@ export const clientTranslations = {
     'Client name is required': 'Informe o nome do cliente',
     'Invalid email': 'Informe um e-mail válido',
     'Open in Maps': 'Abrir no mapa',
-    'Failed to update client. Please try again.': 'Não foi possível atualizar o cliente. Tente novamente.',
+    'Edit: {field}': 'Editar: {field}',
   },
   es: {
     'New client': 'Nuevo cliente',
@@ -43,6 +43,6 @@ export const clientTranslations = {
     'Client name is required': 'Introduce el nombre del cliente',
     'Invalid email': 'Introduce un correo electrónico válido',
     'Open in Maps': 'Abrir en el mapa',
-    'Failed to update client. Please try again.': 'No se pudo actualizar el cliente. Inténtalo de nuevo.',
+    'Edit: {field}': 'Editar: {field}',
   },
 }

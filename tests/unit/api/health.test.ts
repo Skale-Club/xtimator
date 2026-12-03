@@ -80,7 +80,7 @@ describe('HETZNER-04: GET /api/health', () => {
     vi.mocked(createServiceClient).mockReturnValue(makeSupabaseOk() as never)
     vi.mocked(getServerStorage).mockReturnValue(makeStorageOk() as never)
 
-    const res = await GET()
+    const res = await GET(new Request('http://localhost/api/health'))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body).toMatchObject({
@@ -97,7 +97,7 @@ describe('HETZNER-04: GET /api/health', () => {
     vi.mocked(createServiceClient).mockReturnValue(makeSupabaseOk() as never)
     vi.mocked(getServerStorage).mockReturnValue(storage as never)
 
-    await GET()
+    await GET(new Request('http://localhost/api/health'))
     expect(storage.list).toHaveBeenCalledWith('logos', '')
   })
 
@@ -117,7 +117,7 @@ describe('HETZNER-04: GET /api/health', () => {
     vi.stubEnv('GOOGLE_AUTH_PROJECT_ID', undefined)
     vi.mocked(createServiceClient).mockReturnValue(makeSupabaseOk() as never)
     vi.mocked(getServerStorage).mockReturnValue(makeStorageOk() as never)
-    const response = await GET()
+    const response = await GET(new Request('http://localhost/api/health'))
     expect(response.status).toBe(503)
     expect(await response.json()).toMatchObject({ ok: false, auth: 'fail', error: 'auth: unavailable' })
   })
@@ -128,7 +128,7 @@ describe('HETZNER-04: GET /api/health', () => {
     )
     vi.mocked(getServerStorage).mockReturnValue(makeStorageOk() as never)
 
-    const res = await GET()
+    const res = await GET(new Request('http://localhost/api/health'))
     expect(res.status).toBe(503)
     const body = await res.json()
     expect(body.ok).toBe(false)
@@ -144,7 +144,7 @@ describe('HETZNER-04: GET /api/health', () => {
       makeStorageFailing('bucket missing') as never,
     )
 
-    const res = await GET()
+    const res = await GET(new Request('http://localhost/api/health'))
     expect(res.status).toBe(503)
     const body = await res.json()
     expect(body.ok).toBe(false)
@@ -159,7 +159,7 @@ describe('HETZNER-04: GET /api/health', () => {
     vi.mocked(createServiceClient).mockReturnValue(makeSupabaseOk() as never)
     vi.mocked(getServerStorage).mockReturnValue(makeStorageOk() as never)
 
-    const res = await GET()
+    const res = await GET(new Request('http://localhost/api/health'))
     const body = await res.json()
     expect(body.commit).toBe('unknown')
   })
@@ -172,7 +172,7 @@ describe('HETZNER-04: GET /api/health', () => {
       makeStorageFailing('storage down') as never,
     )
 
-    const res = await GET()
+    const res = await GET(new Request('http://localhost/api/health'))
     expect(res.status).toBe(503)
     const body = await res.json()
     expect(body.ok).toBe(false)
@@ -188,7 +188,7 @@ describe('HETZNER-04: GET /api/health', () => {
     })
     vi.mocked(getServerStorage).mockReturnValue(makeStorageOk() as never)
 
-    const res = await GET()
+    const res = await GET(new Request('http://localhost/api/health'))
     expect(res.status).toBe(503)
     const body = await res.json()
     expect(body.ok).toBe(false)

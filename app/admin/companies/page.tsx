@@ -144,7 +144,7 @@ export default async function AdminCompaniesPage({
           </T>
         </p>
         <p className="text-xs text-muted-foreground">
-          <T text={`${total} companies total`} />
+          <T text={total === 1 ? '{count} company total' : '{count} companies total'} values={{ count: total }} />
         </p>
       </div>
 
@@ -157,23 +157,23 @@ export default async function AdminCompaniesPage({
               <table className="w-full text-sm">
                 <thead className="bg-muted/30 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    <th className="text-left px-4 py-3 font-medium">Name</th>
-                    <th className="text-left px-4 py-3 font-medium">Tier</th>
-                    <th className="text-left px-4 py-3 font-medium">Quota</th>
-                    <th className="text-right px-4 py-3 font-medium">Actions</th>
+                    <th className="text-left px-4 py-3 font-medium"><T text={"Name"} /></th>
+                    <th className="text-left px-4 py-3 font-medium"><T text={"Tier"} /></th>
+                    <th className="text-left px-4 py-3 font-medium"><T text={"Quota"} /></th>
+                    <th className="text-right px-4 py-3 font-medium"><T text={"Actions"} /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {demoCompanies.map((c) => (
                     <tr key={c.id} className="hover:bg-muted/20">
                       <td className="px-4 py-3 font-medium">
-                        {c.name || <span className="text-muted-foreground">(unnamed)</span>}
+                        {c.name || <span className="text-muted-foreground"><T text={"(unnamed)"} /></span>}
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant="outline">{c.tier}</Badge>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs">
-                        {c.demo_estimate_quota} estimates
+                        {c.demo_estimate_quota} <T text={"estimates"} />
                       </td>
                       <td className="px-4 py-3 text-right flex items-center justify-end gap-3">
                         <HandoffButton companyId={c.id} companyName={c.name} />
@@ -213,11 +213,11 @@ export default async function AdminCompaniesPage({
             <table className="w-full text-sm">
               <thead className="bg-muted/30 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
-                  <th className="text-left px-4 py-3 font-medium">Name</th>
-                  <th className="text-left px-4 py-3 font-medium">Tier</th>
-                  <th className="text-left px-4 py-3 font-medium">AI Model Override</th>
-                  <th className="text-left px-4 py-3 font-medium">Payments</th>
-                  <th className="text-right px-4 py-3 font-medium">Actions</th>
+                  <th className="text-left px-4 py-3 font-medium"><T text={"Name"} /></th>
+                  <th className="text-left px-4 py-3 font-medium"><T text={"Tier"} /></th>
+                  <th className="text-left px-4 py-3 font-medium"><T text={"AI Model Override"} /></th>
+                  <th className="text-left px-4 py-3 font-medium"><T text={"Payments"} /></th>
+                  <th className="text-right px-4 py-3 font-medium"><T text={"Actions"} /></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -245,7 +245,7 @@ export default async function AdminCompaniesPage({
                   companies.map((c) => (
                     <tr key={c.id} className="hover:bg-muted/20">
                       <td className="px-4 py-3 font-medium">
-                        {c.name || <span className="text-muted-foreground">(unnamed)</span>}
+                        {c.name || <span className="text-muted-foreground"><T text={"(unnamed)"} /></span>}
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant="outline">{c.tier}</Badge>
@@ -254,7 +254,7 @@ export default async function AdminCompaniesPage({
                         {c.ai_model_override ? (
                           <span>{c.ai_model_override}</span>
                         ) : (
-                          <span className="text-muted-foreground">platform default</span>
+                          <span className="text-muted-foreground"><T text={"platform default"} /></span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -291,7 +291,7 @@ export default async function AdminCompaniesPage({
             <span className="text-muted-foreground"><T>Previous</T></span>
           )}
           <span className="text-muted-foreground">
-            <T text={`Page ${page} of ${totalPages}`} />
+            <T text="Page {page} of {total}" values={{ page, total: totalPages }} />
           </span>
           {page < totalPages ? (
             <Link href={pageUrl(page + 1)} className="text-[hsl(var(--primary))] hover:underline">

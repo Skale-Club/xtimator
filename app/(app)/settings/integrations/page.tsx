@@ -104,7 +104,7 @@ export default async function SettingsIntegrationsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Plug className="h-5 w-5 text-primary" aria-hidden />
-                  <CardTitle className="text-base">MCP Server</CardTitle>
+                  <CardTitle className="text-base"><T text={"MCP Server"} /></CardTitle>
                   <Badge variant="secondary"><T>Beta</T></Badge>
                 </div>
                 <ChevronRight

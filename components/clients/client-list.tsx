@@ -153,9 +153,9 @@ export function ClientList({ clients, companyId, currencyCode = DEFAULT_CURRENCY
       <>
         <EmptyState
           icon={Users}
-          title={t('No clients yet')}
-          description={t('Add your first client to get started')}
-          actionLabel={t('New client')}
+          title="No clients yet"
+          description="Add your first client to get started"
+          actionLabel="New client"
           onAction={openAddClient}
         />
         {sheet}
@@ -217,8 +217,8 @@ export function ClientList({ clients, companyId, currencyCode = DEFAULT_CURRENCY
             <div className="md:p-5">
               <EmptyState
                 icon={Search}
-                title={t('No clients match your search')}
-                description={t('Try a different search term')}
+                title="No clients match your search"
+                description="Try a different search term"
                 onClearFilter={() => setSearch('')}
               />
             </div>

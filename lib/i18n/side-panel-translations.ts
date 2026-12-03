@@ -17,7 +17,7 @@ export const sidePanelTranslations: Record<'pt' | 'es', Dict> = {
     'Move up': 'Mover para cima',
     'Move down': 'Mover para baixo',
     'Filter': 'Filtrar',
-    'No matches': 'Nenhum resultado',
+    'No matches': 'Sem resultados',
     'Could not reorder the categories.': 'Não foi possível reordenar as categorias.',
     'Integration categories': 'Categorias de integrações',
     'Notification events': 'Eventos de notificação',

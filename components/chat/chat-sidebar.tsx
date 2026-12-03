@@ -13,13 +13,15 @@ import Link from 'next/link'
 import { MessageSquare, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { UI_LOCALES, type Language } from '@/lib/i18n/locale-config'
+import { useClientReady } from '@/hooks/use-client-ready'
 import { Button } from '@/components/ui/button'
 import type { ChatConversationRow } from '@/lib/queries/chat'
 
-function relativeTime(iso: string): string {
+function relativeTime(iso: string, language: Language): string {
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
-  return d.toLocaleString('en-US', {
+  return d.toLocaleString(UI_LOCALES[language], {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -36,7 +38,8 @@ export function ChatSidebar({
   activeId: string | null
   onNew: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
+  const clientReady = useClientReady()
 
   return (
     <aside
@@ -78,7 +81,7 @@ export function ChatSidebar({
                   {c.title ?? t('Untitled chat')}
                 </span>
                 <span className="text-[10px] text-muted-foreground">
-                  {relativeTime(c.updated_at)}
+                  {clientReady ? relativeTime(c.updated_at, language) : '—'}
                 </span>
               </Link>
             </li>

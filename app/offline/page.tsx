@@ -1,9 +1,15 @@
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import { WifiOff } from 'lucide-react'
 import type { Metadata } from 'next'
 import { PRIVATE_ROBOTS } from '@/lib/seo/route-policy'
+import { getRequestTranslator } from '@/lib/i18n/request-locale'
 
-export const metadata: Metadata = { title: "You're offline", robots: PRIVATE_ROBOTS }
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getRequestTranslator()
+  return { title: t("You're offline"), robots: PRIVATE_ROBOTS }
+}
 
 export default function OfflinePage() {
   return (
@@ -12,16 +18,16 @@ export default function OfflinePage() {
         <WifiOff className="w-10 h-10 text-muted-foreground" />
       </div>
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">You&apos;re offline</h1>
+        <h1 className="text-2xl font-semibold tracking-tight"><T text={"You're offline"} /></h1>
         <p className="text-muted-foreground max-w-sm">
-          No internet connection. Previously visited estimates are still available from the cache.
+          <T text={"No internet connection. Previously visited estimates are still available from the cache."} />
         </p>
       </div>
       <Link
         href="/dashboard"
         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
       >
-        Go to dashboard
+        <T text={"Go to dashboard"} />
       </Link>
     </div>
   )

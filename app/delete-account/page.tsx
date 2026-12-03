@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getBranding } from '@/lib/platform-config'
@@ -35,58 +37,52 @@ export default async function DeleteAccountPage() {
         <article className="space-y-8">
           <header>
             <h1 className="mb-4 text-[clamp(36px,6vw,56px)] font-semibold leading-[1.05] tracking-[-0.025em]">
-              Delete your {appName} account
+              <T text="Delete your {appName} account" values={{ appName }} />
             </h1>
             <p className="text-muted-foreground">
-              You can delete your account and its data at any time, from the web or from the{' '}
-              {appName} Android app.
+              <T text="You can delete your account and its data at any time, from the web or from the {appName} Android app." values={{ appName }} />
             </p>
           </header>
 
           <Card variant="glass" className="gap-0 space-y-4 p-6 sm:p-8">
-            <h2 className="text-lg font-semibold">What gets deleted</h2>
+            <h2 className="text-lg font-semibold"><T text={"What gets deleted"} /></h2>
             <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-              <li>Your login, profile, phone number and email address.</li>
+              <li><T text={"Your login, profile, phone number and email address."} /></li>
               <li>
-                Every company you own, with its clients, projects, estimates, signatures, audio
-                recordings, transcripts, photos, price book and settings.
+                <T text={"Every company you own, with its clients, projects, estimates, signatures, audio recordings, transcripts, photos, price book and settings."} />
               </li>
-              <li>Your membership in companies owned by someone else (their data stays with them).</li>
+              <li><T text={"Your membership in companies owned by someone else (their data stays with them)."} /></li>
             </ul>
             <p className="text-sm text-muted-foreground">
-              Deletion is immediate and cannot be undone. Payment records kept by our payment
-              processor (Stripe) and backups are retained only as long as required by law and are
-              then removed. If you have a paid plan, cancel it in Settings → Billing first.
+              <T text={"Deletion is immediate and cannot be undone. Payment records kept by our payment processor (Stripe) and backups are retained only as long as required by law and are then removed. If you have a paid plan, cancel it in Settings → Billing first."} />
             </p>
           </Card>
 
           <Card variant="glass" className="gap-0 space-y-4 p-6 sm:p-8">
-            <h2 className="text-lg font-semibold">Delete it now</h2>
+            <h2 className="text-lg font-semibold"><T text={"Delete it now"} /></h2>
             {accountLabel ? (
               <DeleteAccountPanel accountLabel={accountLabel} />
             ) : (
               <div className="space-y-3 text-sm text-muted-foreground">
                 <p>
                   <Link href="/?auth=login" className="font-medium text-foreground underline underline-offset-4">
-                    Sign in
+                    <T text={"Sign in"} />
                   </Link>{' '}
-                  with the account you want to delete, then go to{' '}
-                  <span className="text-foreground">Settings → Account → Delete account</span>, or
-                  open this page again.
+                  <T text={"with the account you want to delete, then go to"} />{' '}
+                  <span className="text-foreground"><T text={"Settings → Account → Delete account"} /></span><T text={", or open this page again."} />
                 </p>
               </div>
             )}
           </Card>
 
           <Card variant="glass" className="gap-0 space-y-3 p-6 sm:p-8">
-            <h2 className="text-lg font-semibold">Can&apos;t sign in?</h2>
+            <h2 className="text-lg font-semibold"><T text={"Can't sign in?"} /></h2>
             <p className="text-sm text-muted-foreground">
-              Email{' '}
+              <T text={"Email"} />{' '}
               <a href={`mailto:${SUPPORT_EMAIL}?subject=Account%20deletion%20request`} className="font-medium text-foreground underline underline-offset-4">
                 {SUPPORT_EMAIL}
               </a>{' '}
-              from the email address or with the phone number on the account. We confirm the request
-              and delete the account and its data within 30 days.
+              <T text={"from the email address or with the phone number on the account. We confirm the request and delete the account and its data within 30 days."} />
             </p>
           </Card>
         </article>

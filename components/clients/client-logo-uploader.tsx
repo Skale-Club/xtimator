@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef } from 'react'
 import { Camera, X } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -37,7 +38,7 @@ export function ClientLogoUploader({ preview, clientInitial, onFileSelect, onRem
     // Large phone photos are resized in the browser to fit the 2 MB limit.
     const prepared = await prepareClientPhoto(picked)
     if ('error' in prepared) {
-      toast.error(t(prepared.error))
+      toast.error(localizedNotice(t, prepared.error))
       return
     }
 

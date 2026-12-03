@@ -1,12 +1,8 @@
 import type { CSSProperties } from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { headers, cookies } from 'next/headers'
-import {
-  getEstimateByPublicToken,
-  getShareLinkStateByPublicToken,
-  getShareLockCheckByPublicToken,
-} from '@/lib/queries/share'
+import { headers } from 'next/headers'
+import { getShareLinkStateByPublicToken } from '@/lib/queries/share'
 import { parsePublicSlugParam } from '@/lib/estimate/public-url'
 import { logEstimateView } from '@/app/estimate/[token]/actions'
 import { loadPublicContract } from '@/app/estimate/[token]/contract-links'
@@ -17,8 +13,8 @@ import { EstimateUnlockForm } from '@/components/share/estimate-unlock-form'
 import { getBranding } from '@/lib/platform-config'
 import { hexToHslTriplet } from '@/lib/color'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
-import { ESTIMATE_UNLOCK_COOKIE, hasValidUnlock } from '@/lib/auth/share-password'
-import { ScopedLanguageProvider, type Language } from '@/lib/i18n/language-context'
+import { hasPublicEstimateAccess, loadFriendlyEstimate, loadFriendlyEstimateLock, publicEstimateMetadata } from '../public-data'
+import { createTranslator } from '@/lib/i18n/translator'
 
 interface FriendlySharePageProps {
   // The first URL segment carries the COMPANY SLUG, but the param key is
@@ -37,27 +33,15 @@ export async function generateMetadata({
 }: FriendlySharePageProps): Promise<Metadata> {
   const { estimateSlug } = await params
   const parsed = parsePublicSlugParam(estimateSlug)
-  if (!parsed) return { title: { absolute: 'Estimate Not Found' } }
-
-  // Phase 193-02: same lock-before-content discipline as the canonical
-  // route's generateMetadata — see that file's identical comment.
-  const lock = await getShareLockCheckByPublicToken(parsed.shortToken)
-  if (lock.status !== 'ok') return { title: { absolute: 'Estimate Not Found' } }
-  if (lock.passwordHash) {
-    const cookieStore = await cookies()
-    const cookieValue = cookieStore.get(ESTIMATE_UNLOCK_COOKIE)?.value
-    if (!hasValidUnlock(cookieValue, lock.shareToken)) {
-      return { title: { absolute: 'Protected estimate' } }
-    }
+  if (!parsed) {
+    const { t } = createTranslator('en')
+    return { title: { absolute: t('Estimate Not Found') } }
   }
 
-  const data = await getEstimateByPublicToken(parsed.shortToken)
-  if (!data) return { title: { absolute: 'Estimate Not Found' } }
-
-  return {
-    title: { absolute: `Estimate from ${data.estimate.company.name}` },
-    description: `View estimate for ${data.estimate.project.name}`,
-  }
+  return publicEstimateMetadata(
+    await loadFriendlyEstimateLock(parsed.shortToken),
+    () => loadFriendlyEstimate(parsed.shortToken),
+  )
 }
 
 export default async function FriendlySharePage({ params }: FriendlySharePageProps) {
@@ -69,7 +53,7 @@ export default async function FriendlySharePage({ params }: FriendlySharePagePro
   // fetched. Resolved off the REAL share_token (PUBURL-05 discipline, same
   // as logEstimateView below) so the unlock cookie is shared with the
   // canonical /estimate/[token] route for the same estimate.
-  const lock = await getShareLockCheckByPublicToken(parsed.shortToken)
+  const lock = await loadFriendlyEstimateLock(parsed.shortToken)
   if (lock.status === 'missing') notFound()
   if (lock.status === 'expired') {
     return (
@@ -77,28 +61,21 @@ export default async function FriendlySharePage({ params }: FriendlySharePagePro
     )
   }
 
-  if (lock.passwordHash) {
-    const cookieStore = await cookies()
-    const cookieValue = cookieStore.get(ESTIMATE_UNLOCK_COOKIE)?.value
-    if (!hasValidUnlock(cookieValue, lock.shareToken)) {
-      return (
-        <ScopedLanguageProvider language={lock.language as Language}>
-          <EstimateUnlockForm
-            token={lock.shareToken}
-            companyName={lock.branding.companyName}
-            logoUrl={lock.branding.logoUrl}
-            brandColor={lock.branding.brandColor}
-          />
-        </ScopedLanguageProvider>
-      )
-    }
+  if (!(await hasPublicEstimateAccess(lock))) {
+    return (
+      <EstimateUnlockForm
+        token={lock.shareToken}
+        companyName={lock.branding.companyName}
+        logoUrl={lock.branding.logoUrl}
+        brandColor={lock.branding.brandColor}
+      />
+    )
   }
 
-  const data = await getEstimateByPublicToken(parsed.shortToken)
+  const data = await loadFriendlyEstimate(parsed.shortToken)
 
   if (!data) {
-    // Distinguish an expired link from a genuinely missing one, mirroring
-    // app/estimate/[token]/page.tsx's exact behavior (PUBURL-02/05 parity).
+    // Distinguish an expired link from a missing one, as on the canonical route.
     const linkState = await getShareLinkStateByPublicToken(parsed.shortToken)
     if (linkState === 'expired') {
       return (
@@ -110,7 +87,7 @@ export default async function FriendlySharePage({ params }: FriendlySharePagePro
 
   // Fire-and-forget view log — keyed off the estimate's REAL share_token
   // (PUBURL-05), never the shortToken used to reach this page. Reuses the
-  // SAME action app/estimate/[token]/page.tsx uses — no parallel logging path.
+  // SAME action the canonical estimate page uses — no parallel logging path.
   logEstimateView(data.realShareToken).catch(() => {
     // Silently ignore view logging failures
   })
@@ -127,7 +104,7 @@ export default async function FriendlySharePage({ params }: FriendlySharePagePro
   // anywhere in the current request pipeline (proxy.ts/next.config.ts —
   // confirmed dead by direct verification, see 160-RESEARCH.md's
   // "Custom-domain verification finding"). Read here anyway for exact
-  // structural parity with app/estimate/[token]/page.tsx; this always
+  // structural parity with the canonical estimate page; this always
   // evaluates false today, identical to that route's actual behavior.
   const isWhiteLabel = headersList.get('x-white-label') === '1'
 

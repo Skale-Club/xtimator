@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { T } from '@/components/i18n/t'
 import { useRef, useState, useTransition } from 'react'
 import { Camera } from 'lucide-react'
 import { toast } from 'sonner'
@@ -81,9 +85,9 @@ export function ProfileSection({ profile }: ProfileSectionProps) {
     startTransition(async () => {
       const result = await updateProfile(formData)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, pickUiError(result.error, ['This is a read-only demo. Create a free account to make changes.', 'Failed to upload photo. Please try again.'], 'Something went wrong. Please try again.')))
       } else {
-        toast.success(t('Profile updated.'))
+        toast.success(localizedNotice(t, 'Profile updated.'))
         setAdjusting(false)
         setSaved({ fullName, phone, position: avatarPosition })
         clearPickedFile()
@@ -134,7 +138,7 @@ export function ProfileSection({ profile }: ProfileSectionProps) {
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">PNG, JPG, WebP · max 4 MB</p>
+              <p className="text-xs text-muted-foreground"><T text={"PNG, JPG, WebP · max 4 MB"} /></p>
             </div>
             <input
               ref={avatarInputRef}

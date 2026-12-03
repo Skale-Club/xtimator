@@ -1,10 +1,12 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+
+import { T } from '@/components/i18n/t'
+import { useState } from 'react'
 import { Check, ChevronsUpDown, X, Plus, SprayCan, Sofa, Droplets, Paintbrush, TreePine, Zap, Wrench, Hammer, Home, Fan, HousePlus, HardHat, Ruler, MoreHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-import { INDUSTRIES, isKnownIndustry, getIndustryLabel } from '@/lib/industries'
+import { INDUSTRIES, getIndustryLabel } from '@/lib/industries'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,6 +26,7 @@ import {
 import { Dialog, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { BottomSheetCloseButton, BottomSheetContent } from '@/components/ui/bottom-sheet'
 import { useIsPhone } from '@/components/ui/use-is-phone'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 const ICON_MAP: Record<string, LucideIcon> = {
   SprayCan,
@@ -58,33 +61,32 @@ export function IndustrySelector({
   customValues,
   onChange,
   onCustomChange,
-  placeholder = 'Select services...',
+  placeholder,
   disabled = false,
 }: IndustrySelectorProps) {
+  const { t, tn } = useTranslation()
   const [open, setOpen] = useState(false)
   const isPhone = useIsPhone()
   const [search, setSearch] = useState('')
 
-  const allValues = useMemo(() => [...value, ...customValues], [value, customValues])
+  const selectedCount = value.length + customValues.length
 
   const searchLower = search.trim().toLowerCase()
   const searchLabel = search.trim()
 
-  const predefinedOptions = useMemo(() => {
-    return INDUSTRIES.filter((ind) =>
-      searchLower ? ind.label.toLowerCase().includes(searchLower) : true
-    )
-  }, [searchLower])
+  const localizedIndustries = INDUSTRIES.map(industry => ({ ...industry, localizedLabel: t(industry.label) }))
+  const predefinedOptions = localizedIndustries.filter(industry => (
+    industry.label.toLowerCase().includes(searchLower) ||
+    industry.localizedLabel.toLowerCase().includes(searchLower)
+  ))
+  const serviceLabel = (id: string) =>
+    localizedIndustries.find(industry => industry.id === id)?.localizedLabel ?? getIndustryLabel(id)
 
-  const customOptions = useMemo(() => {
-    return customValues.filter((c) =>
-      searchLower ? c.toLowerCase().includes(searchLower) : true
-    )
-  }, [customValues, searchLower])
+  const customOptions = customValues.filter(custom => custom.toLowerCase().includes(searchLower))
 
   const canCreateCustom =
     searchLabel.length > 0 &&
-    !value.some((id) => getIndustryLabel(id).toLowerCase() === searchLower) &&
+    !value.some((id) => [getIndustryLabel(id), serviceLabel(id)].some(label => label.toLowerCase() === searchLower)) &&
     !customValues.some((c) => c.toLowerCase() === searchLower)
 
   function toggleKnown(id: string) {
@@ -117,10 +119,10 @@ export function IndustrySelector({
         disabled={disabled}
         className="w-full justify-between min-h-[44px] h-auto py-2 px-3"
       >
-        <span className={cn('truncate', allValues.length === 0 && 'text-muted-foreground')}>
-          {allValues.length > 0
-            ? `${allValues.length} service${allValues.length === 1 ? '' : 's'} selected`
-            : placeholder}
+        <span className={cn('truncate', selectedCount === 0 && 'text-muted-foreground')}>
+          {selectedCount > 0
+            ? tn('{count} service selected', '{count} services selected', selectedCount)
+            : placeholder ?? t('Select services...')}
         </span>
         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
       </Button>
@@ -132,7 +134,7 @@ export function IndustrySelector({
         className="border-0 shadow-none"
       >
         <CommandInput
-          placeholder="Search or add a service..."
+          placeholder={t('Search or add a service...')}
           value={search}
           onValueChange={setSearch}
         />
@@ -149,16 +151,16 @@ export function IndustrySelector({
               >
                 <Plus className="h-4 w-4 text-primary" />
                 <span>
-                  Create <span className="font-medium">"{searchLabel}"</span>
+                  <T text={"Create"} /> <span className="font-medium">&quot;{searchLabel}&quot;</span>
                 </span>
               </button>
             ) : (
-              <span className="block py-6 text-center text-sm">No services found.</span>
+              <span className="block py-6 text-center text-sm"><T text={"No services found."} /></span>
             )}
           </CommandEmpty>
 
           {customOptions.length > 0 && (
-            <CommandGroup heading="Your custom services">
+            <CommandGroup heading={t('Your custom services')}>
               {customOptions.map((custom) => {
                 const selected = customValues.includes(custom)
                 return (
@@ -189,7 +191,7 @@ export function IndustrySelector({
           )}
 
           {predefinedOptions.length > 0 && (
-            <CommandGroup heading="Common services">
+            <CommandGroup heading={t('Common services')}>
               {predefinedOptions.map((industry) => {
                 const Icon = ICON_MAP[industry.icon]
                 const selected = value.includes(industry.id)
@@ -201,7 +203,7 @@ export function IndustrySelector({
                     className="cursor-pointer"
                   >
                     {Icon && <Icon className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />}
-                    <span className="flex-1">{industry.label}</span>
+                    <span className="flex-1">{industry.localizedLabel}</span>
                     <Check
                       className={cn(
                         'ml-auto h-4 w-4 shrink-0',
@@ -215,7 +217,7 @@ export function IndustrySelector({
           )}
 
           {canCreateCustom && (predefinedOptions.length > 0 || customOptions.length > 0) && (
-            <CommandGroup heading="Create new">
+            <CommandGroup heading={t('Create new')}>
               <CommandItem
                 value={`create:${searchLabel}`}
                 onSelect={() => {
@@ -226,7 +228,7 @@ export function IndustrySelector({
               >
                 <Plus className="mr-2 h-4 w-4 shrink-0 text-primary" />
                 <span>
-                  Create <span className="font-medium">"{searchLabel}"</span>
+                  <T text={"Create"} /> <span className="font-medium">&quot;{searchLabel}&quot;</span>
                 </span>
               </CommandItem>
             </CommandGroup>
@@ -245,9 +247,9 @@ export function IndustrySelector({
               data-sheet-drag=""
               className="flex shrink-0 flex-row items-center justify-between gap-3 pb-2 pl-6 pr-3 pt-1 text-left touch-none"
             >
-              <DialogTitle className="text-[19px] font-semibold leading-tight tracking-tight">Services</DialogTitle>
-              <BottomSheetCloseButton label="Close" />
-              <DialogDescription className="sr-only">Search, pick or add the services you offer.</DialogDescription>
+              <DialogTitle className="text-[19px] font-semibold leading-tight tracking-tight"><T text={"Services"} /></DialogTitle>
+              <BottomSheetCloseButton label={t('Close')} />
+              <DialogDescription className="sr-only"><T text={"Search, pick or add the services you offer."} /></DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 pb-4 [&_[cmdk-list]]:max-h-[52dvh]">{picker}</div>
           </BottomSheetContent>
@@ -261,7 +263,7 @@ export function IndustrySelector({
         </Popover>
       )}
 
-      {allValues.length > 0 && (
+      {selectedCount > 0 && (
         <div className="flex flex-wrap gap-2">
           {value.map((id) => (
             <Badge
@@ -269,12 +271,12 @@ export function IndustrySelector({
               variant="secondary"
               className="gap-1 pl-2 pr-1 py-1"
             >
-              {getIndustryLabel(id)}
+              {serviceLabel(id)}
               <button
                 type="button"
                 onClick={() => removeKnown(id)}
                 className="ml-1 rounded-full p-0.5 hover:bg-secondary-foreground/10"
-                aria-label={`Remove ${getIndustryLabel(id)}`}
+                aria-label={t('Remove {service}', { service: serviceLabel(id) })}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -291,7 +293,7 @@ export function IndustrySelector({
                 type="button"
                 onClick={() => removeCustom(custom)}
                 className="ml-1 rounded-full p-0.5 hover:bg-secondary-foreground/10"
-                aria-label={`Remove ${custom}`}
+                aria-label={t('Remove {service}', { service: custom })}
               >
                 <X className="h-3 w-3" />
               </button>

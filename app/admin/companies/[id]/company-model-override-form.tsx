@@ -1,5 +1,10 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,6 +17,7 @@ type Props = {
 }
 
 export function CompanyModelOverrideForm({ companyId, initialModel }: Props) {
+  const { t } = useTranslation()
   const [model, setModel] = useState<string | null>(initialModel)
   const [pending, startTransition] = useTransition()
 
@@ -20,9 +26,13 @@ export function CompanyModelOverrideForm({ companyId, initialModel }: Props) {
     startTransition(async () => {
       const result = await setCompanyModelOverride(companyId, next)
       if (result.ok) {
-        toast.success(result.message ?? 'Saved')
+        toast.success(localizedNotice(t, 'Saved'))
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'companyId is required',
+          'Invalid model id format',
+          'Only Claude Sonnet or Opus models are allowed (e.g. anthropic/claude-sonnet-5.5).',
+        ], 'Something went wrong. Please try again.')))
         setModel(initialModel)
       }
     })
@@ -35,7 +45,7 @@ export function CompanyModelOverrideForm({ companyId, initialModel }: Props) {
         onSelect={(id) => persist(id || null)}
         disabled={pending}
         allowClear
-        placeholder="Select a model to pin this company…"
+        placeholder={t('Select a model to pin this company…')}
       />
       {model && (
         <div className="flex items-center justify-between text-xs">
@@ -47,7 +57,7 @@ export function CompanyModelOverrideForm({ companyId, initialModel }: Props) {
             disabled={pending}
             onClick={() => persist(null)}
           >
-            Clear override
+            <T text={"Clear override"} />
           </Button>
         </div>
       )}

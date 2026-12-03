@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import Image from 'next/image'
 import { useState, useRef, useEffect, useTransition } from 'react'
 import { EditPencil } from './edit-pencil'
@@ -523,7 +524,7 @@ function SortableDocumentItemRow({
             }
             items={priceBookItems}
             currencyCode={currencyCode}
-            placeholder="Item description"
+            placeholder={tUi('Item description')}
             className={EDIT_DESC_FIELD_CLS}
             noMatchesLabel={L.noMatches}
           />
@@ -1763,12 +1764,12 @@ export function InlineProjectName({
 
     // Empty validation (mirrors ProjectTitle L56-59)
     if (trimmed.length === 0) {
-      toast.error(t('Project name is required'))
+      toast.error(localizedNotice(t, 'Project name is required'))
       return
     }
     // 200-char limit (mirrors ProjectTitle L60-63)
     if (trimmed.length > 200) {
-      toast.error(t('Name must be 200 characters or less'))
+      toast.error(localizedNotice(t, 'Name must be 200 characters or less'))
       return
     }
 
@@ -1855,6 +1856,7 @@ function AttachedPhotoThumb({
   photo: DocumentPhoto
   onRemove?: () => void
 }) {
+  const { t } = useTranslation()
   const [imageUrl, setImageUrl] = useState<string | null>(photo.url ?? null)
 
   useEffect(() => {
@@ -1890,7 +1892,7 @@ function AttachedPhotoThumb({
           <button
             onClick={onRemove}
             className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-destructive text-destructive-foreground rounded-full p-1 hover:bg-destructive/90"
-            aria-label="Remove photo"
+            aria-label={t('Remove photo')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -2044,9 +2046,9 @@ export function EstimateDocument({
     const removed = toEditorItem(editorItem)
     dispatch({ type: 'REMOVE_ITEM', sectionId: editorSection.id, itemId: editorItem.id })
     setItemEditor(null)
-    toast(tUi('Item deleted'), {
+    toast(localizedNotice(tUi, 'Item deleted'), {
       action: {
-        label: tUi('Undo'),
+        label: localizedNotice(tUi, 'Undo'),
         onClick: () => {
           // Resolve the section at undo time: a save may have remapped its id.
           const section = sectionsRef.current[sectionIndex]
@@ -2068,7 +2070,7 @@ export function EstimateDocument({
     })
     // Keep editing on the copy, the usual next step after duplicating.
     setItemEditor({ ...itemEditor, itemIndex: index, isNew: false })
-    toast.success(tUi('Item duplicated'))
+    toast.success(localizedNotice(tUi, 'Item duplicated'))
   }
 
   function handleAddAnotherItem() {

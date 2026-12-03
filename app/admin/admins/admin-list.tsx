@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useState, useTransition } from 'react'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
@@ -63,9 +65,9 @@ export function AdminList({ admins, currentUserId }: Props) {
       const result = await removePlatformAdmin({ userId: row.user_id })
       setPendingRow(null)
       if (result.ok) {
-        toast.success(`${row.email} ${t('removed as platform admin.')}`)
+        toast.success(localizedNotice(t, '{email} removed as platform admin.', { email: row.email }))
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, ['Cannot remove the last platform admin.'], 'Something went wrong. Please try again.')))
       }
     })
   }

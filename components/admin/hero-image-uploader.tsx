@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useRef, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -36,6 +40,7 @@ export function HeroImageUploader({
   onFileSelect,
   onRemove,
 }: HeroImageUploaderProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [localPreview, setLocalPreview] = useState<string | null>(null)
   const [dimensions, setDimensions] = useState<{ w: number; h: number } | null>(null)
@@ -52,11 +57,11 @@ export function HeroImageUploader({
     e.target.value = ''
 
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error('Unsupported image format. Please upload PNG, JPG, or WebP.')
+      toast.error(localizedNotice(t, 'Unsupported image format. Please upload PNG, JPG, or WebP.'))
       return
     }
     if (file.size > MAX_FILE_SIZE) {
-      toast.error('Hero image must be under 4MB.')
+      toast.error(localizedNotice(t, 'Hero image must be under 4MB.'))
       return
     }
 
@@ -87,7 +92,7 @@ export function HeroImageUploader({
     <div className="flex flex-col items-start gap-2">
       <button
         type="button"
-        aria-label="Upload hero image"
+        aria-label={t('Upload hero image')}
         onClick={handleClick}
         className="cursor-pointer rounded-xl border border-dashed border-border hover:border-muted-foreground transition-colors aspect-square w-full max-w-sm overflow-hidden bg-muted/30"
       >
@@ -95,15 +100,15 @@ export function HeroImageUploader({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={preview}
-            alt="Hero image preview"
+            alt={t('Hero image preview')}
             onLoad={handleImgLoad}
             className="w-full h-full object-cover"
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-muted-foreground">
             <ImagePlus className="h-8 w-8" />
-            <span className="text-sm">Upload hero image</span>
-            <span className="text-xs opacity-70">800 x 800 recommended (1:1)</span>
+            <span className="text-sm"><T text={"Upload hero image"} /></span>
+            <span className="text-xs opacity-70"><T text={"800 x 800 recommended (1:1)"} /></span>
           </div>
         )}
       </button>
@@ -119,23 +124,23 @@ export function HeroImageUploader({
       {dimensions && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">
-            {dimensions.w} x {dimensions.h}
+            {dimensions.w} <T text={"x"} /> {dimensions.h}
           </span>
           {tooSmall && (
             <span className="text-xs text-destructive">
-              Recommended at least {RECOMMENDED_SIDE} x {RECOMMENDED_SIDE}
+              <T text={"Recommended at least"} /> {RECOMMENDED_SIDE} <T text={"x"} /> {RECOMMENDED_SIDE}
             </span>
           )}
           {offSquare && !tooSmall && (
             <span className="text-xs text-amber-500">
-              Image isn&apos;t square. It will be cropped to 1:1 on the page.
+              <T text={"Image isn't square. It will be cropped to 1:1 on the page."} />
             </span>
           )}
         </div>
       )}
 
       <span className="text-xs text-muted-foreground">
-        Ideal: square (1:1), PNG / JPG / WebP, under 4MB.
+        <T text={"Ideal: square (1:1), PNG / JPG / WebP, under 4MB."} />
       </span>
 
       {preview ? (
@@ -145,7 +150,7 @@ export function HeroImageUploader({
             onClick={handleClick}
             className="text-sm text-muted-foreground hover:text-foreground cursor-pointer"
           >
-            Change
+            <T text={"Change"} />
           </button>
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -153,19 +158,19 @@ export function HeroImageUploader({
                 type="button"
                 className="text-sm text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                Remove
+                <T text={"Remove"} />
               </button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Remove hero image?</AlertDialogTitle>
+                <AlertDialogTitle><T text={"Remove hero image?"} /></AlertDialogTitle>
                 <AlertDialogDescription>
-                  The landing hero will collapse to a single column until you upload a new image.
+                  <T text={"The landing hero will collapse to a single column until you upload a new image."} />
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleRemove}>Remove</AlertDialogAction>
+                <AlertDialogCancel><T text={"Cancel"} /></AlertDialogCancel>
+                <AlertDialogAction onClick={handleRemove}><T text={"Remove"} /></AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
 import { PhotoDropZone } from './photo-drop-zone'
@@ -53,7 +54,7 @@ export function PhotosTab({
 
       const result = await reorderPhotos(reorderedPhotos.map((p) => p.id))
       if ('error' in result) {
-        toast.error(t('Failed to save photo order'))
+        toast.error(localizedNotice(t, 'Failed to save photo order'))
         setPhotos(previousPhotos)
       }
     },
@@ -99,7 +100,7 @@ export function PhotosTab({
         : await addPhotoToEstimate(estimateId, photoId)
       if ('error' in result) {
         toast.error(
-          t(wasAttached ? 'Failed to remove photo' : 'Failed to attach photo')
+          localizedNotice(t, wasAttached ? 'Failed to remove photo' : 'Failed to attach photo')
         )
         setAttachedIds((prev) => {
           const next = new Set(prev)

@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -38,14 +39,14 @@ export function useCreateChangeOrder(
       .createChangeOrder(estimateId)
       .then((result) => {
         if (result.error || !result.data) {
-          toast.error(t('Could not create the change order. Try again.'))
+          toast.error(localizedNotice(t, 'Could not create the change order. Try again.'))
           setCreating(false)
           return
         }
         router.push(changeOrderHref(projectId, result.data.id))
       })
       .catch(() => {
-        toast.error(t('Could not create the change order. Try again.'))
+        toast.error(localizedNotice(t, 'Could not create the change order. Try again.'))
         setCreating(false)
       })
   }, [actions, creating, estimateId, projectId, router, t])

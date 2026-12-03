@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 import { useSyncExternalStore } from 'react'
 import { useTheme } from 'next-themes'
 import { Sun, Moon, Monitor } from 'lucide-react'
@@ -9,6 +12,8 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { saveThemePreference } from '@/lib/actions/theme'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import type { UiTranslate } from '@/lib/i18n/translator'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { cn } from '@/lib/utils'
 
 type Theme = 'dark' | 'light' | 'system'
@@ -32,12 +37,12 @@ function useHydrated() {
   )
 }
 
-function persist(next: Theme, setTheme: (v: Theme) => void) {
+function persist(next: Theme, setTheme: (v: Theme) => void, t: UiTranslate) {
   // Keep the visual update urgent: a transition here would be batched with
   // Next's server-action transition and wait for persistence + the RSC refresh.
   setTheme(next)
   saveThemePreference(next).then((res) => {
-    if (!res.ok) toast.error(res.message)
+    if (!res.ok) toast.error(localizedNotice(t, pickUiError(res.message, [], 'Could not save your theme preference.')))
   })
 }
 
@@ -47,6 +52,7 @@ function persist(next: Theme, setTheme: (v: Theme) => void) {
  * account menu (ThemeSegmentedPicker inside MobileAccountMenu).
  */
 export function ThemeToggle() {
+  const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
   const mounted = useHydrated()
 
@@ -56,7 +62,7 @@ export function ThemeToggle() {
 
   function toggle() {
     const next: Theme = isLight ? 'dark' : 'light'
-    persist(next, setTheme as (v: Theme) => void)
+    persist(next, setTheme as (v: Theme) => void, t)
   }
 
   return (
@@ -64,7 +70,7 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon"
       onClick={toggle}
-      aria-label="Toggle theme"
+      aria-label={t('Toggle theme')}
       className="cursor-pointer"
     >
       <Icon className="h-4 w-4" aria-hidden={!mounted} />
@@ -77,6 +83,7 @@ export function ThemeToggle() {
  * Primary surface: /settings/appearance page.
  */
 export function ThemeToggleRadioGroup() {
+  const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
   const mounted = useHydrated()
   const current = (mounted ? theme : 'system') as Theme
@@ -85,10 +92,10 @@ export function ThemeToggleRadioGroup() {
     <RadioGroup
       value={current}
       onValueChange={(v) =>
-        persist(v as Theme, setTheme as (v: Theme) => void)
+        persist(v as Theme, setTheme as (v: Theme) => void, t)
       }
       className="flex flex-col gap-3"
-      aria-label="Theme preference"
+      aria-label={t('Theme preference')}
     >
       {ITEMS.map(({ value, label, Icon }) => (
         <div key={value} className="flex items-center gap-3">
@@ -98,10 +105,10 @@ export function ThemeToggleRadioGroup() {
             className="flex items-center gap-2 cursor-pointer"
           >
             <Icon className="h-4 w-4" />
-            {label}
+            {t(label)}
             {value === 'system' && (
               <span className="text-xs text-muted-foreground ml-1">
-                (follow device)
+                <T text={"(follow device)"} />
               </span>
             )}
           </Label>
@@ -138,7 +145,7 @@ export function ThemeSegmentedPicker() {
             role="radio"
             aria-checked={selected}
             aria-label={t(label)}
-            onClick={() => persist(value, setTheme as (v: Theme) => void)}
+            onClick={() => persist(value, setTheme as (v: Theme) => void, t)}
             className={cn(
               'inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-[calc(var(--radius-md)-2px)] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
               selected

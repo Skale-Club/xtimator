@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectRowActions } from '@/components/projects/project-row-actions'
+import { noticeText } from '../../helpers/localized-notice'
 
 const { duplicate, refresh, success, error, readOnly } = vi.hoisted(() => ({
   duplicate: vi.fn(),
@@ -38,7 +39,11 @@ describe('project duplication from Projects', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
     expect(duplicate).toHaveBeenCalledExactlyOnceWith('original')
-    expect(success).toHaveBeenCalledExactlyOnceWith('Project duplicated')
+    expect(success).toHaveBeenCalledOnce()
+    const [message] = success.mock.calls[0]
+    expect(noticeText(message, 'en')).toBe('Project duplicated')
+    expect(noticeText(message, 'pt')).toBe('Projeto duplicado')
+    expect(noticeText(message, 'es')).toBe('Proyecto duplicado')
   })
 
   it.each([

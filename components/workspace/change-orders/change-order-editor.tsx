@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -235,7 +236,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         if (result.error === 'change_order_locked') {
           setSaveStatus('idle')
           setLockedByServer(true)
-          toast.error(t('The client has already answered this change order, so it can no longer be edited.'))
+          toast.error(localizedNotice(t, 'The client has already answered this change order, so it can no longer be edited.'))
           router.refresh()
           return false
         }
@@ -243,15 +244,15 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         if (result.conflict) {
           pausedRef.current = true
           setPaused(true)
-          toast.error(t('This change order was changed somewhere else.'), {
+          toast.error(localizedNotice(t, 'This change order was changed somewhere else.'), {
             id: 'change-order-conflict',
             duration: Infinity,
-            action: { label: t('Reload'), onClick: () => router.refresh() },
+            action: { label: localizedNotice(t, 'Reload'), onClick: () => router.refresh() },
           })
           return false
         }
         if (await recoverFromStaleBuild(draftKey, updatedAtRef.current, fieldsRef.current)) return false
-        toast.error(t('Could not save your changes. Try again.'))
+        toast.error(localizedNotice(t, 'Could not save your changes. Try again.'))
         return false
       }
       if (!result.data) {
@@ -264,7 +265,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
       setSavedVersion(startedVersion)
       setSaveStatus('idle')
       if (dirtyVersionRef.current === startedVersion && fieldsRef.current === f) {
-        toast.success(t('Changes saved'), { id: `change-order-saved-${changeOrder.id}`, duration: 2500, position: 'top-center' })
+        toast.success(localizedNotice(t, 'Changes saved'), { id: `change-order-saved-${changeOrder.id}`, duration: 2500, position: 'top-center' })
       }
       return true
     } catch {
@@ -272,7 +273,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
       // A Server Action from an older build throws here (404): if a new build
       // is live, keep the draft and reload instead of losing it.
       if (await recoverFromStaleBuild(draftKey, updatedAtRef.current, fieldsRef.current)) return false
-      toast.error(t('Could not save your changes. Try again.'))
+      toast.error(localizedNotice(t, 'Could not save your changes. Try again.'))
       return false
     } finally {
       savingRef.current = false
@@ -349,7 +350,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
       if (dirtyVersionRef.current > savedVersionRef.current && !(await runSave())) return
       const result = await apiRef.current.recordChangeOrderResponse(changeOrder.id, response)
       if (result.error || !result.data) {
-        toast.error(t('Could not record the response. Try again.'))
+        toast.error(localizedNotice(t, 'Could not record the response. Try again.'))
         return
       }
       const data = result.data
@@ -386,7 +387,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
     if (result.error) {
       setBusy(null)
       setDeleteOpen(false)
-      toast.error(t('Could not delete the change order. Try again.'))
+      toast.error(localizedNotice(t, 'Could not delete the change order. Try again.'))
       return
     }
     router.push(`/projects/${project.id}`)

@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientDetail } from '@/lib/queries/clients'
+import { ScopedLanguageProvider } from '@/lib/i18n/language-context'
+import { noticeText } from '../../helpers/localized-notice'
 
 const { update, success } = vi.hoisted(() => ({ update: vi.fn(), success: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -48,7 +50,9 @@ describe('inline client details', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Taylor Jones')
     expect(screen.getByRole('navigation').textContent).toBe('Taylor Jones')
     expect(update).toHaveBeenCalledWith(client.id, { name: 'Taylor Jones' })
-    expect(success).toHaveBeenCalledWith('Client updated', expect.objectContaining({ position: 'top-center' }))
+    expect(success).toHaveBeenCalledTimes(1)
+    expect(noticeText(success.mock.calls[0][0], 'en')).toBe('Client updated')
+    expect(success.mock.calls[0][1]).toEqual({ id: `client-updated-${client.id}`, position: 'top-center' })
   })
 
   it('uses newer server contact data after a local save and preserves another open edit', async () => {
@@ -85,6 +89,29 @@ describe('inline client details', () => {
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Invalid email')
     expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('bad address')
     expect(update).not.toHaveBeenCalled(); expect(success).not.toHaveBeenCalled()
+  })
+
+  it('relocalizes an existing validation error and keeps the draft when language changes', async () => {
+    const content = (language: 'en' | 'pt' | 'es') => (
+      <ScopedLanguageProvider language={language}>
+        <ClientDetailView client={client} projects={[]} currencyCode="USD" />
+      </ScopedLanguageProvider>
+    )
+    const { rerender } = render(content('en'))
+    edit('Email')
+    const input = screen.getByLabelText('Email') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'bad address' } })
+    save('Email')
+
+    rerender(content('pt'))
+    expect(screen.getByRole('alert').textContent).toBe('Informe um e-mail válido')
+    rerender(content('es'))
+    expect(screen.getByRole('alert').textContent).toBe('Introduce un correo electrónico válido')
+    rerender(content('en'))
+    expect(screen.getByRole('alert').textContent).toBe('Invalid email')
+    expect(screen.getByLabelText('Email')).toBe(input)
+    expect(input.value).toBe('bad address')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('saves the address atomically and updates the Maps action', async () => {
@@ -133,11 +160,12 @@ describe('inline client details', () => {
   })
 
   it('keeps a failed edit open for retry and preserves the confirmed contact action', async () => {
-    update.mockResolvedValueOnce({ error: 'Save failed' })
+    update.mockResolvedValueOnce({ error: 'Internal provider details' })
     view(); edit('Email')
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'retry@example.test' } })
     save('Email')
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Save failed')
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Failed to update client. Please try again.')
+    expect(screen.queryByText('Internal provider details')).toBeNull()
     expect(success).not.toHaveBeenCalled()
     expect(screen.getAllByRole('link', { name: 'Email' })[0].getAttribute('href')).toBe(`mailto:${client.email}`)
     save('Email')

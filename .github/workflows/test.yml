@@ -12,8 +12,9 @@ name: Test
 # The unit/eval job is secret-free: the eval harness mocks every provider
 # (getAIProviderWithFallback + transcribeAudioOR/analyzePhotoOR) and the
 # Supabase service client, so NO AI keys and NO Supabase keys are required.
-# tests/integration/** remains excluded from that job. A separate isolated
-# browser job uses development-only credentials and synthetic providers on dev
+# tests/integration/** remains excluded from that job. The i18n browser gate
+# also runs without credentials. The isolated acceptance job uses
+# development-only credentials and synthetic providers on dev
 # pushes, internal pull requests and explicit feature-branch dispatches. It
 # never runs on a main push or changes the production deployment trigger.
 
@@ -134,6 +135,73 @@ jobs:
         run: |
           npx vitest run tests/unit/components/dedicated-generation.test.tsx tests/unit/components/progress.test.tsx tests/unit/admin/pipeline-attempts-error-search.test.ts tests/unit/pdf/pdf-logo-resolution.test.ts tests/unit/admin/branding-editor-labels.test.tsx tests/unit/admin/admin-alias-handlers.test.ts tests/unit/demo/mutation-boundary-sweep.test.ts tests/unit/components/project-title-loading.test.tsx tests/unit/components/new-project-dialog-focus.test.tsx tests/unit/estimate/document-totals-editor.test.tsx tests/unit/settings/estimate-settings-form-save-order.test.tsx tests/unit/landing/top-nav-auth.test.tsx tests/unit/auth/owned-browser-session.test.ts tests/unit/auth/sign-out.test.ts tests/unit/pwa/session-keepalive-behavior.test.tsx tests/unit/ai/knowledge-context.test.ts tests/unit/admin/knowledge-curation-actions.test.ts tests/unit/landing/demo-entry-links.test.tsx tests/unit/workspace/change-order-editor.test.tsx tests/unit/admin/inbox-date-hydration.test.tsx tests/unit/admin/admin-list-date-hydration.test.tsx tests/unit/workspace/change-order-date-hydration.test.tsx
           npm run qa:loader
+
+  i18n-browser:
+    name: Production i18n browser regression
+    if: >-
+      ${{ github.event_name != 'workflow_dispatch' ||
+          github.ref_type != 'branch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/dev' ||
+          (!inputs.qa && !inputs.payment_sandbox && inputs.unit_scope == 'all') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: i18n-browser-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Build the isolated production i18n fixture
+        run: node scripts/i18n/production-harness.mjs build
+
+      - name: Test first paint and language changes
+        shell: bash
+        env:
+          PLAYWRIGHT_I18N_PRODUCTION: '1'
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          log=.local/i18n-production-server.log
+          # The harness launches Next as a child. Stop the full process group.
+          setsid node scripts/i18n/production-harness.mjs start > "$log" 2>&1 &
+          harness_pid=$!
+          trap 'kill -- "-$harness_pid" 2>/dev/null || true; wait "$harness_pid" 2>/dev/null || true' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+
+          deadline=$((SECONDS + 60))
+          probe=http://127.0.0.1:9642/dev/i18n
+          until curl --fail --silent --connect-timeout 1 --max-time 3 "$probe" >/dev/null; do
+            if ! kill -0 "$harness_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              cat "$log" >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          npx playwright test --config=playwright.i18n.config.ts --reporter=list,html
+
+      - name: Upload i18n browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: i18n-browser-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .local/i18n-production-server.log
+            playwright-report/
+            test-results/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
 
   dependency-lock:
     name: Prepare a dependency lock candidate without credentials

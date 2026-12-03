@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdminWhatsAppClient } from '@/app/admin/inbox/admin-whatsapp-client'
 import { loadAdminConversationThread } from '@/lib/actions/admin-whatsapp'
+import { LanguageProvider } from '@/lib/i18n/language-context'
 import type { WaConversationRow, WaMessageRow } from '@/lib/whatsapp/conversations'
 
 const router = { refresh: vi.fn(), replace: vi.fn() }
@@ -11,7 +12,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useSearchParams: () => search,
 }))
-vi.mock('@/lib/i18n/use-translation', () => ({ useTranslation: () => ({ t: (text: string) => text }) }))
 vi.mock('@/lib/actions/admin-whatsapp', () => ({ loadAdminConversationThread: vi.fn() }))
 vi.mock('@/app/admin/inbox/admin-whatsapp-filters', () => ({
   AdminWhatsAppFilters: ({ onRefresh }: { onRefresh: () => void }) => (
@@ -58,11 +58,15 @@ function deferredThread() {
 }
 
 function inbox() {
-  return <AdminWhatsAppClient conversations={[alfa, beta]} initialConversationId={alfa.id} paginationSlot={null}
-    filters={{
-      companyId: undefined, senderId: undefined, q: undefined, status: undefined,
-      unreadOnly: false, dateFrom: undefined, dateTo: undefined,
-    }} />
+  return (
+    <LanguageProvider initialLanguage="en">
+      <AdminWhatsAppClient conversations={[alfa, beta]} initialConversationId={alfa.id} paginationSlot={null}
+        filters={{
+          companyId: undefined, senderId: undefined, q: undefined, status: undefined,
+          unreadOnly: false, dateFrom: undefined, dateTo: undefined,
+        }} />
+    </LanguageProvider>
+  )
 }
 
 beforeEach(() => {

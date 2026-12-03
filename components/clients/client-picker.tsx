@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import * as React from 'react'
 import { useState, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -97,10 +98,10 @@ export function ClientPicker({ triggerRef, ...props }: ClientPickerProps): React
     startTransition(async () => {
       const result = await linkProjectToClient(props.projectId, clientId)
       if ('error' in result && result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         return
       }
-      toast.success(t('Client linked'))
+      toast.success(localizedNotice(t, 'Client linked'))
       setOpen(false)
       props.onLinked?.(clientId)
       router.refresh()
@@ -111,10 +112,10 @@ export function ClientPicker({ triggerRef, ...props }: ClientPickerProps): React
     startTransition(async () => {
       const result = await unlinkProjectFromClient(props.projectId)
       if ('error' in result && result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         return
       }
-      toast.success(t('Client unlinked'))
+      toast.success(localizedNotice(t, 'Client unlinked'))
       setOpen(false)
       props.onUnlinked?.()
       router.refresh()

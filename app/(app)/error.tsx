@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
 import Link from 'next/link'
@@ -25,12 +27,12 @@ export default function AppShellError({
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
-      <p className="text-lg font-medium text-foreground">Something went wrong.</p>
+      <p className="text-lg font-medium text-foreground"><T text={"Something went wrong."} /></p>
       <p className="max-w-sm text-sm text-muted-foreground">
-        We hit an unexpected error loading this page. Your data is safe — try again or head back to your dashboard.
+        <T text={"We hit an unexpected error loading this page. Your data is safe — try again or head back to your dashboard."} />
       </p>
       {error.digest && (
-        <p className="font-mono text-xs text-muted-foreground/60">Error ID: {error.digest}</p>
+        <p className="font-mono text-xs text-muted-foreground/60"><T text={"Error ID:"} /> {error.digest}</p>
       )}
       <div className="flex items-center gap-3">
         <button
@@ -43,13 +45,13 @@ export default function AppShellError({
           }}
           className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
         >
-          Try again
+          <T text={"Try again"} />
         </button>
         <Link
           href="/dashboard"
           className="rounded-md border border-border px-4 py-2 text-sm text-foreground hover:bg-accent"
         >
-          Go to dashboard
+          <T text={"Go to dashboard"} />
         </Link>
       </div>
     </div>

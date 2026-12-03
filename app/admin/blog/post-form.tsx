@@ -1,5 +1,7 @@
 'use client'
 
+
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { blogPostSchema, type BlogPostInput } from '@/lib/schemas/admin'
@@ -73,7 +75,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
           placeholder={t('Post title')}
         />
         {errors.title && (
-          <p className="text-sm text-destructive">{errors.title.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.title.message} field /></p>
         )}
       </div>
 
@@ -86,7 +88,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
           placeholder="post-slug"
         />
         {errors.slug && (
-          <p className="text-sm text-destructive">{errors.slug.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.slug.message} field /></p>
         )}
       </div>
 
@@ -99,7 +101,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
           placeholder={t('Write in Markdown…')}
         />
         {errors.content && (
-          <p className="text-sm text-destructive">{errors.content.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.content.message} field /></p>
         )}
       </div>
 
@@ -112,7 +114,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
           placeholder={t('Short summary of the post')}
         />
         {errors.excerpt && (
-          <p className="text-sm text-destructive">{errors.excerpt.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.excerpt.message} field /></p>
         )}
       </div>
 
@@ -124,7 +126,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
           placeholder="https://…"
         />
         {errors.coverImageUrl && (
-          <p className="text-sm text-destructive">{errors.coverImageUrl.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.coverImageUrl.message} field /></p>
         )}
       </div>
 
@@ -143,7 +145,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
           </SelectContent>
         </Select>
         {errors.status && (
-          <p className="text-sm text-destructive">{errors.status.message}</p>
+          <p className="text-sm text-destructive"><LocalizedError message={errors.status.message} field /></p>
         )}
       </div>
 
@@ -160,7 +162,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
               placeholder={t('Override page title for search engines')}
             />
             {errors.metaTitle && (
-              <p className="text-sm text-destructive">{errors.metaTitle.message}</p>
+              <p className="text-sm text-destructive"><LocalizedError message={errors.metaTitle.message} field /></p>
             )}
           </div>
           <div className="flex flex-col gap-2">
@@ -171,7 +173,7 @@ export function PostForm({ initial, onSave, isPending }: PostFormProps) {
               placeholder={t('Search engine description (max 300 chars)')}
             />
             {errors.metaDescription && (
-              <p className="text-sm text-destructive">{errors.metaDescription.message}</p>
+              <p className="text-sm text-destructive"><LocalizedError message={errors.metaDescription.message} field /></p>
             )}
           </div>
         </div>

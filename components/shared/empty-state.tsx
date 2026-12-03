@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import type { LucideIcon } from 'lucide-react'
 import type { MouseEventHandler } from 'react'
@@ -66,7 +68,7 @@ export function EmptyState({
 
       {onClearFilter && (
         <Button variant="ghost" onClick={onClearFilter} className="mt-2">
-          Clear filters
+          <T text={"Clear filters"} />
         </Button>
       )}
     </div>

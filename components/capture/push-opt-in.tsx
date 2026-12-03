@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { Bell, BellRing, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppTranslation } from '@/lib/i18n/use-translation'
@@ -47,7 +48,7 @@ export function PushOptIn() {
       onClick={() => {
         void enable().then((result) => {
           if (!result.ok && result.reason === 'error') {
-            toast.error(t("Couldn't turn on notifications on this device."))
+            toast.error(localizedNotice(t, "Couldn't turn on notifications on this device."))
           }
         })
       }}

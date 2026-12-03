@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useMemo, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -89,10 +90,10 @@ export function BulkAdjustDialog({
       const result = await bulkAdjustPriceBookFolder(folderId, values.adjustmentPercent)
       if ('error' in result) {
         // Pitfall 5: stay open on error
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
         return
       }
-      toast.success(`${t('Updated')} ${result.data.updated} ${t('items')}`)
+      toast.success(localizedNotice(t, result.data.updated === 1 ? 'Updated {count} item' : 'Updated {count} items', { count: result.data.updated }))
       // Pitfall 5: close THEN refresh
       onOpenChange(false)
       router.refresh()

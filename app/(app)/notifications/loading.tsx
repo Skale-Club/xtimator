@@ -1,7 +1,11 @@
+'use client'
+
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export default function NotificationsLoading() {
+  const { t } = useTranslation()
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       {/* Notifications | Client activity tabs */}
@@ -18,7 +22,7 @@ export default function NotificationsLoading() {
       </div>
 
       {/* Notification cards — icon circle + 2-line content */}
-      <ul className="flex flex-col gap-2" aria-label="Loading notifications">
+      <ul className="flex flex-col gap-2" aria-label={t('Loading notifications')}>
         {Array.from({ length: 5 }).map((_, i) => (
           <li key={i}>
             <Card variant="glass" className="flex-row items-start gap-3 px-4 py-3">

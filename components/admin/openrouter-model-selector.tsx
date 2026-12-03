@@ -1,5 +1,8 @@
 'use client'
 
+
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -59,15 +62,16 @@ async function fetchModels(): Promise<OpenRouterModel[]> {
 export function OpenRouterModelSelector({
   value,
   onSelect,
-  placeholder = 'Select a model…',
+  placeholder,
   disabled,
   className,
   allowClear,
 }: Props) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [models, setModels] = useState<OpenRouterModel[]>(cachedModels ?? [])
   const [loading, setLoading] = useState(!cachedModels)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
     if (cachedModels) return
@@ -78,7 +82,8 @@ export function OpenRouterModelSelector({
       })
       .catch((e: unknown) => {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Failed to load models')
+          console.warn('OpenRouter model list could not load', e)
+          setError(true)
         }
       })
       .finally(() => {
@@ -106,7 +111,7 @@ export function OpenRouterModelSelector({
           className={cn('w-full justify-between font-normal', className)}
         >
           <span className={selected || value ? 'truncate' : 'text-muted-foreground'}>
-            {selected ? `${selected.name} (${selected.id})` : value || placeholder}
+            {selected ? `${selected.name} (${selected.id})` : value || placeholder || t('Select a model…')}
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
@@ -119,20 +124,20 @@ export function OpenRouterModelSelector({
             return itemValue.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
           }}
         >
-          <CommandInput placeholder="Search 300+ models…" />
+          <CommandInput placeholder={t('Search 300+ models…')} />
           <CommandList className="max-h-[320px]">
             {loading && (
               <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Loading models…
+                <T text={"Loading models…"} />
               </div>
             )}
             {error && !loading && (
-              <div className="p-4 text-sm text-destructive">{error}</div>
+              <div className="p-4 text-sm text-destructive"><T>Failed to load models</T></div>
             )}
             {!loading && !error && (
               <>
-                <CommandEmpty>No models match.</CommandEmpty>
+                <CommandEmpty><T text={"No models match."} /></CommandEmpty>
                 {allowClear && (
                   <CommandGroup>
                     <CommandItem
@@ -142,7 +147,7 @@ export function OpenRouterModelSelector({
                         setOpen(false)
                       }}
                     >
-                      <span className="text-muted-foreground">Use platform default</span>
+                      <span className="text-muted-foreground"><T text={"Use platform default"} /></span>
                     </CommandItem>
                   </CommandGroup>
                 )}
@@ -168,7 +173,7 @@ export function OpenRouterModelSelector({
                           <span className="font-medium truncate">{m.name}</span>
                           {typeof m.context_length === 'number' && m.context_length > 0 && (
                             <span className="text-[10px] rounded bg-muted px-1.5 py-0.5 text-muted-foreground shrink-0">
-                              {Math.round(m.context_length / 1000)}k ctx
+                              {Math.round(m.context_length / 1000)}<T text={"k ctx"} />
                             </span>
                           )}
                         </div>

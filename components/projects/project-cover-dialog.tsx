@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, ImageOff, Loader2, Upload, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,6 +17,7 @@ import {
 } from '@/lib/actions/project-cover'
 import { prepareCoverImage } from '@/lib/projects/prepare-cover'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -51,7 +53,7 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
       .then((result) => {
         if (cancelled) return
         if ('error' in result && result.error) {
-          toast.error(t('Could not load the photos.'))
+          toast.error(localizedNotice(t, 'Could not load the photos.'))
           return
         }
         if ('data' in result && result.data) {
@@ -61,7 +63,7 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
         }
       })
       .catch(() => {
-        if (!cancelled) toast.error(t('Could not load the photos.'))
+        if (!cancelled) toast.error(localizedNotice(t, 'Could not load the photos.'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -73,20 +75,20 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, projectId])
 
-  async function run(action: () => Promise<{ error?: string } | { data?: unknown }>, successMessage: string) {
+  async function run(action: () => Promise<{ error?: string } | { data?: unknown }>, successMessage: ReactNode) {
     if (busy) return
     setBusy(true)
     try {
       const result = await action()
       if ('error' in result && result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, pickUiError(result.error, [], 'Could not update the thumbnail.')))
         return
       }
       toast.success(successMessage)
       router.refresh()
       onOpenChange(false)
     } catch {
-      toast.error(t('Could not update the thumbnail.'))
+      toast.error(localizedNotice(t, 'Could not update the thumbnail.'))
     } finally {
       setBusy(false)
     }
@@ -96,12 +98,12 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
     if (!file) return
     const prepared = await prepareCoverImage(file)
     if ('error' in prepared) {
-      toast.error(t(prepared.error))
+      toast.error(localizedNotice(t, prepared.error))
       return
     }
     const formData = new FormData()
     formData.append('file', prepared.file)
-    await run(() => uploadProjectCover(projectId, formData), t('Thumbnail updated'))
+    await run(() => uploadProjectCover(projectId, formData), localizedNotice(t, 'Thumbnail updated'))
   }
 
   return (
@@ -145,7 +147,7 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
                       disabled={busy}
                       aria-pressed={current}
                       aria-label={current ? t('Current thumbnail') : t('Use this photo as thumbnail')}
-                      onClick={() => run(() => setProjectCoverFromPhoto(projectId, photo.id), t('Thumbnail updated'))}
+                      onClick={() => run(() => setProjectCoverFromPhoto(projectId, photo.id), localizedNotice(t, 'Thumbnail updated'))}
                       className={cn(
                         'relative aspect-square overflow-hidden rounded-md bg-muted outline-none transition focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
                         current && 'ring-2 ring-primary',
@@ -186,7 +188,7 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
             <Button
               variant="outline"
               disabled={busy || mode === 'auto'}
-              onClick={() => run(() => resetProjectCover(projectId), t('Thumbnail updated'))}
+              onClick={() => run(() => resetProjectCover(projectId), localizedNotice(t, 'Thumbnail updated'))}
             >
               <Wand2 className="size-4" aria-hidden />
               {t('Use first photo automatically')}
@@ -194,7 +196,7 @@ export function ProjectCoverDialog({ open, onOpenChange, projectId, projectName 
             <Button
               variant="outline"
               disabled={busy || mode === 'none'}
-              onClick={() => run(() => removeProjectCover(projectId), t('Thumbnail removed'))}
+              onClick={() => run(() => removeProjectCover(projectId), localizedNotice(t, 'Thumbnail removed'))}
             >
               <ImageOff className="size-4" aria-hidden />
               {t('Remove thumbnail')}

@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -73,8 +74,8 @@ export function useSharedEditHint({
     markHintShown(estimateId)
     const name = clientName?.trim()
     const message = name
-      ? t('{name} already has this link. What you change shows up there right away.').replace('{name}', name)
-      : t('Your client already has this link. What you change shows up there right away.')
+      ? localizedNotice(t, '{name} already has this link. What you change shows up there right away.', { name })
+      : localizedNotice(t, 'Your client already has this link. What you change shows up there right away.')
     toast.info(message, { id: `shared-edit-hint-${estimateId}`, duration: 6000 })
   }, [shared, isDirty, estimateId, clientName, t])
 }

@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import type { CSSProperties } from 'react'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
@@ -49,7 +51,7 @@ export default async function AdminLayout({
       {/* Persistent "Super Admin Mode" banner - sticky reminder of elevated context */}
       <div className="flex items-center justify-center gap-2 bg-[hsl(var(--primary)/0.12)] border-b border-[hsl(var(--primary)/0.3)] px-4 py-1.5 text-xs font-medium text-[hsl(var(--primary))]">
         <ShieldCheck className="h-3.5 w-3.5" />
-        <span>Super Admin Mode - {ctx.email}</span>
+        <span><T text={"Super Admin Mode -"} /> {ctx.email}</span>
       </div>
 
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">

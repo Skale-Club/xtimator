@@ -14,6 +14,7 @@ interface TierCardProps {
   price: string
   period: string
   features: string[]
+  /** Localized action with the selected tier's name inserted. */
   ctaLabel: string
   currentLabel?: string
   popularLabel?: string
@@ -107,7 +108,7 @@ export function TierCard({
           disabled={current || disabled}
           className="mt-auto h-auto min-h-10 w-full justify-center whitespace-normal py-2 text-center leading-tight"
         >
-          {t(current ? currentLabel : ctaLabel)}
+          {current ? t(currentLabel) : ctaLabel}
         </Button>
         {ctaNote && !current && (
           <p className="-mt-2 text-center text-xs text-muted-foreground">{t(ctaNote)}</p>
@@ -118,7 +119,7 @@ export function TierCard({
         {features.map((f) => (
           <li key={f} className="flex items-start gap-2">
             <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--primary))]" />
-            <span>{t(f)}</span>
+            <span>{f}</span>
           </li>
         ))}
       </ul>

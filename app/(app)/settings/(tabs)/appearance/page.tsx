@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import { redirect } from 'next/navigation'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { isDemoCompany } from '@/lib/demo/config'
@@ -13,10 +15,10 @@ export default async function AppearanceTabPage() {
   return (
     <div className="space-y-6">
       <SettingsHeader
-        title={<>Appearance</>}
-        description={<>Choose how the app looks. System follows your device&rsquo;s preference.</>}
+        title={<T>Appearance</T>}
+        description={<T>Choose how the app looks. System follows your device’s preference.</T>}
       />
-      <SettingsCard title="Theme" description="Applies to this device only.">
+      <SettingsCard title={<T>Theme</T>} description={<T>Applies to this device only.</T>}>
         <ThemeToggleRadioGroup />
       </SettingsCard>
     </div>

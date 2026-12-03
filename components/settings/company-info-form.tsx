@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 import { useMemo, useRef, useState, useTransition } from 'react'
 import { useForm, useWatch, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -74,11 +77,11 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
     if (!file) return
     e.target.value = ''
     if (!ACCEPTED_LOGO_TYPES.includes(file.type)) {
-      toast.error('Unsupported format. Please upload a PNG or JPG.')
+      toast.error(localizedNotice(t, 'Unsupported format. Please upload a PNG or JPG.'))
       return
     }
     if (file.size > MAX_LOGO_SIZE) {
-      toast.error('Logo must be under 2MB.')
+      toast.error(localizedNotice(t, 'Logo must be under 2MB.'))
       return
     }
     setLogoFile(file)
@@ -167,9 +170,9 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
 
       const result = await updateCompanySettings(fd)
       if (result.error) {
-        toast.error(result.error)
+        toast.error(localizedNotice(t, result.error))
       } else {
-        toast.success(t('Company information saved.'))
+        toast.success(localizedNotice(t, 'Company information saved.'))
         // New baseline: the save bar goes back to "All changes saved".
         const stored = 'logoUrl' in result ? (result.logoUrl ?? null) : savedLogoUrl
         setSavedLogoUrl(stored)
@@ -206,7 +209,7 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
                 <div className="relative flex flex-col overflow-hidden rounded-[var(--radius-md)] border border-dashed border-border">
                   <button
                     type="button"
-                    aria-label="Upload company logo"
+                    aria-label={t('Upload company logo')}
                     onClick={() => logoInputRef.current?.click()}
                     className="group relative flex min-h-[160px] flex-1 flex-col items-center justify-center gap-3 p-6 transition-colors hover:bg-muted/20"
                   >
@@ -215,7 +218,7 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={logoPreview}
-                          alt="Company logo"
+                          alt={t('Company logo')}
                           className="h-24 w-auto max-w-[200px] rounded-md object-contain"
                         />
                         <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
@@ -229,7 +232,7 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
                         </div>
                         <div className="text-center">
                           <p className="text-sm font-medium text-foreground">{t('Company Logo')}</p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">PNG or JPG · max 2MB</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground"><T text={"PNG or JPG · max 2MB"} /></p>
                         </div>
                       </>
                     )}
@@ -562,7 +565,7 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="en">{t('English (default)')}</SelectItem>
-                            <SelectItem value="pt">Português (Brazil)</SelectItem>
+                            <SelectItem value="pt"><T text={"Português (Brazil)"} /></SelectItem>
                             <SelectItem value="es">Español</SelectItem>
                           </SelectContent>
                         </Select>
@@ -577,11 +580,11 @@ export function CompanyInfoForm({ company, readOnly = false }: CompanyInfoFormPr
                     name="currencyCode"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Currency</FormLabel>
+                        <FormLabel><T text={"Currency"} /></FormLabel>
                         <Select onValueChange={field.onChange} value={field.value}>
                           <FormControl>
                             <SelectTrigger className="w-full">
-                              <SelectValue placeholder="USD - US Dollar" />
+                              <SelectValue placeholder={t('USD - US Dollar')} />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>

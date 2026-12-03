@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { noticeText } from '../../helpers/localized-notice'
 
 const { link, unlink, create, success, error } = vi.hoisted(() => ({
   link: vi.fn(), unlink: vi.fn(), create: vi.fn(), success: vi.fn(), error: vi.fn(),
@@ -55,21 +56,22 @@ describe('capture client association', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Client' }))
     await waitFor(() => expect(link).toHaveBeenCalledWith('draft-project', 'new-client'))
     expect(screen.queryByRole('button', { name: 'Change client' })).toBeNull()
-    expect(success).not.toHaveBeenCalledWith('Client linked')
+    expect(success.mock.calls.map(([message]) => noticeText(message, 'en'))).toEqual(['Client created'])
     resolve({ data: { linked: true } })
     await screen.findByRole('button', { name: 'Change client' })
-    expect(success).toHaveBeenCalledWith('Client linked')
+    expect(success.mock.calls.map(([message]) => noticeText(message, 'en'))).toEqual(['Client created', 'Client linked'])
     expect((screen.getByLabelText('Job description') as HTMLTextAreaElement).value).toBe('Paint the kitchen')
   })
 
   it('reports a failed link without claiming success or resubmitting creation', async () => {
-    link.mockResolvedValue({ error: 'Client not found' })
+    link.mockResolvedValue({ error: 'Internal provider details' })
     render(<Capture />)
     await openCreation()
     fireEvent.click(screen.getByRole('button', { name: 'Add Client' }))
-    await waitFor(() => expect(error).toHaveBeenCalledWith('Client not found'))
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
+    expect(noticeText(error.mock.calls[0][0], 'en')).toBe('Could not finish linking the client.')
     await waitFor(() => expect(screen.queryByPlaceholderText('Client name')).toBeNull())
-    expect(success).not.toHaveBeenCalledWith('Client linked')
+    expect(success.mock.calls.map(([message]) => noticeText(message, 'en'))).toEqual(['Client created'])
     expect(create).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Add client' })).toBeTruthy()
   })

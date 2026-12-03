@@ -1,5 +1,10 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { T } from '@/components/i18n/t'
 import { useState, useTransition } from 'react'
 import { Input } from '@/components/ui/input'
 import { SettingsSaveBar } from '@/components/settings/settings-ui'
@@ -13,6 +18,7 @@ interface NotionAcademyFormProps {
 }
 
 export function NotionAcademyForm({ currentCoursesDb, currentLessonsDb }: NotionAcademyFormProps) {
+  const { t } = useTranslation()
   const [coursesDb, setCoursesDb] = useState(currentCoursesDb)
   const [lessonsDb, setLessonsDb] = useState(currentLessonsDb)
   const [saved, setSaved] = useState({ coursesDb: currentCoursesDb, lessonsDb: currentLessonsDb })
@@ -23,10 +29,10 @@ export function NotionAcademyForm({ currentCoursesDb, currentLessonsDb }: Notion
     startTransition(async () => {
       const result = await saveNotionAcademyConfig({ coursesDb, lessonsDb })
       if (!result.ok) {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [], 'Something went wrong. Please try again.')))
       } else {
         setSaved({ coursesDb, lessonsDb })
-        toast.success('Academy databases saved. Changes appear within a few minutes.')
+        toast.success(localizedNotice(t, 'Academy databases saved. Changes appear within a few minutes.'))
       }
     })
   }
@@ -34,16 +40,14 @@ export function NotionAcademyForm({ currentCoursesDb, currentLessonsDb }: Notion
   return (
     <div className="rounded-lg border border-border bg-card/40 p-4 md:p-6 space-y-4">
       <div>
-        <h3 className="text-sm font-semibold">Academy databases</h3>
+        <h3 className="text-sm font-semibold"><T text={"Academy databases"} /></h3>
         <p className="text-sm text-muted-foreground mt-1">
-          The ids of the <strong>Academy Courses</strong> and <strong>Academy Lessons</strong> Notion
-          databases (the 32-character id in the database URL). The Academy menu entry appears only
-          once at least one course is published for Xtimator and has a published lesson.
+          <T text={"The ids of the"} /> <strong><T text={"Academy Courses"} /></strong> <T text={"and"} /> <strong><T text={"Academy Lessons"} /></strong> <T text={"Notion databases (the 32-character id in the database URL). The Academy menu entry appears only once at least one course is published for Xtimator and has a published lesson."} />
         </p>
       </div>
       <div className="grid gap-6 max-w-xl">
         <div className="grid gap-2">
-          <Label htmlFor="notion-courses-db">Courses database id</Label>
+          <Label htmlFor="notion-courses-db"><T text={"Courses database id"} /></Label>
           <Input
             id="notion-courses-db"
             value={coursesDb}
@@ -54,7 +58,7 @@ export function NotionAcademyForm({ currentCoursesDb, currentLessonsDb }: Notion
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="notion-lessons-db">Lessons database id</Label>
+          <Label htmlFor="notion-lessons-db"><T text={"Lessons database id"} /></Label>
           <Input
             id="notion-lessons-db"
             value={lessonsDb}

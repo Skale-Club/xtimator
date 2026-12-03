@@ -15,6 +15,8 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
+import { useLanguage } from '@/lib/i18n/language-context'
+import { validationMessage } from '@/lib/i18n/validation-message'
 
 const Form = FormProvider
 
@@ -137,7 +139,9 @@ function FormDescription({ className, ...props }: React.ComponentProps<"p">) {
 
 function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
   const { error, formMessageId } = useFormField()
-  const body = error ? String(error?.message ?? "") : props.children
+  const { language } = useLanguage()
+  const message = String(error?.message ?? '')
+  const body = error ? (message ? validationMessage(message, error.type, language) : '') : props.children
 
   if (!body) {
     return null

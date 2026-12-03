@@ -55,7 +55,7 @@ export function ClientHeader({ client, onClientUpdated, currencyCode, totalValue
         <div className="flex min-w-0 items-center gap-4">
           <ClientAvatarUpload clientId={client.id} clientName={client.name} logoUrl={client.logo_url} className="size-14 sm:size-16" />
           <div className="min-w-0 flex-1">
-            <div className="break-words text-[clamp(22px,3vw,32px)] font-semibold leading-tight tracking-[-0.02em]"><ClientInlineField client={client} field="name" label="Name" heading onSaved={onClientUpdated} className="-ml-2 font-semibold">{client.name}</ClientInlineField></div>
+            <div className="break-words text-[clamp(22px,3vw,32px)] font-semibold leading-tight tracking-[-0.02em]"><ClientInlineField client={client} field="name" heading onSaved={onClientUpdated} className="-ml-2 font-semibold">{client.name}</ClientInlineField></div>
             <p className="mt-0.5 text-sm text-muted-foreground">
               {place ? `${place} · ` : ''}{t('Client since')} {since}
             </p>

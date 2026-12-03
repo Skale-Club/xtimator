@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -16,10 +18,15 @@ export function EntryFormWrapper() {
     startTransition(async () => {
       const result = await createCompanyEntry({ ...data, source: data.source?.trim() || null })
       if (result.ok) {
-        toast.success(t('Entry created.'))
+        toast.success(localizedNotice(t, 'Entry created.'))
         router.push('/settings/knowledge')
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'This is a read-only demo. Create a free account to make changes.',
+          'Validation failed',
+          'Could not generate embedding — entry not saved. Try again.',
+          'Failed to save entry. Please try again.',
+        ], 'Something went wrong. Please try again.')))
       }
     })
   }

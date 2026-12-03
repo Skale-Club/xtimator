@@ -8,11 +8,11 @@ import { WhatsAppTemplatesPanel } from '@/components/admin/whatsapp-templates-pa
 import { AdminWhatsAppAccounts } from './admin-whatsapp-accounts'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { T } from '@/components/i18n/t'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { getWhatsAppDisplayNumber, getWhatsAppPlatformConfig, getWhatsAppWelcomeConfig } from '@/lib/platform-config'
 import { getWhatsAppReadiness } from '@/lib/whatsapp/readiness'
 import { WhatsAppReadiness } from './whatsapp-readiness'
+import { CompanySearchInput } from './company-search-input'
 
 export const dynamic = 'force-dynamic'
 
@@ -95,7 +95,7 @@ export default async function AdminInboxSettingsPage({
         </div>
         <TabsContent value="accounts" className="mt-0 space-y-4">
           <form action="/admin/inbox/settings" className="flex max-w-md gap-2">
-            <Input name="companySearch" aria-label="Company name" defaultValue={companySearch} placeholder="Find a company by name" />
+            <CompanySearchInput defaultValue={companySearch} />
             <Button type="submit" variant="outline"><T>Search</T></Button>
           </form>
           {accountsError ? (

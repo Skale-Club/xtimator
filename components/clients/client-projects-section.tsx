@@ -8,6 +8,7 @@ import { ProjectStatusBadge } from '@/components/projects/project-status-badge'
 import { formatMoney } from '@/lib/money/currency'
 import { useClientReady } from '@/hooks/use-client-ready'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { UI_LOCALES, type Language } from '@/lib/i18n/locale-config'
 import type { EstimateListStatus } from '@/lib/queries/estimate-list-status'
 
 export interface ClientProjectRow {
@@ -32,7 +33,7 @@ export function ClientProjectsSection({
   projects,
   currencyCode,
 }: ClientProjectsSectionProps) {
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
   const clientReady = useClientReady()
 
   const columns: Column<ClientProjectRow>[] = [
@@ -75,7 +76,7 @@ export function ClientProjectsSection({
       key: 'date',
       header: t('Date'),
       cell: (project) =>
-        projectDate(project.created_at, clientReady),
+        projectDate(project.created_at, clientReady, language),
     },
   ]
 
@@ -126,11 +127,11 @@ export function ClientProjectsSection({
           },
         ]}
         defaultSort="newest"
-        emptyTitle={t('No projects yet')}
-        emptyDescription={t('This client has no projects')}
-        emptyActionLabel={t('View projects')}
+        emptyTitle="No projects yet"
+        emptyDescription="This client has no projects"
+        emptyActionLabel="View projects"
         emptyActionHref={`/projects?client=${encodeURIComponent(clientId)}`}
-        noResultsTitle={t('No projects match your search')}
+        noResultsTitle="No projects match your search"
         emptyIcon={FolderOpen}
         renderMobileCard={(project) => (
           <ClientProjectCard key={project.id} project={project} currencyCode={currencyCode} />
@@ -141,8 +142,8 @@ export function ClientProjectsSection({
 }
 
 /** Viewer-time-zone date, formatted only after hydration (the server renders in UTC). */
-function projectDate(iso: string, clientReady: boolean): string {
-  return clientReady ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
+function projectDate(iso: string, clientReady: boolean, language: Language): string {
+  return clientReady ? new Date(iso).toLocaleDateString(UI_LOCALES[language], { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
 }
 
 function ClientProjectCard({
@@ -153,6 +154,7 @@ function ClientProjectCard({
   currencyCode: string
 }) {
   const clientReady = useClientReady()
+  const { language } = useTranslation()
   return (
     // py-0: Card ships py-6, which on top of the inner p-4 made these rows 40px
     // taller than their content.
@@ -166,7 +168,7 @@ function ClientProjectCard({
         <div className="mb-3 space-y-1 text-sm text-muted-foreground">
           {project.project_type && <p>{project.project_type}</p>}
           <p>
-            {projectDate(project.created_at, clientReady)}
+            {projectDate(project.created_at, clientReady, language)}
           </p>
         </div>
         <div className="flex items-center justify-between gap-3">

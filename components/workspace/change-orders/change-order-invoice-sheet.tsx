@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Loader2, Receipt } from 'lucide-react'
@@ -8,6 +9,7 @@ import { BottomSheetCloseButton, BottomSheetContent } from '@/components/ui/bott
 import { Button } from '@/components/ui/button'
 import { formatCurrency } from '@/lib/utils/format'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { ISSUE_INVOICE_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import type { ChangeOrderActions } from './change-order-actions'
 
 const PRIMARY_STYLE = {
@@ -50,14 +52,14 @@ export function ChangeOrderInvoiceSheet({
     try {
       const result = await invoiceChangeOrder(changeOrderId)
       if (result && 'error' in result && result.error) {
-        toast.error(t(result.error))
+        toast.error(localizedNotice(t, pickUiError(result.error, ISSUE_INVOICE_ERRORS, 'Could not send the invoice. Please try again.')))
         return
       }
-      toast.success(t('Invoice sent'))
+      toast.success(localizedNotice(t, 'Invoice sent'))
       onOpenChange(false)
       onSent()
     } catch {
-      toast.error(t('Could not send the invoice. Try again.'))
+      toast.error(localizedNotice(t, 'Could not send the invoice. Try again.'))
     } finally {
       setPending(false)
     }

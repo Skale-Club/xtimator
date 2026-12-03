@@ -2,15 +2,17 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 /**
  * A 6-digit code shown as six boxes. Underneath is one real input, so the phone's
  * "code from Messages" suggestion, paste and the numeric keyboard all keep working;
  * the boxes only draw what it holds.
  */
-export function CodeInput({ id, value, onChange, disabled, length = 6, label = '6-digit code' }: {
+export function CodeInput({ id, value, onChange, disabled, length = 6, label }: {
   id?: string; value: string; onChange: (value: string) => void; disabled?: boolean; length?: number; label?: string
 }) {
+  const { t } = useTranslation()
   const [focused, setFocused] = useState(false)
   const active = Math.min(value.length, length - 1)
   return <div className="relative mx-auto flex w-full max-w-[22rem] justify-between gap-2">
@@ -37,7 +39,7 @@ export function CodeInput({ id, value, onChange, disabled, length = 6, label = '
       enterKeyHint="go"
       pattern="[0-9]*"
       maxLength={length}
-      aria-label={label}
+      aria-label={label ?? t('6-digit code')}
       value={value}
       disabled={disabled}
       required

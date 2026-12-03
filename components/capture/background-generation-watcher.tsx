@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -96,28 +97,28 @@ export function BackgroundGenerationWatcher() {
               // and the estimate appears in place. A toast would only repeat it.
               if (!document.hidden) continue
             }
-            toast.success(tr('Estimate ready'), {
+            toast.success(localizedNotice(tr, 'Estimate ready'), {
               description: g.projectName,
               duration: 15_000,
-              action: { label: tr('Open'), onClick: () => r.push(url) },
+              action: { label: localizedNotice(tr, 'Open'), onClick: () => r.push(url) },
             })
             notifyBrowser(tr('Estimate ready'), g.projectName, url, g.attemptId)
           } else if (outcome.state === 'needs_details') {
             removeBackgroundGeneration(g.attemptId)
             if (onProject) r.refresh()
-            toast.info(tr('The estimate needs more details'), {
+            toast.info(localizedNotice(tr, 'The estimate needs more details'), {
               description: g.projectName,
               duration: 15_000,
-              action: { label: tr('Open'), onClick: () => r.push(projectUrl) },
+              action: { label: localizedNotice(tr, 'Open'), onClick: () => r.push(projectUrl) },
             })
             notifyBrowser(tr('The estimate needs more details'), g.projectName, projectUrl, g.attemptId)
           } else if (outcome.state === 'failed' && !outcome.retrySameRequest) {
             removeBackgroundGeneration(g.attemptId)
             if (onProject) r.refresh()
-            toast.error(tr('Estimate generation failed'), {
+            toast.error(localizedNotice(tr, 'Estimate generation failed'), {
               description: g.projectName,
               duration: 15_000,
-              action: { label: tr('Open'), onClick: () => r.push(projectUrl) },
+              action: { label: localizedNotice(tr, 'Open'), onClick: () => r.push(projectUrl) },
             })
             notifyBrowser(tr('Estimate generation failed'), g.projectName, projectUrl, g.attemptId)
           }

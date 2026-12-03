@@ -1,9 +1,11 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { useIsTwa } from '@/components/pwa/twa-provider'
 
 export function ManageSubscriptionButton({
@@ -26,12 +28,12 @@ export function ManageSubscriptionButton({
       const res = await fetch('/api/billing/create-portal-session', { method: 'POST' })
       const data = await res.json()
       if (!res.ok || !data.url) {
-        toast.error(data.error ? t(data.error) : t('Could not open subscription portal. Please try again.'))
+        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not open subscription portal. Please try again.')))
         return
       }
       window.location.href = data.url
     } catch {
-      toast.error(t('Could not open subscription portal. Please try again.'))
+      toast.error(localizedNotice(t, 'Could not open subscription portal. Please try again.'))
     } finally {
       setLoading(false)
     }

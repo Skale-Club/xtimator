@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { PriceBookItem } from '@/lib/queries/price-book'
+import { noticeText } from '../../helpers/localized-notice'
 
 const mockRefresh = vi.fn()
 const mockBulkAdjust = vi.fn()
@@ -118,13 +119,14 @@ describe('BulkAdjustDialog', () => {
   })
 
   it('on error: does NOT close dialog, calls toast.error', async () => {
-    mockBulkAdjust.mockResolvedValue({ error: 'DB failed' })
+    mockBulkAdjust.mockResolvedValue({ error: 'Failed to apply price adjustment.' })
     const onOpenChange = vi.fn()
     render(<BulkAdjustDialog {...defaultProps} onOpenChange={onOpenChange} />)
     const input = screen.getByLabelText(/adjustment %/i)
     fireEvent.change(input, { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: /apply to 2 items/i }))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('DB failed'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(noticeText(vi.mocked(toast.error).mock.calls[0][0], 'en')).toBe('Failed to apply price adjustment.')
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
 

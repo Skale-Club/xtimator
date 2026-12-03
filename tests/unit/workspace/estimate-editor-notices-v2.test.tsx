@@ -5,6 +5,7 @@ import { EditorFrameProvider } from '@/components/workspace/editor-frame/context
 import type { EstimateWithSections } from '@/lib/queries/estimate'
 import type { EstimateTemplateId } from '@/lib/estimate/templates/registry'
 import type { DocumentCompany, CompanyDefaults } from '@/components/workspace/estimate/estimate-document'
+import { noticeText } from '../../helpers/localized-notice'
 
 /**
  * Notices review stage 1, part 2 (2026-11-20), editor frame v2: nothing is
@@ -22,10 +23,6 @@ const toastFn = vi.fn()
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: (...args: unknown[]) => toastFn(...args) },
 }))
-vi.mock('@/lib/i18n/use-translation', () => ({
-  useTranslation: () => ({ t: (s: string) => s, language: 'en' }),
-}))
-
 const mockSetSlot = vi.fn()
 vi.mock('@/components/workspace/estimate-version-context', () => ({
   useEstimateVersionSlot: () => ({ setSlot: mockSetSlot }),
@@ -217,7 +214,7 @@ describe('EstimateEditor v2 — notices out of the document column', () => {
     expect(toastFn).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('edit-btn'))
     expect(toastFn).toHaveBeenCalledTimes(1)
-    expect(toastFn.mock.calls[0][0]).toBe('Maria already has this link. What you change shows up there right away.')
+    expect(noticeText(toastFn.mock.calls[0][0], 'en')).toBe('Maria already has this link. What you change shows up there right away.')
     fireEvent.click(screen.getByTestId('edit-btn'))
     expect(toastFn).toHaveBeenCalledTimes(1)
   })

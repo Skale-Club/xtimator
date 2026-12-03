@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 export function ProductMockup() {
   return (
     <div className="relative flex items-center justify-center">
@@ -20,7 +22,7 @@ export function ProductMockup() {
         <div className="flex flex-col items-center justify-center h-[calc(100%-48px)] gap-8 px-6">
           {/* State A: Audio waveform */}
           <div className="flex flex-col items-center gap-3">
-            <p className="text-[length:var(--font-size-sm)] text-muted-foreground tracking-widest uppercase">Recording</p>
+            <p className="text-[length:var(--font-size-sm)] text-muted-foreground tracking-widest uppercase"><T text={"Recording"} /></p>
             <div className="flex items-end gap-1.5 h-12" aria-hidden="true">
               {[40, 70, 55, 90, 65, 80, 50].map((h, i) => (
                 <div
@@ -46,7 +48,7 @@ export function ProductMockup() {
 
           {/* State B: Estimate preview */}
           <div className="flex flex-col gap-2 w-full">
-            <p className="text-[length:var(--font-size-sm)] text-muted-foreground tracking-widest uppercase text-center">Estimate</p>
+            <p className="text-[length:var(--font-size-sm)] text-muted-foreground tracking-widest uppercase text-center"><T text={"Estimate"} /></p>
             <div className="flex flex-col gap-2">
               <div className="h-2 rounded-full bg-muted-foreground/30 w-full" />
               <div className="h-2 rounded-full bg-muted-foreground/20 w-3/4" />

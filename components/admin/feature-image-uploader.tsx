@@ -1,5 +1,9 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { T } from '@/components/i18n/t'
 import { useRef, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,6 +24,7 @@ export function FeatureImageUploader({
   onFileSelect,
   onRemove,
 }: FeatureImageUploaderProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [localPreview, setLocalPreview] = useState<string | null>(null)
 
@@ -35,11 +40,11 @@ export function FeatureImageUploader({
     e.target.value = ''
 
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error('Unsupported format. Please upload PNG, JPG, or WebP.')
+      toast.error(localizedNotice(t, 'Unsupported format. Please upload PNG, JPG, or WebP.'))
       return
     }
     if (file.size > MAX_FILE_SIZE) {
-      toast.error('Feature image must be under 4MB.')
+      toast.error(localizedNotice(t, 'Feature image must be under 4MB.'))
       return
     }
 
@@ -59,7 +64,7 @@ export function FeatureImageUploader({
       <div className="relative">
         <button
           type="button"
-          aria-label={`Upload image for feature ${featureIndex + 1}`}
+          aria-label={t('Upload image for feature {number}', { number: featureIndex + 1 })}
           onClick={handleClick}
           className="relative w-full cursor-pointer overflow-hidden rounded-xl border border-dashed border-border bg-muted/30 transition-colors hover:border-muted-foreground"
           style={{ aspectRatio: '3/1' }}
@@ -68,14 +73,14 @@ export function FeatureImageUploader({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={preview}
-              alt={`Feature ${featureIndex + 1} image preview`}
+              alt={t('Feature {number} image preview', { number: featureIndex + 1 })}
               className="h-full w-full object-cover"
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted-foreground">
               <ImagePlus className="h-5 w-5" />
-              <span className="text-sm">Upload feature image</span>
-              <span className="text-xs opacity-70">Wide landscape (6:2). PNG, JPG, or WebP. Converted to WebP on save.</span>
+              <span className="text-sm"><T text={"Upload feature image"} /></span>
+              <span className="text-xs opacity-70"><T text={"Wide landscape (6:2). PNG, JPG, or WebP. Converted to WebP on save."} /></span>
             </div>
           )}
         </button>
@@ -83,7 +88,7 @@ export function FeatureImageUploader({
         {preview && (
           <button
             type="button"
-            aria-label="Remove feature image"
+            aria-label={t('Remove feature image')}
             onClick={handleRemove}
             className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
           >
@@ -106,12 +111,12 @@ export function FeatureImageUploader({
           onClick={handleClick}
           className="self-start text-xs text-muted-foreground hover:text-foreground"
         >
-          Change image
+          <T text={"Change image"} />
         </button>
       )}
 
       <p className="text-xs text-muted-foreground">
-        Optional. Wide landscape (3:1 ratio). Automatically converted to WebP on save.
+        <T text={"Optional. Wide landscape (3:1 ratio). Automatically converted to WebP on save."} />
       </p>
     </div>
   )

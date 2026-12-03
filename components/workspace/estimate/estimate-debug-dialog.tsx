@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -72,13 +74,13 @@ export function EstimateDebugDialog({ open, onOpenChange, estimate, projectId }:
         <div className="space-y-4 px-4 pb-6 text-sm">
           <Section title={t('Ids')} testId="debug-ids">
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono">
-              <dt className="text-muted-foreground">estimate</dt>
+              <dt className="text-muted-foreground"><T text={"estimate"} /></dt>
               <dd className="break-all">{estimate.id}</dd>
-              <dt className="text-muted-foreground">version</dt>
+              <dt className="text-muted-foreground"><T text={"version"} /></dt>
               <dd>{estimate.version}</dd>
-              <dt className="text-muted-foreground">project</dt>
+              <dt className="text-muted-foreground"><T text={"project"} /></dt>
               <dd className="break-all">{estimate.project_id || projectId}</dd>
-              <dt className="text-muted-foreground">company</dt>
+              <dt className="text-muted-foreground"><T text={"company"} /></dt>
               <dd className="break-all">{estimate.company_id}</dd>
             </dl>
           </Section>
@@ -131,17 +133,17 @@ export function EstimateDebugDialog({ open, onOpenChange, estimate, projectId }:
                   className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono"
                   data-testid="debug-pricing-research"
                 >
-                  <dt className="text-muted-foreground">candidates</dt>
+                  <dt className="text-muted-foreground"><T text={"candidates"} /></dt>
                   <dd>{research.candidates}</dd>
-                  <dt className="text-muted-foreground">cache hits</dt>
+                  <dt className="text-muted-foreground"><T text={"cache hits"} /></dt>
                   <dd>{research.cacheHits}</dd>
-                  <dt className="text-muted-foreground">usable</dt>
+                  <dt className="text-muted-foreground"><T text={"usable"} /></dt>
                   <dd>{research.providerUsable}</dd>
-                  <dt className="text-muted-foreground">missed</dt>
+                  <dt className="text-muted-foreground"><T text={"missed"} /></dt>
                   <dd>{research.missed}</dd>
                   {research.searches !== undefined && (
                     <>
-                      <dt className="text-muted-foreground">searches</dt>
+                      <dt className="text-muted-foreground"><T text={"searches"} /></dt>
                       <dd>{research.searches}</dd>
                     </>
                   )}
@@ -153,22 +155,22 @@ export function EstimateDebugDialog({ open, onOpenChange, estimate, projectId }:
                     <thead className="text-muted-foreground">
                       <tr>
                         <th className="pr-2 font-medium">{t('Lookup')}</th>
-                        <th className="pr-2 font-medium">http</th>
-                        <th className="pr-2 font-medium">parsed</th>
-                        <th className="pr-2 text-right font-medium">asked</th>
-                        <th className="pr-2 text-right font-medium">returned</th>
-                        <th className="pr-2 text-right font-medium">matched</th>
-                        <th className="pr-2 text-right font-medium">cites</th>
-                        <th className="text-right font-medium">cited</th>
-                        <th className="pl-2 font-medium">reply</th>
+                        <th className="pr-2 font-medium"><T text={"http"} /></th>
+                        <th className="pr-2 font-medium"><T text={"parsed"} /></th>
+                        <th className="pr-2 text-right font-medium"><T text={"asked"} /></th>
+                        <th className="pr-2 text-right font-medium"><T text={"returned"} /></th>
+                        <th className="pr-2 text-right font-medium"><T text={"matched"} /></th>
+                        <th className="pr-2 text-right font-medium"><T text={"cites"} /></th>
+                        <th className="text-right font-medium"><T text={"cited"} /></th>
+                        <th className="pl-2 font-medium"><T text={"reply"} /></th>
                       </tr>
                     </thead>
                     <tbody className="font-mono">
                       {diagnostics.lookups.map((l, i) => (
                         <tr key={i} className="border-t">
                           <td className="py-0.5 pr-2">{i + 1}</td>
-                          <td className="pr-2">{l.httpOk ? 'ok' : 'fail'}</td>
-                          <td className="pr-2">{l.parsed ? 'yes' : 'no'}</td>
+                          <td className="pr-2">{l.httpOk ? <T text={'ok'} /> : <T text={'fail'} />}</td>
+                          <td className="pr-2">{l.parsed ? <T text={'yes'} /> : <T text={'no'} />}</td>
                           <td className="pr-2 text-right">{l.requested}</td>
                           <td className="pr-2 text-right">{l.returned}</td>
                           <td className="pr-2 text-right">

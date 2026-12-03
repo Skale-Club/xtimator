@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { T } from '@/components/i18n/t'
+import { LocalizedDate } from '@/components/i18n/localized-date'
 import { SettingsHeader } from '@/components/settings/settings-ui'
 
 export const dynamic = 'force-dynamic'
@@ -127,11 +128,7 @@ export default async function CompanyKnowledgePage() {
                     )}
                   </td>
                   <td className="hidden px-4 py-3 text-muted-foreground sm:table-cell">
-                    {new Date(entry.created_at).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                    })}
+                    <LocalizedDate iso={entry.created_at} utc />
                   </td>
                   <td className="px-4 py-3 text-right">
                     <EntryActions id={entry.id} />

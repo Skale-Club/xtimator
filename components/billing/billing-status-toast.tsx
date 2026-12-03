@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useEffect, useRef } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -68,11 +69,11 @@ export function BillingStatusToast() {
         fired.current = true
 
         if (success) {
-          toast.success(t(success[2]))
+          toast.success(localizedNotice(t, success[2]))
         } else if (errorMessage) {
-          toast.error(t(errorMessage))
+          toast.error(localizedNotice(t, errorMessage))
         } else if (info) {
-          toast(t(info[2]))
+          toast(localizedNotice(t, info[2]))
         }
 
         router.replace(pathname, { scroll: false })

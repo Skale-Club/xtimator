@@ -1,3 +1,6 @@
+'use client'
+
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { Skeleton } from '@/components/ui/skeleton'
 
 /**
@@ -11,10 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton'
  * during the page data fetch.
  */
 export function SettingsSubnavSkeleton({ itemCount = 10 }: { itemCount?: number }) {
+  const { t } = useTranslation()
   const groupSizes = [3, 3, 3, 1]
   let remaining = itemCount
   return (
-    <nav aria-label="Section navigation" aria-busy className="space-y-4">
+    <nav aria-label={t('Section navigation')} aria-busy className="space-y-4">
       {groupSizes.map((size, g) => {
         const rows = Math.max(0, Math.min(size, remaining))
         remaining -= rows

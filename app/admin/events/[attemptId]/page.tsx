@@ -41,7 +41,7 @@ export default async function AttemptDetailPage({
       </Link>
 
       <h1 className="text-[clamp(28px,3.5vw,40px)] font-semibold tracking-tight font-mono">
-        <T text={`Attempt ${attemptId.slice(0, 8)}…`} />
+        <T text="Attempt {id}…" values={{ id: attemptId.slice(0, 8) }} />
       </h1>
 
       <EventStepTimeline events={rows} attemptId={attemptId} />

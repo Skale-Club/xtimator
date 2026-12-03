@@ -29,7 +29,7 @@ export function AdminTopbar({ adminEmail }: AdminTopbarProps) {
         <button
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
           disabled={isPending}
-          onClick={() => startTransition(() => signOut())}
+          onClick={() => startTransition(() => signOut(t))}
         >
           {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
           {t('Sign Out')}

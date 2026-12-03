@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { MoreHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,6 +31,7 @@ import {
 } from '@/lib/actions/project'
 import type { ProjectListStatus } from '@/lib/queries/project'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import type { ProjectClientMenuAction } from '@/components/projects/project-table'
 import { ProjectCoverDialog } from '@/components/projects/project-cover-dialog'
 import { usePaywallReadOnly } from '@/components/billing/paywall-read-only'
@@ -52,11 +54,13 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
 
   function run(
     action: () => Promise<{ data?: unknown; error?: string }>,
-    successMsg: string
+    successMsg: ReactNode
   ) {
     startTransition(async () => {
       const result = await action()
-      if (result.error) toast.error(result.error)
+      if (result.error) toast.error(localizedNotice(t, pickUiError(result.error, [
+        'This project has an estimate with a client signature and cannot be deleted.',
+      ], 'Could not update the project. Please try again.')))
       else {
         toast.success(successMsg)
         router.refresh()
@@ -94,7 +98,7 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
               {!readOnly && (
                 <DropdownMenuItem
                   disabled={isPending}
-                  onSelect={() => run(() => duplicateProjectAction(projectId), t('Project duplicated'))}
+                  onSelect={() => run(() => duplicateProjectAction(projectId), localizedNotice(t, 'Project duplicated'))}
                 >
                   {t('Duplicate')}
                 </DropdownMenuItem>
@@ -102,7 +106,7 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
               <DropdownMenuItem
                 disabled={isPending}
                 onClick={() =>
-                  run(() => archiveProjectAction(projectId), `"${projectName}" ${t('archived')}`)
+                  run(() => archiveProjectAction(projectId), localizedNotice(t, '"{name}" archived', { name: projectName }))
                 }
               >
                 {t('Archive')}
@@ -123,7 +127,7 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
                 onClick={() =>
                   run(
                     () => unarchiveProjectAction(projectId),
-                    `"${projectName}" ${t('unarchived')}`
+                    localizedNotice(t, '"{name}" unarchived', { name: projectName })
                   )
                 }
               >
@@ -166,7 +170,7 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
               onClick={() => {
                 run(
                   () => deleteProjectAction(projectId),
-                  `"${projectName}" ${t('permanently deleted')}`
+                  localizedNotice(t, '"{name}" permanently deleted', { name: projectName })
                 )
                 setConfirmOpen(false)
               }}

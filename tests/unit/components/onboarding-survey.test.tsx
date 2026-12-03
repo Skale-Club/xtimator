@@ -5,6 +5,7 @@ import { SURVEY_STEPS, surveySteps } from '@/components/onboarding/survey/survey
 import { SurveyProgress } from '@/components/onboarding/survey/survey-progress'
 import { draftValues, type OnboardingDraft } from '@/lib/onboarding/draft'
 import type { OnboardingValues } from '@/lib/schemas/onboarding'
+import { LanguageProvider } from '@/lib/i18n/language-context'
 
 const INITIAL: OnboardingValues = {
   companyName: '', subdomain: '', ownerName: 'Verified Owner', phone: '+16175550142', email: 'verified@example.com', website: '', language: 'en',
@@ -55,12 +56,14 @@ describe('short onboarding', () => {
     act(() => result.current.goBack())
     expect(result.current.values.companyName).toBe('Carter Services')
   })
-  it('resumes remote answers, language, logo and stable step on a different device', () => {
+  it('resumes remote answers, logo and stable step while keeping this device’s app language', () => {
     const draft = { ...remote, values: { ...remote.values, logoUrl: '/storage/logos/example.webp' } }
-    const { result } = renderHook(() => useSurveyState(INITIAL, 'account-draft', draft))
+    const { result } = renderHook(() => useSurveyState(INITIAL, 'account-draft', draft), {
+      wrapper: ({ children }) => <LanguageProvider initialLanguage="es">{children}</LanguageProvider>,
+    })
     expect(result.current.currentStep.key).toBe('location')
     expect(result.current.values.companyName).toBe('Cross-device company')
-    expect(result.current.values.language).toBe('pt')
+    expect(result.current.values.language).toBe('es')
     expect(result.current.logoPreview).toBe('/storage/logos/example.webp')
   })
   it('prefers newer offline answers and keeps verified contacts outside persisted values', () => {
@@ -89,7 +92,7 @@ describe('short onboarding', () => {
     const { result } = renderHook(() => useSurveyState(INITIAL))
     expect(result.current.currentStep.key).toBe('language')
     expect(result.current.values.companyName).toBe('Legacy Co')
-    expect(result.current.values.language).toBe('es')
+    expect(result.current.values.language).toBe('en')
     expect(result.current.values.address).toBe('')
   })
   it('recovers safely from malformed storage', () => {

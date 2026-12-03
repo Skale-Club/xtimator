@@ -1,4 +1,6 @@
 'use client'
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -34,10 +36,14 @@ export function EditEntryWrapper({ entry }: { entry: KnowledgeEntryRow }) {
         source: data.source?.trim() || null,
       })
       if (result.ok) {
-        toast.success(t('Entry updated.'))
+        toast.success(localizedNotice(t, 'Entry updated.'))
         router.push('/admin/knowledge')
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'Validation failed',
+          'Knowledge entry not found.',
+          'Could not generate embedding — entry not saved. Try again.',
+        ], 'Something went wrong. Please try again.')))
       }
     })
   }

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { noticeText } from '@/tests/helpers/localized-notice'
 
 /**
  * Credits plan 2026-11-20 - the shared buy dialog: opens on openBuyCredits(),
@@ -10,8 +11,6 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh }) }))
-const T = (s: string) => s
-vi.mock('@/lib/i18n/use-translation', () => ({ useTranslation: () => ({ t: T }) }))
 const toastSuccess = vi.fn()
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }))
 
@@ -64,7 +63,10 @@ describe('BuyCreditsProvider', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1].body)).toMatchObject({ packIndex: 2, useOtherCard: false })
     expect((purchased.mock.calls[0][0] as CustomEvent).detail).toEqual({ credits: 5000, balance: 5120 })
-    expect(toastSuccess).toHaveBeenCalledWith('{credits} credits added'.replace('{credits}', '5,000'), expect.anything())
+    expect(toastSuccess).toHaveBeenCalledOnce()
+    const [notice, options] = toastSuccess.mock.calls[0]
+    expect(noticeText(notice, 'en')).toBe('5,000 credits added')
+    expect(options).toEqual(expect.anything())
     expect(refresh).toHaveBeenCalled()
     window.removeEventListener(CREDITS_PURCHASED_EVENT, purchased)
   })

@@ -24,7 +24,7 @@ export function EmailStep({ values, setValue, onNext }: Props) {
         enterKeyHint="next"
         autoFocus
         autoComplete="email"
-        placeholder="john@smithpainting.com"
+        placeholder={t('john@smithpainting.com')}
         className="min-h-[44px] text-base"
         value={values.email}
         onChange={(e) => setValue('email', e.target.value)}

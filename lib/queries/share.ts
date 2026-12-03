@@ -10,6 +10,7 @@ import { getEstimatePhotos } from '@/lib/queries/estimate-photo'
 import { serverStorage } from '@/lib/storage/server'
 import { toMinorUnits } from '@/lib/money/currency'
 import { isShareLinkExpired } from '@/lib/estimates/share-link'
+import { isSupportedLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { applySignedSnapshot, applySignedCompanyTerms } from '@/lib/estimate/signed-snapshot'
 import { loadLatestSignedSnapshot } from '@/lib/queries/estimate-signature' // local binding for share.ts's own 2 call sites
 import { resolveDigitalSignature } from '@/lib/features/company-features'
@@ -392,7 +393,7 @@ export async function getShareLinkState(token: string): Promise<ShareLinkState> 
  * CRITICAL (Pitfall 6 / PUBURL-05): exposes the estimate's REAL share_token
  * as `realShareToken` (server-side only) so the friendly route's page.tsx
  * can key logEstimateView/respondToEstimate/expiry checks off the SAME
- * value app/estimate/[token]/page.tsx already uses -- never off shortToken.
+ * value the canonical estimate page already uses -- never off shortToken.
  */
 export interface PublicTokenEstimateData extends ShareEstimateData {
   /** The estimate's real share_token, resolved server-side only for reuse
@@ -679,7 +680,7 @@ async function loadShareLockBranding(
 
 async function resolveShareLockCheck(row: LockRow | null): Promise<ShareLockCheck> {
   if (!row) return { status: 'missing' }
-  const language = (row.language as 'en' | 'pt' | 'es' | null) ?? 'en'
+  const language = isSupportedLanguage(row.language) ? row.language : 'en'
   if (isShareLinkExpired(row.share_expires_at)) return { status: 'expired', language }
 
   const supabase = requireServiceClient()

@@ -666,7 +666,7 @@ export const billingTranslations: Record<'pt' | 'es', Record<string, string>> = 
     'Change orders': 'Órdenes de cambio',
     'Your client has not accepted this estimate yet.': 'Su cliente aún no ha aceptado este presupuesto.',
     'Remaining, not yet invoiced': 'Restante, aún sin facturar',
-    'This link is no longer available. Please reload the page.': 'Este enlace ya no está disponible. Recargue la página.',
+    'This link is no longer available. Please reload the page.': 'Este enlace ya no está disponible. Recarga la página.',
     "You're viewing your own estimate. This visit isn't counted in Insights.": 'Está viendo su propio presupuesto. Esta visita no se cuenta en Insights.',
     'Stripe payments': 'Pagos con Stripe',
     'Accept card payments from customers directly on your shared estimates. Funds settle to your own Stripe account | Xtimator never holds your money.': 'Acepte pagos con tarjeta de sus clientes directamente en los presupuestos compartidos. Los fondos van a su propia cuenta de Stripe | Xtimator nunca retiene su dinero.',

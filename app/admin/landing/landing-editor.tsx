@@ -1,5 +1,7 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useTransition, useState, useRef } from 'react'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -168,11 +170,11 @@ export function LandingEditor({ initial }: LandingEditorProps) {
     if (!file) return
     e.target.value = ''
     if (!ACCEPTED_BG_VIDEO_TYPES.includes(file.type)) {
-      toast.error(t('Unsupported format. Please upload MP4 or WebM.'))
+      toast.error(localizedNotice(t, 'Unsupported format. Please upload MP4 or WebM.'))
       return
     }
     if (file.size > MAX_BG_VIDEO_SIZE) {
-      toast.error(t('Video must be under 20MB.'))
+      toast.error(localizedNotice(t, 'Video must be under 20MB.'))
       return
     }
     setBgVideoFile(file)
@@ -281,7 +283,7 @@ export function LandingEditor({ initial }: LandingEditorProps) {
 
       const result = await saveLandingContent(fd)
       if (result.ok) {
-        toast.success(t('Landing page updated.'))
+        toast.success(localizedNotice(t, 'Landing page updated.'))
         saved.current = {
           hero: heroImageRemoved ? null : heroImagePreview,
           bgImage: bgImageRemoved ? null : bgImagePreview,
@@ -303,7 +305,17 @@ export function LandingEditor({ initial }: LandingEditorProps) {
         setFeatureImages(prev => prev.map(() => ({ file: null, removed: false })))
         setFeatureUploaderKey(k => k + 1)
       } else {
-        toast.error(result.message)
+        toast.error(localizedNotice(t, pickUiError(result.message, [
+          'Missing content payload.',
+          'Invalid content payload.',
+          'Validation failed',
+          'Invalid file',
+          'Upload failed.',
+          'Background image upload failed.',
+          'Background video upload failed.',
+          'Step image upload failed.',
+          'Feature image upload failed.',
+        ], 'Something went wrong. Please try again.')))
       }
     })
   }
@@ -542,7 +554,7 @@ export function LandingEditor({ initial }: LandingEditorProps) {
                 onClick={handleAddStep}
                 disabled={stepsArray.fields.length >= MAX_STEPS}
                 aria-label={t('Add step')}
-                title={stepsArray.fields.length >= MAX_STEPS ? t(`Maximum ${MAX_STEPS} steps`) : t('Add step')}
+                title={stepsArray.fields.length >= MAX_STEPS ? t('Maximum {count} steps', { count: MAX_STEPS }) : t('Add step')}
                 className="flex h-7 w-7 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:text-muted-foreground"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -562,7 +574,7 @@ export function LandingEditor({ initial }: LandingEditorProps) {
                   </div>
                   <FormField control={form.control} name={`howItWorksSteps.${index}.eyebrow`}
                     render={({ field: f }) => (
-                      <FormItem><FormLabel>{t('Eyebrow')}</FormLabel><FormControl><Input placeholder={`${t('Step')} ${index + 1}`} {...f} /></FormControl><FormMessage /></FormItem>
+                      <FormItem><FormLabel>{t('Eyebrow')}</FormLabel><FormControl><Input placeholder={t('Step {number}', { number: index + 1 })} {...f} /></FormControl><FormMessage /></FormItem>
                     )} />
                   <FormField control={form.control} name={`howItWorksSteps.${index}.title`}
                     render={({ field: f }) => (
@@ -629,7 +641,7 @@ export function LandingEditor({ initial }: LandingEditorProps) {
                 onClick={handleAddFeature}
                 disabled={featuresArray.fields.length >= MAX_FEATURES}
                 aria-label={t('Add feature')}
-                title={featuresArray.fields.length >= MAX_FEATURES ? t(`Maximum ${MAX_FEATURES} features`) : t('Add feature')}
+                title={featuresArray.fields.length >= MAX_FEATURES ? t('Maximum {count} features', { count: MAX_FEATURES }) : t('Add feature')}
                 className="flex h-7 w-7 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:text-muted-foreground"
               >
                 <Plus className="h-3.5 w-3.5" />

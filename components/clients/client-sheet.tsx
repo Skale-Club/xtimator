@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { T } from '@/components/i18n/t'
 import { useRef, useState, useTransition, type RefObject } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -35,6 +38,7 @@ import {
 } from '@/lib/actions/client'
 import type { ClientDetail } from '@/lib/queries/clients'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
 
 interface ClientSheetProps {
   open: boolean
@@ -51,7 +55,16 @@ function ClientFormMessage({ className = '' }: { className?: string }) {
   const { error, formMessageId } = useFormField()
   const { t } = useTranslation()
   if (!error) return null
-  return <p id={formMessageId} className={`text-sm font-medium text-[hsl(var(--destructive-text))] ${className}`}>{t(String(error.message))}</p>
+  const message = pickUiError(
+    error.message,
+    ['Client name is required', 'Invalid email'],
+    'Check this field and try again.',
+  )
+  return (
+    <p id={formMessageId} className={`text-sm font-medium text-[hsl(var(--destructive-text))] ${className}`}>
+      {t(message)}
+    </p>
+  )
 }
 
 export function ClientSheet(props: ClientSheetProps) {
@@ -101,7 +114,10 @@ function ClientSheetForm({ open, onOpenChange, client, onCreated, returnFocus }:
       if (isEditing && client) {
         const result = await updateClientAction(client.id, values)
         if (result.error) {
-          toast.error(result.error)
+          toast.error(localizedNotice(t, pickUiError(result.error, [
+            'Your free credits are used up. Subscribe to Xtimator Pro to keep working.',
+            'This is a read-only demo. Create a free account to make changes.',
+          ], 'Failed to update client. Please try again.')))
           return
         }
 
@@ -111,30 +127,33 @@ function ClientSheetForm({ open, onOpenChange, client, onCreated, returnFocus }:
         } else if (!logoPreview && client.logo_url) {
           const removeResult = await removeClientLogo(client.id)
           if (removeResult.error) {
-            toast.error(removeResult.error)
+            toast.error(localizedNotice(t, pickUiError(removeResult.error, [], 'Failed to remove logo.')))
             return
           }
         }
 
-        toast.success(t('Client updated'), { id: `client-updated-${client.id}`, position: 'top-center' })
+        toast.success(localizedNotice(t, 'Client updated'), { id: `client-updated-${client.id}`, position: 'top-center' })
       } else {
         const result = await createClientAction(values)
         if (result.error) {
-          toast.error(result.error)
+          toast.error(localizedNotice(t, pickUiError(result.error, [
+            'Your free credits are used up. Subscribe to Xtimator Pro to keep working.',
+            'This is a read-only demo. Create a free account to make changes.',
+          ], 'Failed to create client. Please try again.')))
           return
         }
 
         // uploadClientLogoAction persists logo_url itself (server-side WebP conversion)
         if (logoFile && result.data?.id) await uploadLogo(result.data.id, logoFile)
 
-        toast.success(t('Client created'), { id: `client-created-${result.data?.id ?? 'new'}`, position: 'top-center' })
+        toast.success(localizedNotice(t, 'Client created'), { id: `client-created-${result.data?.id ?? 'new'}`, position: 'top-center' })
         if (result.data?.id && onCreated) {
           try {
             await onCreated(result.data.id)
-          } catch (error) {
+          } catch {
             // Creation succeeded. Close the form so retrying a follow-up
             // operation cannot accidentally create a duplicate client.
-            toast.error(error instanceof Error ? error.message : 'Could not finish linking the client.')
+            toast.error(localizedNotice(t, 'Could not finish linking the client.'))
           }
         }
       }
@@ -284,7 +303,7 @@ function ClientSheetForm({ open, onOpenChange, client, onCreated, returnFocus }:
                           <SelectContent>
                             <SelectItem value={LANGUAGE_NOT_SET_VALUE}>{t('Not set (follows company default)')}</SelectItem>
                             <SelectItem value="en">English</SelectItem>
-                            <SelectItem value="pt">Português (Brazil)</SelectItem>
+                            <SelectItem value="pt"><T text={"Português (Brazil)"} /></SelectItem>
                             <SelectItem value="es">Español</SelectItem>
                           </SelectContent>
                         </Select>

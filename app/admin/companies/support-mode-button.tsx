@@ -1,5 +1,10 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { T } from '@/components/i18n/t'
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -24,6 +29,7 @@ interface SupportModeButtonProps {
  * (renamed per 157-CONTEXT.md NAMING-02; internal names/files unchanged).
  */
 export function SupportModeButton({ companyId }: SupportModeButtonProps) {
+  const { t } = useTranslation()
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
@@ -34,7 +40,7 @@ export function SupportModeButton({ companyId }: SupportModeButtonProps) {
       } catch (err) {
         const reason = err instanceof Error ? err.message : undefined
         toast.error(
-          reason ? `Couldn't view as this company. ${reason}` : "Couldn't view as this company. Please try again."
+          localizedNotice(t, pickUiError(reason ? `Couldn't view as this company. ${reason}` : "Couldn't view as this company. Please try again.", [], 'Couldn\'t view as this company. Please try again.'))
         )
         return
       }
@@ -50,7 +56,7 @@ export function SupportModeButton({ companyId }: SupportModeButtonProps) {
       className="inline-flex items-center gap-1 text-xs text-[hsl(var(--primary))] hover:underline font-medium disabled:opacity-50"
     >
       {isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
-      View as Company →
+      <T text={"View as Company →"} />
     </button>
   )
 }

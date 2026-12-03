@@ -1,5 +1,8 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { pickUiError } from '@/lib/i18n/ui-error-message'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, MessageSquare, ChevronLeft, RefreshCw } from 'lucide-react'
@@ -40,6 +43,7 @@ export function AdminWhatsAppClient({
   listError?: string
   paginationSlot: React.ReactNode
 }) {
+  const { t } = useTranslation()
   const router = useRouter()
   const sp = useSearchParams()
   // Browser-local dates must not change the HTML during initial hydration.
@@ -82,7 +86,7 @@ export function AdminWhatsAppClient({
       .then((res) => {
         if (cancelled) return
         setThreadResult({ selectionKey, requestKey, thread: res.ok ? res.thread : null, error: !res.ok })
-        if (!res.ok) toast.error(res.error)
+        if (!res.ok) toast.error(localizedNotice(t, pickUiError(res.error, [], 'Something went wrong. Please try again.')))
       })
       .catch(() => {
         if (!cancelled) setThreadResult({ selectionKey, requestKey, thread: null, error: true })
@@ -90,7 +94,7 @@ export function AdminWhatsAppClient({
     return () => {
       cancelled = true
     }
-  }, [selectedId, expectedCompanyId, selectionKey, requestKey])
+  }, [selectedId, expectedCompanyId, selectionKey, requestKey, t])
 
   const companyLabel = thread?.conversation.company_id ? selectedRow?.company_name : null
 
@@ -209,7 +213,7 @@ export function AdminWhatsAppClient({
                     <button
                       type="button"
                       className="ml-auto flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground md:hidden"
-                      aria-label="Refresh conversation"
+                      aria-label={t('Refresh conversation')}
                       onClick={refreshInbox}
                     >
                       <RefreshCw className="h-4 w-4" />

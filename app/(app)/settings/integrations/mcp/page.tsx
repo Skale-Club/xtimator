@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import { ChevronLeft } from 'lucide-react'
 // Phase 90: MCP settings sub-page.
 //
@@ -51,31 +53,31 @@ export default async function McpSettingsPage() {
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden />
-        Integrations
+        <T text={"Integrations"} />
       </Link>
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">MCP Server</h1>
-          <Badge variant="secondary">Beta</Badge>
+          <h1 className="text-2xl font-semibold tracking-tight"><T text={"MCP Server"} /></h1>
+          <Badge variant="secondary"><T text={"Beta"} /></Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Add Xtimator as a custom MCP connector in Claude to use
+          <T text={"Add Xtimator as a custom MCP connector in Claude to use"} />
           {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">list_estimates</code>,
           {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">get_estimate</code>,
           {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">list_clients</code>,
           {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">list_projects</code>,
-          {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">create_estimate</code>, and
+          {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">create_estimate</code><T text={", and"} />
           {' '}<code className="rounded bg-muted px-1 py-0.5 text-xs">check_job_status</code>{' '}
-          from inside the chat.
+          <T text={"from inside the chat."} />
         </p>
       </header>
 
       {/* Connect URL */}
       <Card variant="glass">
         <CardHeader>
-          <CardTitle>Connect URL</CardTitle>
+          <CardTitle><T text={"Connect URL"} /></CardTitle>
           <CardDescription>
-            The remote MCP server endpoint. Paste this into any MCP-compatible client.
+            <T text={"The remote MCP server endpoint. Paste this into any MCP-compatible client."} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -91,10 +93,9 @@ export default async function McpSettingsPage() {
       {/* How to connect: single button → dialog with per-client tabs */}
       <Card variant="glass">
         <CardHeader>
-          <CardTitle>How to connect</CardTitle>
+          <CardTitle><T text={"How to connect"} /></CardTitle>
           <CardDescription>
-            Pick the client you want to add Xtimator to. All clients use the same MCP
-            endpoint and the same OAuth consent flow.
+            <T text={"Pick the client you want to add Xtimator to. All clients use the same MCP endpoint and the same OAuth consent flow."} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -105,28 +106,27 @@ export default async function McpSettingsPage() {
       {/* Available tools */}
       <Card variant="glass">
         <CardHeader>
-          <CardTitle>Available tools</CardTitle>
+          <CardTitle><T text={"Available tools"} /></CardTitle>
           <CardDescription>
-            Six tools are exposed today. Read tools carry{' '}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">readOnlyHint</code> so
-            Claude.ai groups them under a single &quot;Always allow&quot; toggle.
+            <T text={"Six tools are exposed today. Read tools carry"} />{' '}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">readOnlyHint</code> <T text={"so Claude.ai groups them under a single \"Always allow\" toggle."} />
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <h3 className="text-sm font-semibold">Read-only (4)</h3>
+            <h3 className="text-sm font-semibold"><T text={"Read-only (4)"} /></h3>
             <ul className="ml-5 mt-1 list-disc space-y-1 text-sm">
-              <li><code>list_estimates</code> — paginated list, optional filters</li>
-              <li><code>get_estimate</code> — full estimate with sections + items</li>
-              <li><code>list_clients</code> — name/email substring search supported</li>
-              <li><code>list_projects</code> — paginated list, optional filters</li>
+              <li><code>list_estimates</code> <T text={"— paginated list, optional filters"} /></li>
+              <li><code>get_estimate</code> <T text={"— full estimate with sections + items"} /></li>
+              <li><code>list_clients</code> <T text={"— name/email substring search supported"} /></li>
+              <li><code>list_projects</code> <T text={"— paginated list, optional filters"} /></li>
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-semibold">Write (2)</h3>
+            <h3 className="text-sm font-semibold"><T text={"Write (2)"} /></h3>
             <ul className="ml-5 mt-1 list-disc space-y-1 text-sm">
-              <li><code>create_estimate</code> — async; returns <code>job_id</code></li>
-              <li><code>check_job_status</code> — poll <code>job_id</code> until <code>status=complete</code></li>
+              <li><code>create_estimate</code> <T text={"— async; returns"} /> <code>job_id</code></li>
+              <li><code>check_job_status</code> <T text={"— poll"} /> <code>job_id</code> <T text={"until"} /> <code>status=complete</code></li>
             </ul>
           </div>
         </CardContent>
@@ -135,19 +135,17 @@ export default async function McpSettingsPage() {
       {/* Permissions */}
       <Card variant="glass">
         <CardHeader>
-          <CardTitle>Permissions</CardTitle>
+          <CardTitle><T text={"Permissions"} /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>
-            When you connect, Claude asks you to authorize. The consent screen
-            shows the active company (currently:{' '}
-            <span className="font-medium">{company.name}</span>). All MCP tool
-            calls are scoped to that company.
+            <T text={"When you connect, Claude asks you to authorize. The consent screen shows the active company (currently:"} />{' '}
+            <span className="font-medium">{company.name}</span><T text={"). All MCP tool calls are scoped to that company."} />
           </p>
           <p className="text-muted-foreground">
-            You can revoke access any time from{' '}
+            <T text={"You can revoke access any time from"} />{' '}
             <code className="rounded bg-muted px-1 py-0.5 text-xs">/settings/integrations/mcp/revoke</code>{' '}
-            (coming soon).
+            <T text={"(coming soon)."} />
           </p>
         </CardContent>
       </Card>

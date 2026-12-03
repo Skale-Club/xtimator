@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useState, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -96,14 +97,15 @@ export function SeoEditor({ initial }: SeoEditorProps) {
 
       const result = await saveSeo(fd)
       if (result.ok) {
-        toast.success(t('SEO settings saved.'))
+        toast.success(localizedNotice(t, 'SEO settings saved.'))
         // Reset the upload payload so a subsequent submit without changes
         // doesn't re-upload the same file or re-trigger removal.
         setOgImageFile(null)
         setOgImageRemoved(false)
         form.reset(values)
       } else {
-        toast.error(`${t("Couldn't save SEO settings.")} ${result.message}`)
+        console.warn('Could not save SEO settings', result.message)
+        toast.error(localizedNotice(t, "Couldn't save SEO settings."))
       }
     })
   }

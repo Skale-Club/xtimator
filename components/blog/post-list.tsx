@@ -1,3 +1,5 @@
+
+import { T } from '@/components/i18n/t'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -108,7 +110,7 @@ export function PostList({
         <div className="flex flex-col gap-12 lg:flex-row">
           <div className="flex-1">
             {posts.length === 0 ? (
-              <p className="text-muted-foreground">No posts yet.</p>
+              <p className="text-muted-foreground"><T text={"No posts yet."} /></p>
             ) : (
               <div className="flex flex-col gap-8">
                 {posts.map((post) => (
@@ -122,7 +124,7 @@ export function PostList({
             <aside className="flex w-full flex-col gap-8 lg:w-56 lg:shrink-0">
               {tags.length > 0 && (
                 <nav aria-label="Tags" className="flex flex-col gap-2">
-                  <h2 className="font-semibold">Tags</h2>
+                  <h2 className="font-semibold"><T text={"Tags"} /></h2>
                   <ul className="flex flex-wrap gap-x-3 gap-y-1">
                     {tags.map((tag) => (
                       <li key={tag.slug}>
@@ -140,7 +142,7 @@ export function PostList({
 
               {byYear.size > 0 && (
                 <nav aria-label="Archive" className="flex flex-col gap-4">
-                  <h2 className="font-semibold">Archive</h2>
+                  <h2 className="font-semibold"><T text={"Archive"} /></h2>
                   {Array.from(byYear.entries())
                     .sort((a, b) => b[0] - a[0])
                     .map(([year, months]) => (

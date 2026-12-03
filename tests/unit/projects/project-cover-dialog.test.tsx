@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { noticeText } from '../../helpers/localized-notice'
 
 const h = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -61,16 +62,18 @@ describe('ProjectCoverDialog', () => {
     fireEvent.click(grid.querySelectorAll('button')[0])
     await waitFor(() => expect(h.setPhoto).toHaveBeenCalledWith('proj-1', 'ph1'))
     await waitFor(() => expect(h.refresh).toHaveBeenCalled())
-    expect(h.toastSuccess).toHaveBeenCalledWith('Thumbnail updated')
+    expect(h.toastSuccess).toHaveBeenCalledTimes(1)
+    expect(noticeText(h.toastSuccess.mock.calls[0][0], 'en')).toBe('Thumbnail updated')
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('shows the server error and stays open when a change fails', async () => {
+  it('shows the thumbnail error and stays open when a change fails', async () => {
     h.setPhoto.mockResolvedValue({ error: 'Photo not found.' })
     const onOpenChange = renderDialog()
     const grid = await screen.findByTestId('cover-photo-grid')
     fireEvent.click(grid.querySelectorAll('button')[0])
-    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith('Photo not found.'))
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledTimes(1))
+    expect(noticeText(h.toastError.mock.calls[0][0], 'en')).toBe('Could not update the thumbnail.')
     expect(h.refresh).not.toHaveBeenCalled()
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
@@ -106,7 +109,8 @@ describe('ProjectCoverDialog', () => {
     await screen.findByTestId('cover-photo-grid')
     fireEvent.click(screen.getByRole('button', { name: /Remove thumbnail/ }))
     await waitFor(() => expect(h.remove).toHaveBeenCalledWith('proj-1'))
-    expect(h.toastSuccess).toHaveBeenCalledWith('Thumbnail removed')
+    await waitFor(() => expect(h.toastSuccess).toHaveBeenCalledTimes(1))
+    expect(noticeText(h.toastSuccess.mock.calls[0][0], 'en')).toBe('Thumbnail removed')
   })
 
   it('disables the choices that are already in effect', async () => {

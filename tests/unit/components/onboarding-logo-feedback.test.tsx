@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OnboardingSurvey } from '@/components/onboarding/onboarding-survey'
 import { LanguageProvider } from '@/lib/i18n/language-context'
 import { draftValuesSchema, type OnboardingDraft } from '@/lib/onboarding/draft'
+import { noticeText } from '@/tests/helpers/localized-notice'
 const mocks=vi.hoisted(()=>({upload:vi.fn(),save:vi.fn(),complete:vi.fn(),toast:vi.fn()}))
 vi.mock('@/lib/actions/onboarding-draft',()=>({uploadOnboardingDraftLogo:mocks.upload,saveOnboardingDraft:mocks.save,completeOnboarding:mocks.complete}))
 vi.mock('sonner',()=>({toast:{error:mocks.toast}}))
 const draft: OnboardingDraft={id:'22222222-2222-4222-8222-222222222222',mode:'first',step:'logo',values:draftValuesSchema.parse({companyName:'Carter Services',brandPrimaryColor:'#406EF1'}),last_activity_at:'2026-11-06T18:00:00Z',revision:1}
 const uploaded='/storage/logos/11111111-1111-4111-8111-111111111111/onboarding/'+draft.id+'/33333333-3333-4333-8333-333333333333.webp'
-function renderSurvey(){const view=render(<LanguageProvider><OnboardingSurvey appName="Xtimator" logoUrl={null} draft={draft}/></LanguageProvider>);return {...view,input:view.container.querySelector('input[type="file"]')!}}
+function renderSurvey(){const view=render(<LanguageProvider initialLanguage="en"><OnboardingSurvey appName="Xtimator" logoUrl={null} draft={draft}/></LanguageProvider>);return {...view,input:view.container.querySelector('input[type="file"]')!}}
 const logo=()=>new File(['image-data'],'logo.png',{type:'image/png'})
 beforeEach(()=>{vi.clearAllMocks();localStorage.clear();Object.defineProperty(URL,'createObjectURL',{configurable:true,value:vi.fn(()=> 'blob:logo-preview')});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:vi.fn()});mocks.save.mockResolvedValue({savedAt:new Date().toISOString(),revision:2});mocks.complete.mockResolvedValue({error:'Expected test stop'})})
 afterEach(()=>{cleanup();localStorage.clear()})
@@ -52,7 +53,8 @@ describe('onboarding logo preview and confirmation',()=>{
  it('rejects unsupported files before starting an upload',()=>{
   const {input}=renderSurvey();fireEvent.change(input,{target:{files:[new File(['svg'],'logo.svg',{type:'image/svg+xml'})]}})
   expect(mocks.upload).not.toHaveBeenCalled()
-  expect(mocks.toast).toHaveBeenCalledWith('Unsupported image format. Please upload a PNG or JPG file.')
+  expect(mocks.toast).toHaveBeenCalledOnce()
+  expect(noticeText(mocks.toast.mock.calls[0][0], 'en')).toBe('Unsupported image format. Please upload a PNG or JPG file.')
   expect(screen.queryByRole('img',{name:'Logo preview'})).toBeNull()
  })
 })

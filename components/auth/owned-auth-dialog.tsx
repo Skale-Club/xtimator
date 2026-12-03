@@ -1,11 +1,14 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import { AppIcon } from '@/components/ui/app-icon'
 import { Dialog, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { BottomSheetCloseButton, BottomSheetContent } from '@/components/ui/bottom-sheet'
 import '@/lib/visual-viewport'
 import { PhoneSignIn } from './phone-sign-in'
+import { useTranslation } from '@/lib/i18n/use-translation'
 
 /** The thin brand gradient across the top edge of the sign-in card, with a soft glow under it. */
 export function GradientTopLine() {
@@ -24,11 +27,11 @@ export function AuthBrand({ appName, logoUrl }: { appName: string; logoUrl: stri
 
 export function AuthAgreement() {
   return <p className="mt-5 text-center text-xs leading-relaxed text-muted-foreground">
-    <span className="block">By continuing, you agree to our</span>
+    <span className="block"><T text={"By continuing, you agree to our"} /></span>
     <span className="mt-0.5 inline-flex whitespace-nowrap">
-      <Link href="/terms-of-service" className="text-foreground/80 underline-offset-2 hover:underline">Terms of Service</Link>
-      <span className="whitespace-pre"> and </span>
-      <Link href="/privacy-policy" className="text-foreground/80 underline-offset-2 hover:underline">Privacy Policy</Link>.
+      <Link href="/terms-of-service" className="text-foreground/80 underline-offset-2 hover:underline"><T text={"Terms of Service"} /></Link>
+      <span className="whitespace-pre"> <T text={"and"} /> </span>
+      <Link href="/privacy-policy" className="text-foreground/80 underline-offset-2 hover:underline"><T text={"Privacy Policy"} /></Link>.
     </span>
   </p>
 }
@@ -36,6 +39,7 @@ export function AuthAgreement() {
 export function OwnedAuthDialog({ branding, open, onClose, next }: {
   branding: { appName: string; logoUrl: string | null }; open: boolean; onClose: () => void; next?: string | null
 }) {
+  const { t } = useTranslation()
   return <Dialog open={open} onOpenChange={value => { if (!value) onClose() }}>
     <BottomSheetContent
       desktopClassName="sm:max-w-md"
@@ -48,11 +52,11 @@ export function OwnedAuthDialog({ branding, open, onClose, next }: {
     >
       <GradientTopLine />
       <div data-sheet-drag="" className="relative shrink-0 px-5 pb-4 pt-1 text-center touch-none sm:px-7 sm:pt-6">
-        <div className="absolute right-3 top-0 z-30 sm:top-3"><BottomSheetCloseButton label="Close" /></div>
+        <div className="absolute right-3 top-0 z-30 sm:top-3"><BottomSheetCloseButton label={t('Close')} /></div>
         <AuthBrand appName={branding.appName} logoUrl={branding.logoUrl} />
-        <DialogTitle className="sr-only">Sign in to {branding.appName}</DialogTitle>
+        <DialogTitle className="sr-only">{t('Sign in to {appName}', { appName: branding.appName })}</DialogTitle>
         <DialogDescription className="mx-auto mt-4 max-w-sm text-center text-sm leading-6 text-muted-foreground">
-          Sign in or create your account with your phone or Google.
+          <T text={"Sign in or create your account with your phone or Google."} />
         </DialogDescription>
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-6 sm:px-7 sm:pb-7">

@@ -1,5 +1,7 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
 import Link from 'next/link'
 import { AppIcon } from '@/components/ui/app-icon'
 import { GooglePlayBadge } from '@/components/landing/google-play-badge'
@@ -27,7 +29,7 @@ export function LandingFooter({ appName, logoUrl, onOpenAuth, showStoreBadge = t
               <span className="text-[17px] font-bold tracking-tight sm:text-lg">{appName}</span>
             </Link>
             <p className="mt-2 sm:mt-6 max-w-xs text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
-              AI-powered estimates for service businesses that quote on site. Built for speed, designed for pros.
+              <T text={"AI-powered estimates for service businesses that quote on site. Built for speed, designed for pros."} />
             </p>
             {showStoreBadge && (
               <GooglePlayBadge placement="footer" className="-ml-[9px] mt-3 h-[52px] sm:mt-5" />
@@ -36,40 +38,40 @@ export function LandingFooter({ appName, logoUrl, onOpenAuth, showStoreBadge = t
 
           <div className="grid grid-cols-2 gap-6 sm:contents">
             <div>
-              <h2 className="text-sm font-semibold text-white">Product</h2>
+              <h2 className="text-sm font-semibold text-white"><T text={"Product"} /></h2>
               <ul className="mt-4 sm:mt-6 space-y-1 text-sm text-muted-foreground">
                 <li>
-                  <Link href="/#features" className="inline-block py-1.5 transition-colors hover:text-white">Features</Link>
+                  <Link href="/#features" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Features"} /></Link>
                 </li>
                 <li>
-                  <Link href="/#how-it-works" className="inline-block py-1.5 transition-colors hover:text-white">How it works</Link>
+                  <Link href="/#how-it-works" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"How it works"} /></Link>
                 </li>
                 <li>
-                  <Link href="/industries" className="inline-block py-1.5 transition-colors hover:text-white">Industries</Link>
+                  <Link href="/industries" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Industries"} /></Link>
                 </li>
                 <li>
-                  <Link href="/blog" className="inline-block py-1.5 transition-colors hover:text-white">Blog</Link>
+                  <Link href="/blog" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Blog"} /></Link>
                 </li>
                 <li>
-                  <button type="button" onClick={() => onOpenAuth?.('signup')} className="inline-block py-1.5 transition-colors hover:text-white">Start</button>
+                  <button type="button" onClick={() => onOpenAuth?.('signup')} className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Start"} /></button>
                 </li>
               </ul>
             </div>
 
             <div>
-              <h2 className="text-sm font-semibold text-white">Legal</h2>
+              <h2 className="text-sm font-semibold text-white"><T text={"Legal"} /></h2>
               <ul className="mt-4 sm:mt-6 space-y-1 text-sm text-muted-foreground">
                 <li>
-                  <Link href="/privacy-policy" className="inline-block py-1.5 transition-colors hover:text-white">Privacy Policy</Link>
+                  <Link href="/privacy-policy" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Privacy Policy"} /></Link>
                 </li>
                 <li>
-                  <Link href="/terms-of-service" className="inline-block py-1.5 transition-colors hover:text-white">Terms of Service</Link>
+                  <Link href="/terms-of-service" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Terms of Service"} /></Link>
                 </li>
                 <li>
                   <CookieSettingsLink className="inline-block py-1.5 transition-colors hover:text-white" />
                 </li>
                 <li>
-                  <a href="/demo/entry" data-xt-cta="demo" data-xt-cta-placement="footer" className="inline-block py-1.5 transition-colors hover:text-white">See Demo</a>
+                  <a href="/demo/entry" data-xt-cta="demo" data-xt-cta-placement="footer" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"See Demo"} /></a>
                 </li>
               </ul>
             </div>
@@ -81,10 +83,10 @@ export function LandingFooter({ appName, logoUrl, onOpenAuth, showStoreBadge = t
             <p className="text-[13px] text-muted-foreground sm:text-sm">
               &copy; {new Date().getFullYear()} {appName}. All rights reserved.
             </p>
-            <p className="text-xs text-muted-foreground">Developed by Skale Club</p>
+            <p className="text-xs text-muted-foreground"><T text={"Developed by Skale Club"} /></p>
           </div>
           <Link href="/blog" className="hidden text-sm text-muted-foreground transition-colors hover:text-white sm:block">
-            Estimating guides
+            <T text={"Estimating guides"} />
           </Link>
         </div>
       </div>

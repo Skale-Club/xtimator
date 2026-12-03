@@ -1,15 +1,20 @@
 'use client'
 
+
+import { useTranslation } from '@/lib/i18n/use-translation'
+import { UI_LOCALES, type Language } from '@/lib/i18n/locale-config'
+import { useClientReady } from '@/hooks/use-client-ready'
+import { T } from '@/components/i18n/t'
 import { useRef, useState } from 'react'
 import { Play, Pause, Mic, CheckCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { WaMessageRow } from '@/lib/whatsapp/conversations'
 
-export function formatTime(iso: string | null): string {
+export function formatTime(iso: string | null, language: Language = 'en'): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
-  return d.toLocaleString('en-US', {
+  return d.toLocaleString(UI_LOCALES[language], {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -25,6 +30,7 @@ export function formatDuration(s: number): string {
 }
 
 export function AudioMessage({ src, outbound }: { src: string; outbound: boolean }) {
+  const { t } = useTranslation()
   const audioRef = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
@@ -62,7 +68,7 @@ export function AudioMessage({ src, outbound }: { src: string; outbound: boolean
       <button
         type="button"
         onClick={toggle}
-        aria-label={playing ? 'Pause' : 'Play'}
+        aria-label={playing ? t('Pause') : t('Play')}
         className={cn(
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors',
           outbound
@@ -99,6 +105,8 @@ export function AudioMessage({ src, outbound }: { src: string; outbound: boolean
 }
 
 export function MessageBubble({ m }: { m: WaMessageRow }) {
+  const { t, language } = useTranslation()
+  const clientReady = useClientReady()
   const outbound = m.direction === 'outbound'
   const failed = m.status === 'failed'
 
@@ -106,16 +114,16 @@ export function MessageBubble({ m }: { m: WaMessageRow }) {
     m.msg_type === 'audio' && m.media_url ? (
       <AudioMessage src={m.media_url} outbound={outbound} />
     ) : m.msg_type === 'image' && m.media_url ? (
-      <img src={m.media_url} alt="Photo" className="max-w-full rounded-lg" />
+      <img src={m.media_url} alt={t('Photo')} className="max-w-full rounded-lg" />
     ) : (
       <span>
         {m.body ??
           (m.msg_type === 'image'
-            ? '📷 Photo'
+            ? <T text={'📷 Photo'} />
             : m.msg_type === 'audio'
-              ? '🎤 Voice message'
+              ? <T text={'🎤 Voice message'} />
               : m.msg_type === 'document'
-                ? '📄 Document'
+                ? <T text={'📄 Document'} />
                 : '')}
       </span>
     )
@@ -139,9 +147,9 @@ export function MessageBubble({ m }: { m: WaMessageRow }) {
             outbound ? 'justify-end' : 'justify-start',
           )}
         >
-          {formatTime(m.created_at)}
+          {clientReady ? formatTime(m.created_at, language) : '—'}
           {outbound && !failed && <CheckCheck className="h-3 w-3" />}
-          {failed && <span className="text-destructive">· failed</span>}
+          {failed && <span className="text-destructive"><T text={"· failed"} /></span>}
         </span>
       </div>
     </div>

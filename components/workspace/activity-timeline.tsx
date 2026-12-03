@@ -49,7 +49,7 @@ export function ActivityTimeline({ events }: ActivityTimelineProps) {
             {events.map((event) => {
               const config = EVENT_CONFIG[event.event_type] ?? {
                 icon: Clock,
-                label: event.event_type,
+                label: 'Project activity',
               }
               const Icon = config.icon
               return (

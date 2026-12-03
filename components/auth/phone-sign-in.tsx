@@ -1,5 +1,8 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -52,6 +55,7 @@ async function post(url: string, body: unknown, signal: AbortSignal) {
 }
 
 export function PhoneSignIn({ next = null, purpose = 'login', allowGoogle = true }: { next?: string | null; purpose?: 'login' | 'link'; allowGoogle?: boolean }) {
+  const { t } = useTranslation()
   const [config, setConfig] = useState<IdentityConfig | null>(null)
   const [configAttempt, setConfigAttempt] = useState(0)
   const [configError, setConfigError] = useState('')
@@ -215,41 +219,43 @@ export function PhoneSignIn({ next = null, purpose = 'login', allowGoogle = true
   const seconds = secondsUntil(step === 'code' ? phoneRetryAt : emailRetryAt)
   const verifySeconds = step === 'email-code' ? secondsUntil(emailVerifyRetryAt) : 0
   const codeStep = step === 'code' || step === 'email-code'
-  const errorBox = error ? <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-center text-sm text-destructive">{error}</p> : null
-  const noticeBox = notice ? <p role="status" className="text-center text-sm text-muted-foreground">{notice}</p> : null
+  const errorBox = error ? <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-center text-sm text-destructive">{t(error)}</p> : null
+  const noticeBox = notice ? <p role="status" className="text-center text-sm text-muted-foreground">{t(notice)}</p> : null
   // Apply full contrast as soon as the form makes its submit actionable.
   const primary = 'h-12 w-full rounded-xl text-base font-semibold transition-[background-color,box-shadow,transform,translate]'
-  const recoveryLink = purpose === 'login' ? <button type="button" className="min-h-10 w-full text-sm text-primary underline-offset-4 hover:underline focus-visible:underline" disabled={busy} onClick={startRecovery}>Recover existing account</button> : null
+  const recoveryLink = purpose === 'login' ? <button type="button" className="min-h-10 w-full text-sm text-primary underline-offset-4 hover:underline focus-visible:underline" disabled={busy} onClick={startRecovery}><T text={"Recover existing account"} /></button> : null
 
   if (codeStep) return <form onSubmit={submit} className="space-y-4">
-    <button type="button" onClick={step === 'code' ? restart : () => { setStep('email'); setError(''); setCode('') }} disabled={busy} className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft className="size-4" aria-hidden />{step === 'code' ? 'Use another number' : 'Back'}</button>
+    <button type="button" onClick={step === 'code' ? restart : () => { setStep('email'); setError(''); setCode('') }} disabled={busy} className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft className="size-4" aria-hidden />{t(step === 'code' ? 'Use another number' : 'Back')}</button>
     <div>
-      <p className="text-lg font-bold">Enter the code</p>
-      <p className="mt-1 text-sm text-muted-foreground">{step === 'code' ? `We texted a 6-digit code to ${phone}.` : `If ${email} belongs to a verified account, we emailed it a 6-digit code.`}</p>
+      <p className="text-lg font-bold"><T text={"Enter the code"} /></p>
+      <p className="mt-1 text-sm text-muted-foreground">{step === 'code'
+        ? t('We texted a 6-digit code to {phone}.', { phone })
+        : t('If {email} belongs to a verified account, we emailed it a 6-digit code.', { email })}</p>
     </div>
     {errorBox}
     <CodeInput key={step} id={fieldId} value={code} onChange={onCode} disabled={busy} />
     <Button type="submit" className={primary} disabled={busy || verifySeconds > 0 || code.length !== 6}>
-      {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}{verifySeconds > 0 ? `Try again in ${verifySeconds}s` : 'Continue'}
+      {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}{verifySeconds > 0 ? t('Try again in {seconds}s', { seconds: verifySeconds }) : t('Continue')}
     </Button>
-    <button type="button" disabled={busy || seconds > 0} onClick={() => { void run(step === 'code' ? sendPhone : sendEmail) }} className="min-h-10 w-full text-sm text-primary transition-colors hover:text-foreground disabled:text-muted-foreground">{seconds > 0 ? `New code in ${seconds}s` : 'Send a new code'}</button>
+    <button type="button" disabled={busy || seconds > 0} onClick={() => { void run(step === 'code' ? sendPhone : sendEmail) }} className="min-h-10 w-full text-sm text-primary transition-colors hover:text-foreground disabled:text-muted-foreground">{seconds > 0 ? t('New code in {seconds}s', { seconds }) : t('Send a new code')}</button>
     {step === 'code' ? recoveryLink : null}
   </form>
 
   if (step === 'email') return <form onSubmit={submit} className="space-y-4">
-    <button type="button" onClick={restart} disabled={busy} className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft className="size-4" aria-hidden />Back</button>
+    <button type="button" onClick={restart} disabled={busy} className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft className="size-4" aria-hidden /><T text={"Back"} /></button>
     <div>
-      <p className="text-lg font-bold">{emailFlow === 'invite' ? 'Verify your invitation email' : 'Recover your account'}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{emailFlow === 'invite' ? 'Use the email address that received your team invitation.' : 'Enter the verified email address on your account to request a code.'}</p>
+      <p className="text-lg font-bold">{t(emailFlow === 'invite' ? 'Verify your invitation email' : 'Recover your account')}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{t(emailFlow === 'invite' ? 'Use the email address that received your team invitation.' : 'Enter the verified email address on your account to request a code.')}</p>
     </div>
     {noticeBox}
     {errorBox}
     <div className="space-y-2">
-      <label htmlFor={fieldId} className="block text-sm font-medium">Account email</label>
-      <Input id={fieldId} type="email" inputMode="email" autoComplete="email" enterKeyHint="send" autoFocus placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} disabled={busy} required className="h-12 rounded-xl !text-base" />
+      <label htmlFor={fieldId} className="block text-sm font-medium"><T text={"Account email"} /></label>
+      <Input id={fieldId} type="email" inputMode="email" autoComplete="email" enterKeyHint="send" autoFocus placeholder={t('you@example.com')} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} required className="h-12 rounded-xl !text-base" />
     </div>
     <Button type="submit" className={primary} disabled={busy || seconds > 0}>
-      {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}{seconds > 0 ? `New code in ${seconds}s` : 'Send code'}<ArrowRight className="ml-1 size-4" aria-hidden />
+      {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}{seconds > 0 ? t('New code in {seconds}s', { seconds }) : t('Send code')}<ArrowRight className="ml-1 size-4" aria-hidden />
     </Button>
   </form>
 
@@ -257,27 +263,27 @@ export function PhoneSignIn({ next = null, purpose = 'login', allowGoogle = true
     {noticeBox}
     {errorBox}
     {configError ? <div className="space-y-2">
-      <p role="alert" className="text-sm text-destructive">{configError}</p>
-      <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => { setConfigError(''); setConfigAttempt(attempt => attempt + 1) }}>Retry sign-in setup</Button>
+      <p role="alert" className="text-sm text-destructive">{t(configError)}</p>
+      <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => { setConfigError(''); setConfigAttempt(attempt => attempt + 1) }}><T text={"Retry sign-in setup"} /></Button>
     </div> : null}
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-2">
-        <label htmlFor={fieldId} className="block text-sm font-medium">Phone number</label>
+        <label htmlFor={fieldId} className="block text-sm font-medium"><T text={"Phone number"} /></label>
         <PhoneInput id={fieldId} value={phone} onChange={setPhone} enterKeyHint="send" onEnter={() => submit()} disabled={busy || !config} className="[&_button]:h-12 [&_button]:rounded-xl [&_input]:h-12 [&_input]:rounded-xl [&_input]:!text-base" />
       </div>
       <Button type="submit" className={primary} disabled={busy || !config}>
-        {pending === 'phone' ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}Send code<ArrowRight className="ml-1 size-4" aria-hidden />
+        {pending === 'phone' ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}<T text={"Send code"} /><ArrowRight className="ml-1 size-4" aria-hidden />
       </Button>
     </form>
     {allowGoogle ? <>
-      <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
+      <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" /><T text={"or"} /><span className="h-px flex-1 bg-border" /></div>
       <Button type="button" variant="outline" className="h-12 w-full gap-2 rounded-xl text-base" aria-busy={pending === 'google'} disabled={busy || (!googleLogin && !googleError)} onClick={() => {
         if (googleError) { setGoogleError(''); setGoogleAttempt(attempt => attempt + 1) }
         else if (googleLogin) void run(async signal => { await exchange(await withDeadline(signal, googleLogin, 120_000), signal) }, 'google')
       }}>
-        {pending === 'google' ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <GoogleMark />}{googleError ? 'Retry Google setup' : 'Continue with Google'}
+        {pending === 'google' ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <GoogleMark />}{t(googleError ? 'Retry Google setup' : 'Continue with Google')}
       </Button>
-      {googleError ? <p role="alert" className="text-sm text-destructive">{googleError}</p> : null}
+      {googleError ? <p role="alert" className="text-sm text-destructive">{t(googleError)}</p> : null}
     </> : null}
     {recoveryLink}
   </div>

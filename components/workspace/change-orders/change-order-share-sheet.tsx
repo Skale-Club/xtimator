@@ -1,5 +1,6 @@
 'use client'
 
+import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy, Eye } from 'lucide-react'
@@ -110,7 +111,7 @@ export function ChangeOrderShareSheet({
       await navigator.clipboard.writeText(text)
       return true
     } catch {
-      toast.error(t('Could not copy. Select the text and copy it by hand.'))
+      toast.error(localizedNotice(t, 'Could not copy. Select the text and copy it by hand.'))
       return false
     }
   }

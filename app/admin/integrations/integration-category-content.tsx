@@ -215,10 +215,10 @@ export async function IntegrationCategoryContent({
         <div className="rounded-lg border bg-muted/30 p-4 text-sm" role="status">
           <p className="font-medium">
             {isLiveStripeEnvironment()
-              ? 'Active payment environment: Live'
-              : 'Active payment environment: Sandbox'}
+              ? <T text={'Active payment environment: Live'} />
+              : <T text={'Active payment environment: Sandbox'} />}
           </p>
-          <p className="mt-1 text-muted-foreground">The application selects the matching key automatically. Missing credentials stop payments; live and sandbox keys are never substituted for each other.</p>
+          <p className="mt-1 text-muted-foreground"><T text={"The application selects the matching key automatically. Missing credentials stop payments; live and sandbox keys are never substituted for each other."} /></p>
         </div>
       )}
       {category.description && (

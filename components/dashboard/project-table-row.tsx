@@ -1,3 +1,6 @@
+
+import { T } from '@/components/i18n/t'
+import { TranslatedTitle } from '@/components/i18n/translated-title'
 import Link from 'next/link'
 import type { ProjectWithClient } from '@/lib/queries/dashboard'
 import { StatusBadge } from '@/components/dashboard/status-badge'
@@ -18,16 +21,13 @@ export function ProjectTableRow({ project }: ProjectTableRowProps) {
           {project.name}
         </Link>
         {project.payment_status === 'paid' && (
-          <span
-            title={
-              project.paid_at
-                ? `Paid ${formatDate(project.paid_at)}`
-                : 'Paid'
-            }
+          <TranslatedTitle
+            source={project.paid_at ? 'Paid {date}' : 'Paid'}
+            values={project.paid_at ? { date: formatDate(project.paid_at) } : undefined}
             className="ml-2 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800"
           >
-            Paid
-          </span>
+            <T text={"Paid"} />
+          </TranslatedTitle>
         )}
       </TableCell>
       <TableCell className="text-muted-foreground">

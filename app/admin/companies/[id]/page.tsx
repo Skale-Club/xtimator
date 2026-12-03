@@ -118,7 +118,7 @@ export default async function AdminCompanyDetailPage({
           <T>All companies</T>
         </Link>
         <h1 className="text-[clamp(28px,3.5vw,40px)] font-semibold tracking-tight">
-          {company.name || '(unnamed)'}
+          {company.name || <T text={'(unnamed)'} />}
         </h1>
         <p className="text-muted-foreground text-sm">
           <T>Tier:</T> <span className="font-medium">{company.tier}</span>
@@ -183,7 +183,7 @@ export default async function AdminCompanyDetailPage({
             <span className="font-mono">
               {company.demo_estimate_quota !== null
                 ? String(company.demo_estimate_quota)
-                : 'unlimited'}
+                : <T text={'unlimited'} />}
             </span>
           </div>
           <div>

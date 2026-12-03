@@ -1,3 +1,6 @@
+'use client'
+
+import { useTranslation } from '@/lib/i18n/use-translation'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { T } from '@/components/i18n/t'
 import { LocalizedDate } from '@/components/i18n/localized-date'
@@ -77,6 +80,7 @@ export function CreditHistoryList({
    *  scroll inside it, instead of setting the row height itself. */
   fillHeight?: boolean
 }) {
+  const { t } = useTranslation()
   const display = buildDisplayRows(rows)
   return (
     <SettingsCard
@@ -109,9 +113,9 @@ export function CreditHistoryList({
                   )}
                 >
                   {positive ? (
-                    <ArrowDownLeft data-testid="activity-positive" className="h-4 w-4" aria-label="Credit added" />
+                    <ArrowDownLeft data-testid="activity-positive" className="h-4 w-4" aria-label={t('Credit added')} />
                   ) : (
-                    <ArrowUpRight data-testid="activity-negative" className="h-4 w-4" aria-label="Credit used" />
+                    <ArrowUpRight data-testid="activity-negative" className="h-4 w-4" aria-label={t('Credit used')} />
                   )}
                 </span>
                 <span className="min-w-0 flex-1">

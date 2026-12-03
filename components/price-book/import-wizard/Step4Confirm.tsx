@@ -1,5 +1,8 @@
 'use client'
 
+
+import { localizedNotice } from '@/lib/i18n/localized-notice'
+import { LocalizedError } from '@/components/i18n/localized-error'
 import { useMemo, useRef, useState, type Dispatch } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Check, Download } from 'lucide-react'
@@ -132,7 +135,7 @@ export function Step4Confirm({ state, dispatch, onCancel, onDone }: Step4Confirm
         setView({
           kind: 'failure',
           done: i * CHUNK_SIZE,
-          message: t('Canceled.'),
+          message: 'Canceled.',
           failedRows: failedRowsAll,
         })
         return
@@ -240,7 +243,7 @@ export function Step4Confirm({ state, dispatch, onCancel, onDone }: Step4Confirm
             variant="primary"
             onClick={() => {
               if (totalAffected > 0) {
-                toast.success(`${totalAffected} ${t('items imported')}`)
+                toast.success(localizedNotice(t, totalAffected === 1 ? '{count} item imported' : '{count} items imported', { count: totalAffected }))
               }
               router.refresh()
               onDone()
@@ -268,7 +271,7 @@ export function Step4Confirm({ state, dispatch, onCancel, onDone }: Step4Confirm
         <h2 className="text-xl font-semibold">{t('Import failed')}</h2>
         <Alert variant="destructive">
           <AlertDescription>
-            {t('Imported')} {view.done} {t('rows before stopping.')} {view.message}
+            {t('Imported')} {view.done} {t('rows before stopping.')} <LocalizedError message={view.message} />
           </AlertDescription>
         </Alert>
         <div className="flex flex-col gap-2">

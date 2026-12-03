@@ -10,8 +10,6 @@ import { LessonList } from '@/components/academy/lesson-list'
 import { LessonView } from '@/components/academy/lesson-view'
 import { T } from '@/components/i18n/t'
 
-export const metadata = { title: 'Academy' }
-
 export default async function AcademyLessonPage({
   params,
 }: {
@@ -48,6 +46,7 @@ export default async function AcademyLessonPage({
         courseId={course.id}
         lessonId={lesson.id}
         title={lesson.title}
+        contentLanguage={course.language}
         summary={lesson.summary}
         videoId={lesson.videoId}
         aspect={aspect}

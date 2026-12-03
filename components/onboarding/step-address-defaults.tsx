@@ -1,5 +1,8 @@
 'use client'
 
+
+import { T } from '@/components/i18n/t'
+import { useTranslation } from '@/lib/i18n/use-translation'
 import type { UseFormReturn } from 'react-hook-form'
 import type { OnboardingValues } from '@/lib/schemas/onboarding'
 import { Input } from '@/components/ui/input'
@@ -17,12 +20,13 @@ interface StepAddressDefaultsProps {
 }
 
 export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-semibold leading-[1.2]">Address & Defaults</h2>
+        <h2 className="text-xl font-semibold leading-[1.2]"><T text={"Address & Defaults"} /></h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Add your business address and set default estimate terms.
+          <T text={"Add your business address and set default estimate terms."} />
         </p>
       </div>
 
@@ -32,10 +36,10 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
         name="address"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Address</FormLabel>
+            <FormLabel><T text={"Address"} /></FormLabel>
             <FormControl>
               <Input
-                placeholder="123 Main St"
+                placeholder={t('123 Main St')}
                 className="min-h-[44px]"
                 {...field}
               />
@@ -51,7 +55,7 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="city"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>City</FormLabel>
+              <FormLabel><T text={"City"} /></FormLabel>
               <FormControl>
                 <Input
                   placeholder="Springfield"
@@ -69,7 +73,7 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="state"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>State</FormLabel>
+              <FormLabel><T text={"State"} /></FormLabel>
               <FormControl>
                 <Input
                   placeholder="IL"
@@ -87,7 +91,7 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="zip"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>ZIP Code</FormLabel>
+              <FormLabel><T text={"ZIP Code"} /></FormLabel>
               <FormControl>
                 <Input
                   placeholder="62704"
@@ -106,10 +110,10 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
         name="licenseNumber"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>License Number</FormLabel>
+            <FormLabel><T text={"License Number"} /></FormLabel>
             <FormControl>
               <Input
-                placeholder="Optional"
+                placeholder={t('Optional')}
                 className="min-h-[44px]"
                 {...field}
               />
@@ -124,10 +128,10 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
         name="insuranceInfo"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Insurance Info</FormLabel>
+            <FormLabel><T text={"Insurance Info"} /></FormLabel>
             <FormControl>
               <Input
-                placeholder="Optional"
+                placeholder={t('Optional')}
                 className="min-h-[44px]"
                 {...field}
               />
@@ -146,7 +150,7 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="defaultTaxRate"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Tax Rate (%)</FormLabel>
+              <FormLabel><T text={"Tax Rate (%)"} /></FormLabel>
               <FormControl>
                 <Input
                   type="number"
@@ -167,10 +171,10 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="defaultPaymentTerms"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Payment Terms</FormLabel>
+              <FormLabel><T text={"Payment Terms"} /></FormLabel>
               <FormControl>
                 <Input
-                  placeholder="Optional"
+                  placeholder={t('Optional')}
                   className="min-h-[44px]"
                   {...field}
                 />
@@ -185,10 +189,10 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="defaultWarrantyTerms"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Warranty Terms</FormLabel>
+              <FormLabel><T text={"Warranty Terms"} /></FormLabel>
               <FormControl>
                 <Input
-                  placeholder="Optional"
+                  placeholder={t('Optional')}
                   className="min-h-[44px]"
                   {...field}
                 />
@@ -203,7 +207,7 @@ export function StepAddressDefaults({ form }: StepAddressDefaultsProps) {
           name="defaultValidityDays"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Validity Period (days)</FormLabel>
+              <FormLabel><T text={"Validity Period (days)"} /></FormLabel>
               <FormControl>
                 <Input
                   type="number"
