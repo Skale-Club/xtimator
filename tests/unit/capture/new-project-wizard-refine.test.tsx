@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -90,8 +90,51 @@ describe('NewProjectWizard edit mode', () => {
     // never mount the recorder in generate mode (it would regenerate from scratch).
     getCurrentEstimateId.mockRejectedValue(new Error('network down'))
     render(<NewProjectWizard editProjectId="proj-1" />)
-    await vi.waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the current estimate. Please try again.')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(screen.queryByTestId('recorder-stub')).toBeNull()
+  })
+})
+
+describe('NewProjectWizard load recovery', () => {
+  it('lets a user with an invalid legacy prelink continue without that client', async () => {
+    window.history.replaceState(null, '', '/projects?modal=new-project&clientId=missing-client')
+    vi.mocked(resumeOrCreateDraftProjectAction)
+      .mockResolvedValueOnce({ error: 'Client not found' })
+      .mockResolvedValueOnce({ data: { id: 'proj-2', company_id: 'co-1' } as never })
+    const close = vi.fn()
+
+    render(<NewProjectWizard onComplete={close} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The linked client is unavailable.')
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    expect(resumeOrCreateDraftProjectAction).toHaveBeenNthCalledWith(1, null, 'missing-client')
+    expect(screen.queryByTestId('recorder-stub')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without a client' }))
+
+    expect(await screen.findByTestId('recorder-stub')).toHaveAttribute('data-project', 'proj-2')
+    expect(resumeOrCreateDraftProjectAction).toHaveBeenNthCalledWith(2, null, undefined)
+    expect(new URLSearchParams(window.location.search).has('clientId')).toBe(false)
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('keeps failure details private and lets the user retry or close', async () => {
+    vi.mocked(resumeOrCreateDraftProjectAction)
+      .mockRejectedValueOnce(new Error('Internal provider details'))
+      .mockResolvedValueOnce({ error: 'Internal provider details' } as never)
+    const close = vi.fn()
+
+    render(<NewProjectWizard onComplete={close} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the project. Please try again.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the project. Please try again.')
+    expect(resumeOrCreateDraftProjectAction).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Internal provider details')).toBeNull()
+    expect(toastError).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(close).toHaveBeenCalledOnce()
   })
 })
 

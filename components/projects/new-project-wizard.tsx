@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { getCurrentEstimateIdOrThrow } from '@/lib/estimate/poll-outcome'
 import { consumeSearchParam } from '@/lib/utils/modal-url'
+import { NEW_PROJECT_CLIENT_PARAM } from '@/lib/estimate/creation-href'
 
 import { resumeOrCreateDraftProjectAction, getProjectMinimalAction } from '@/lib/actions/project'
 import { createBlankEstimate } from '@/lib/actions/estimate'
@@ -24,6 +25,12 @@ import { LEGACY_NEW_CAPTURE_KEY, newCaptureKey, pendingCaptureBinding, PENDING_C
 // Kept in sync with NEW_PROJECT_PREFILL_PARAM (new-project-dialog.tsx); not
 // imported from there because the dialog imports this wizard.
 const PREFILL_PARAM = 'refinePrefill'
+
+const LOAD_ERRORS = {
+  project: 'Could not load the project. Please try again.',
+  estimate: 'Could not load the current estimate. Please try again.',
+  client: 'The linked client is unavailable.',
+} as const
 
 // Lazy-loaded: the CaptureRecorder bundle (~1.5k LOC + the MediaRecorder
 // pipeline) is heavy and this wizard is mounted on every authenticated page.
@@ -99,13 +106,15 @@ export function NewProjectWizard({
   // app chrome, so it speaks the app language (like the processing overlay).
   const { t: tApp } = useAppTranslation()
   const searchParams = useSearchParams()
+  const prelinkedClientId = searchParams.get(NEW_PROJECT_CLIENT_PARAM) || undefined
   const [project, setProject] = useState<ProjectDetail | null>(null)
-  const [isCreating, setIsCreating] = useState(false)
+  const [loadError, setLoadError] = useState<keyof typeof LOAD_ERRORS | null>(null)
   // The company cannot start a new estimate (paywalled / out of credits, or
   // below the estimate's entry gate): the popup shows why, with the way out,
   // instead of an endless loader behind a toast that disappears.
   const [blockedCode, setBlockedCode] = useState<BillingWallCode | null>(null)
   const createdRef = useRef(false)
+  const loadingRef = useRef(false)
   // Edit mode: the project's current estimate. When set the popup REFINES it
   // (preview + apply); when null the popup keeps the generate behavior.
   const [currentEstimateId, setCurrentEstimateId] = useState<string | null>(null)
@@ -117,23 +126,24 @@ export function NewProjectWizard({
     if (value) setPrefill(value)
   }, [editProjectId])
 
-  const start = useCallback(() => {
-    setIsCreating(true)
+  const start = useCallback(async (clientId?: string) => {
+    if (loadingRef.current) return
+    loadingRef.current = true
+    setLoadError(null)
+    setBlockedCode(null)
 
-    void (async () => {
+    try {
       // Edit mode: reuse the existing project unchanged.
       if (editProjectId) {
         const fetched = await getProjectMinimalAction(editProjectId)
         if ('error' in fetched) {
-          toast.error(fetched.error)
-          setIsCreating(false)
+          setLoadError('project')
           return
         }
         // "Answer and generate" (fresh): the generate path on purpose, the
         // estimate on screen has nothing to refine yet.
         if (fresh) {
           setProject(fetched.data)
-          setIsCreating(false)
           return
         }
         // OrThrow: a failed read must stop here, never fall through to the
@@ -141,12 +151,10 @@ export function NewProjectWizard({
         try {
           setCurrentEstimateId(await getCurrentEstimateIdOrThrow(editProjectId))
         } catch {
-          toast.error(t('Could not load the current estimate. Please try again.'))
-          setIsCreating(false)
+          setLoadError('estimate')
           return
         }
         setProject(fetched.data)
-        setIsCreating(false)
         return
       }
 
@@ -166,11 +174,9 @@ export function NewProjectWizard({
         if ('data' in original && original.data.id === recovery.projectId && original.data.company_id === recovery.companyId) {
           writeDraftProjectId(original.data.id)
           setProject(original.data)
-          setIsCreating(false)
           return
         }
       }
-      const clientId = searchParams.get('clientId') ?? undefined
       const result = await resumeOrCreateDraftProjectAction(savedProjectId, clientId)
       if ('error' in result) {
         // SEED-055 Phase D: a paywalled / out-of-credits company cannot create a
@@ -180,29 +186,38 @@ export function NewProjectWizard({
         const code = (result as { code?: unknown }).code
         // Only a real wall opens the block screen; 'unavailable' is a plain error.
         if (isBillingWallCode(code)) setBlockedCode(code)
-        else toast.error(result.error)
-        setIsCreating(false)
+        else setLoadError(clientId && result.error === 'Client not found' ? 'client' : 'project')
         return
       }
       writeDraftProjectId(result.data.id)
       setProject(result.data)
-      setIsCreating(false)
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    } catch {
+      setLoadError('project')
+    } finally {
+      loadingRef.current = false
+    }
+  }, [editProjectId, fresh])
 
   useEffect(() => {
     if (createdRef.current) return
     createdRef.current = true
-    start()
-  }, [start])
+    void start(prelinkedClientId)
+  }, [start, prelinkedClientId])
 
   // Credits plan 2026-11-20: bought credits from the block below - carry on
   // creating the draft right here, no reload.
   const handlePurchased = useCallback(() => {
-    setBlockedCode(null)
-    start()
-  }, [start])
+    void start(prelinkedClientId)
+  }, [start, prelinkedClientId])
+
+  function handleRetry() {
+    if (loadError === 'client') {
+      consumeSearchParam(NEW_PROJECT_CLIENT_PARAM)
+      void start()
+      return
+    }
+    void start(prelinkedClientId)
+  }
 
   function handleComplete(estimateId: string) {
     if (!project) return
@@ -263,7 +278,19 @@ export function NewProjectWizard({
     )
   }
 
-  if (isCreating || !project) {
+  if (loadError) {
+    return (
+      <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+        <p role="alert" className="text-sm text-muted-foreground">{tApp(LOAD_ERRORS[loadError])}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {onComplete && <Button variant="outline" onClick={onComplete}>{tApp('Close')}</Button>}
+          <Button onClick={handleRetry}>{tApp(loadError === 'client' ? 'Continue without a client' : 'Retry')}</Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (!project) {
     return (
       <div className="flex min-h-[260px] items-center justify-center py-16">
         <LoadingDots className="text-muted-foreground" dotClassName="h-2.5 w-2.5" />

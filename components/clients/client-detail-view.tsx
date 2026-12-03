@@ -13,9 +13,17 @@ export function ClientDetailView({ client: original, projects, currencyCode }: {
   projects: ClientProjectRow[]
   currencyCode: string
 }) {
-  const [saved, setSaved] = useState<Partial<ClientDetail>>({})
-  const client = { ...original, ...saved }
-  const onSaved = (patch: Partial<ClientDetail>) => setSaved((previous) => ({ ...previous, ...patch }))
+  const [local, setLocal] = useState<{ source: ClientDetail; saved: Partial<ClientDetail> }>({ source: original, saved: {} })
+  const isCurrent = local.source === original
+  if (!isCurrent) {
+    // A refreshed server record replaces the confirmed overlay without
+    // remounting any inline editor or discarding its in-progress draft.
+    setLocal({ source: original, saved: {} })
+  }
+  const client = isCurrent ? { ...original, ...local.saved } : original
+  const onSaved = (patch: Partial<ClientDetail>) => {
+    setLocal((previous) => ({ ...previous, saved: { ...previous.saved, ...patch } }))
+  }
   const totalValue = projects.reduce((sum, project) => sum + (project.total ?? 0), 0)
   const activeCount = projects.filter((project) => project.status !== 'archived' && project.status !== 'declined').length
 

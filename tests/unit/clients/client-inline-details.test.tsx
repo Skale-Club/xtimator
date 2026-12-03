@@ -51,6 +51,26 @@ describe('inline client details', () => {
     expect(success).toHaveBeenCalledWith('Client updated', expect.objectContaining({ position: 'top-center' }))
   })
 
+  it('uses newer server contact data after a local save and preserves another open edit', async () => {
+    const { rerender } = view()
+    edit('Email')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'local@example.test' } })
+    save('Email')
+    await waitFor(() => {
+      expect(screen.getAllByRole('link', { name: 'Email' })[0].getAttribute('href')).toBe('mailto:local@example.test')
+    })
+
+    edit('Notes')
+    const notes = screen.getByLabelText('Notes') as HTMLTextAreaElement
+    fireEvent.change(notes, { target: { value: 'Unsubmitted notes' } })
+    rerender(<ClientDetailView client={{ ...client, email: 'server@example.test' }} projects={[]} currencyCode="USD" />)
+
+    expect(screen.getAllByRole('link', { name: 'Email' })[0].getAttribute('href')).toBe('mailto:server@example.test')
+    expect(screen.getByLabelText('Notes')).toBe(notes)
+    expect(notes.value).toBe('Unsubmitted notes')
+    expect(document.activeElement).toBe(notes)
+  })
+
   it('links an empty client project list to filtered Projects without offering creation', () => {
     view({ ...client, id: 'client/+one' })
     expect(screen.getByRole('link', { name: 'View projects' }).getAttribute('href')).toBe('/projects?client=client%2F%2Bone')
