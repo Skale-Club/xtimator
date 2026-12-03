@@ -9,25 +9,19 @@ function projectEntry(page: Page, projectId: string, desktop: boolean) {
     : link.locator('xpath=..').filter({ has: page.getByRole('button', { name: 'Actions', exact: true }) })
 }
 
-async function showView(page: Page, view: 'Active' | 'Archived', desktop: boolean) {
+async function showView(page: Page, view: 'Active' | 'Archived') {
+  const archived = new URL(page.url()).searchParams.get('status') === 'archived'
+  const triggerName = archived ? 'Filters (1)' : 'Filters'
   const matchesView = (url: URL) => url.pathname === '/projects'
     && url.searchParams.get('status') === (view === 'Archived' ? 'archived' : null)
-  if (desktop) {
-    const option = page.getByRole('radiogroup', { name: 'View', exact: true })
-      .getByRole('radio', { name: view, exact: true })
-    await option.click()
-    await expect(page).toHaveURL(matchesView)
-    await expect(option).toBeChecked()
-  } else {
-    await page.getByRole('button', { name: 'Filters', exact: true }).click()
-    const filters = page.getByRole('dialog', { name: 'Filters', exact: true })
-    const option = filters.getByRole('button', { name: view, exact: true })
-    await option.click()
-    await expect(page).toHaveURL(matchesView)
-    await expect(option).toHaveAttribute('aria-pressed', 'true')
-    await filters.getByRole('button', { name: 'Show 1 result', exact: true }).click()
-    await expect(filters).toHaveCount(0)
-  }
+  await page.getByRole('button', { name: triggerName, exact: true }).click()
+  const filters = page.getByRole('dialog', { name: 'Filters', exact: true })
+  const option = filters.getByRole('button', { name: view, exact: true })
+  await option.click()
+  await expect(page).toHaveURL(matchesView)
+  await expect(option).toHaveAttribute('aria-pressed', 'true')
+  await filters.getByRole('button', { name: 'Show 1 result', exact: true }).click()
+  await expect(filters).toHaveCount(0)
 }
 
 test('[QA:PROJECT-ARCHIVE-RESTORE] moves an owned project between views without removing its estimate or public link', async ({ context, page, baseURL }, info) => {
@@ -86,7 +80,7 @@ test('[QA:PROJECT-ARCHIVE-RESTORE] moves an owned project between views without 
     expect(archived).toMatchObject({ ...preservedProject, archived_at: expect.any(String) })
     await verifyProjectRelations()
 
-    await showView(page, 'Archived', desktop)
+    await showView(page, 'Archived')
     await expect(entry.getByText(fixture.projectName, { exact: true })).toBeVisible()
     expect((await page.reload())?.status()).toBe(200)
     await expect(entry.getByText(fixture.projectName, { exact: true })).toBeVisible()
@@ -103,7 +97,7 @@ test('[QA:PROJECT-ARCHIVE-RESTORE] moves an owned project between views without 
     await expect(restoredEntry).toHaveCount(0)
     expect(await fixture.readProject()).toMatchObject({ ...preservedProject, archived_at: null })
 
-    await showView(restored, 'Active', desktop)
+    await showView(restored, 'Active')
     await expect(restoredEntry.getByText(fixture.projectName, { exact: true })).toBeVisible()
     expect((await restored.reload())?.status()).toBe(200)
     await expect(restoredEntry.getByText(fixture.projectName, { exact: true })).toBeVisible()
