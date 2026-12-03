@@ -253,6 +253,20 @@ test.describe('production prefetch', () => {
   test('discards a prefetched Portuguese server page before Spanish navigation', async ({ page, context, baseURL }) => {
     await setCookie(context, baseURL!, 'pt')
     await watchVisibleFrames(page, true)
+    const matchesSecondPage = (url: URL) => url.pathname === secondPage
+    const deliverFullPrefetch = async (route: Route) => {
+      const request = route.request()
+      if (!isFlight(request, secondPage) || isPrefetch(request)) {
+        await route.continue()
+        return
+      }
+      // A speculative stream can stop after its headers, leaving no body for
+      // Playwright to inspect. Deliver the complete, real server response to
+      // the Link's prefetch before exercising the unmodified navigation.
+      const response = await route.fetch()
+      await route.fulfill({ response, body: await response.body() })
+    }
+    await page.route(matchesSecondPage, deliverFullPrefetch)
     const prefetchTree = page.waitForResponse(response => {
       const request = response.request()
       return isFlight(request, secondPage) && isPrefetch(request)
@@ -272,6 +286,7 @@ test.describe('production prefetch', () => {
     expect(prefetched.ok()).toBe(true)
     expect(prefetched.headers()['content-type']).toContain('text/x-component')
     await expect(page).toHaveURL(new RegExp(`${firstPage}$`))
+    await page.unroute(matchesSecondPage, deliverFullPrefetch)
 
     const input = page.getByTestId('fixture-draft')
     await input.fill('Carter Home Services')

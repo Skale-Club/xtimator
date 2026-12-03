@@ -53,30 +53,36 @@ function renderIt(props?: Partial<{ name: string; onRename: (v: string) => Promi
   return { ...utils, name, onRename }
 }
 
+function projectNameTrigger(text = 'Deck Rebuild'): HTMLElement {
+  const trigger = screen.getByText(text).closest<HTMLElement>('[tabindex="0"]')
+  if (!trigger) throw new Error('Expected a focusable project name control')
+  return trigger
+}
+
 function clickToEnterEdit(text: string): void {
-  fireEvent.click(screen.getByText(text))
+  fireEvent.click(projectNameTrigger(text))
 }
 
 describe('InlineProjectName (DOCUX-04)', () => {
   it('solid underline — DOM contains "border-b" class and does NOT contain "decoration-dotted"', () => {
     renderIt({ name: 'Deck Rebuild' })
-    const p = screen.getByText('Deck Rebuild')
-    expect(p.className).toContain('border-b')
-    expect(p.className).not.toContain('decoration-dotted')
-    expect(p.className).not.toMatch(/\bunderline\b/)
+    const trigger = projectNameTrigger()
+    expect(trigger.classList.contains('border-b')).toBe(true)
+    expect(trigger.classList.contains('decoration-dotted')).toBe(false)
+    expect(trigger.className).not.toMatch(/\bunderline\b/)
+    expect(trigger.querySelector('[data-edit-pencil]')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('underline is transparent by default and shows foreground/40 on hover (border-transparent hover:border-foreground/40)', () => {
     renderIt()
-    const p = screen.getByText('Deck Rebuild')
-    expect(p.className).toContain('border-transparent')
-    expect(p.className).toContain('hover:border-foreground/40')
+    const trigger = projectNameTrigger()
+    expect(trigger.classList.contains('border-transparent')).toBe(true)
+    expect(trigger.classList.contains('hover:border-foreground/40')).toBe(true)
   })
 
   it('underline shows foreground/40 on keyboard focus (focus-visible:border-foreground/40)', () => {
     renderIt()
-    const p = screen.getByText('Deck Rebuild')
-    expect(p.className).toContain('focus-visible:border-foreground/40')
+    expect(projectNameTrigger().classList.contains('focus-visible:border-foreground/40')).toBe(true)
   })
 
   it('empty validation — submitting empty draft calls toast.error and stays in edit mode (no server call)', async () => {
