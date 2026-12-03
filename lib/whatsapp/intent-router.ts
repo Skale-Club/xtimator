@@ -40,7 +40,7 @@ import {
 import { resolveOwnerLanguage } from '@/lib/whatsapp/owner-language'
 import { processConfirmationReply } from '@/lib/whatsapp/confirm'
 import { runConfirmationAgent } from '@/lib/whatsapp/agent'
-import { estimateReplyAuthorization, type Session } from '@/lib/whatsapp/session-commands'
+import { estimateReplyAuthorization, isRetryDeliveryReply, resumePartialDelivery, type Session } from '@/lib/whatsapp/session-commands'
 import { processInboundMessages } from '@/lib/whatsapp/handler'
 import { makeQueryTools } from '@/lib/whatsapp/query-tools'
 import { makeManageTools } from '@/lib/whatsapp/manage-tools'
@@ -192,7 +192,8 @@ async function classify(
   normalizedText: string,
   session: Session | null,
   history: BaseMessage[],
-  meter?: WhatsAppCostMeter
+  meter?: WhatsAppCostMeter,
+  hasAttachedJobMedia = false,
 ): Promise<Intent | null> {
   const sessionState = session?.state ?? 'none'
   const hasDraft = Boolean(session?.draft_estimate_id)
@@ -201,22 +202,24 @@ async function classify(
 
 Current session state: ${sessionState}
 A pending estimate draft awaiting confirmation: ${hasDraft ? 'YES' : 'NO'}
+The latest request includes separate job audio or photo attachments: ${hasAttachedJobMedia ? 'YES' : 'NO'}
 
 Classify the owner's latest message into EXACTLY ONE of these labels. Reply with ONLY the label, nothing else:
 
 - CONFIRM_OR_CANCEL: the owner wants to SEND/deliver or DISCARD/cancel the pending draft. Only valid when the session is awaiting_confirm.
 - EDIT: the owner wants to CHANGE a field of the pending draft (total, timeline, client, summary, payment terms). Only valid when the session is awaiting_confirm.
-- CREATE: a NEW job description (text, or a new audio/photo describing work). This is the DEFAULT for new media when intent is not clearly edit/confirm, and the default when there is NO active session.
+- CREATE: the owner describes a new job in enough detail to start an estimate, or submits job media to use as scope (for example, "here are the photos from this visit" with attached photos). A lack of an active session is not a request to create a job.
 - QUERY: a QUESTION about EXISTING data ("qual o ultimo estimate do cliente X", "status do projeto Y", "quanto ficou o orcamento do Joao", "what's the latest quote for Maria").
 - KNOWLEDGE: a trade HOW-TO / process / best-practice question that does NOT depend on this company's own data ("how do I pre-treat a pet stain?", "what's the correct order for pressure-washing a deck?", "como faço a remoção de odor de pet em carpete?").
 - MANAGE: the owner wants to SAVE something to their account — ADD a service/price to their price book ("add sofa cleaning for $180", "cadastra limpeza de sofá 180"), or REMEMBER a rule/preference for future estimates ("we always charge a $50 minimum", "lembra que não fazemos janela externa"), or MESSAGE a client (send/text/email them something, e.g. "text Sarah that we're running a day late", "email John his invoice reminder"). This WRITES data; only route here for explicit add/save/remember/message requests, NOT questions.
+- CLARIFY: a greeting, uncertain intent, or a request for a quote without scope. Also use CLARIFY when one batch mixes a new job request with an independent question or account action.
 
 DISAMBIGUATION — QUERY vs KNOWLEDGE (decide carefully):
 - QUERY = a question about THIS company's OWN records: its estimates, clients, projects, or its own price book ("what did I quote Maria?", "what's my price for window cleaning?").
 - KNOWLEDGE = generic trade know-how / process that any contractor in this trade would ask, independent of this company's data.
 - Ambiguous "how should I price X?": prefer QUERY if it references THIS company's price book / past jobs; prefer KNOWLEDGE if it's a generic best-practice question.
 
-Use the recent conversation history for context. Reply with ONLY one of: CONFIRM_OR_CANCEL, EDIT, CREATE, QUERY, KNOWLEDGE, MANAGE.`
+Use the recent conversation history for context. Reply with ONLY one of: CONFIRM_OR_CANCEL, EDIT, CREATE, QUERY, KNOWLEDGE, MANAGE, CLARIFY.`
 
   const model = await makeWhatsAppLLM(companyId, 'classify', meter)
 
@@ -555,6 +558,24 @@ async function routeInbound(input: RouteInput, meter: WhatsAppCostMeter): Promis
     await replyRouting(input, 'staleSend')
     return
   }
+  if (input.pendingSendId !== undefined && message.type === 'text' &&
+      !input.messages && isRetryDeliveryReply(normalized.text)) {
+    if (pendingSend) {
+      await replyRouting(input, 'clarify')
+      return
+    }
+    const recovered = await resumePartialDelivery(supabase, companyId, ownerPhone, input.senderUserId)
+    if (!recovered) {
+      await replyRouting(input, 'noDraft')
+      return
+    }
+    // A retry request locates a pending channel. A fresh standalone SEND
+    // authorizes the newly presented review, even if an older review exists.
+    await runConfirmationAgent('SEND', { ...recovered, review_generation: null },
+      companyId, ownerPhone, supabase, meter, message.id, true, input.senderUserId)
+    return
+  }
+
   if (pendingSend) {
     await dispatchPendingSendReply(input, pendingSend.id, authoredReply ? normalized.text : '')
     return
@@ -574,7 +595,8 @@ async function routeInbound(input: RouteInput, meter: WhatsAppCostMeter): Promis
   let intent: Intent | null
   try {
     const history = await loadConversationHistory(supabase, companyId, ownerPhone)
-    intent = await classify(companyId, normalized.text, session, history, meter)
+    const hasAttachedJobMedia = input.messages?.some(({ type }) => type === 'audio' || type === 'image')
+    intent = await classify(companyId, normalized.text, session, history, meter, hasAttachedJobMedia)
   } catch (err) {
     console.error('[WhatsApp] intent classification failed', err)
     await replyRouting(input, 'retry')
@@ -630,9 +652,13 @@ async function routeInbound(input: RouteInput, meter: WhatsAppCostMeter): Promis
       // and generation. The replacement is installed by the estimate adapter.
       const messages = input.messages ?? [message]
       if (input.batchKey || input.senderUserId) {
+        const kind = normalized.kind
         await processInboundMessages(messages, companyId, input.fromPhone, supabase, {
           batchKey: input.batchKey,
           senderUserId: input.senderUserId,
+          ...((kind === 'photo' || kind === 'audio') ? {
+            normalizedMedia: { messageId: message.id, kind, text: normalized.text },
+          } : {}),
         })
       } else {
         await processInboundMessages(messages, companyId, input.fromPhone, supabase)

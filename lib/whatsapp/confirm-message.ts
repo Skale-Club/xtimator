@@ -23,6 +23,18 @@
  * estimate-numbering.ts; only the surrounding phrasing is localized.
  */
 import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
+import type { OwnerEstimateReview } from '@/lib/estimate/owner-review'
+import { WHATSAPP_MAX_BODY_CHARS } from '@/lib/whatsapp/formatter'
+
+export function buildReviewNote(language: EstimateLanguage, review: OwnerEstimateReview | null): string {
+  if (!review?.needsReview) return ''
+  const header = {
+    en: `Review before sending. Items without a price: ${review.unpricedLines}. Low-confidence items: ${review.lowConfidenceLines}.`,
+    pt: `Revise antes de enviar. Itens sem preço: ${review.unpricedLines}. Itens com baixa confiança: ${review.lowConfidenceLines}.`,
+    es: `Revisa antes de enviar. Ítems sin precio: ${review.unpricedLines}. Ítems con baja confianza: ${review.lowConfidenceLines}.`,
+  }
+  return [header[language] ?? header.en, ...review.questions.map((question) => `• ${question}`)].join('\n')
+}
 
 // HARD-05: friendly copy for the mediaResults reason vocabulary
 // ('download_failed' | 'transcription_failed' | 'empty_transcript' | 'no_message'
@@ -87,14 +99,22 @@ export function buildDroppedNote(
   // truth; the count-aggregated line is what the reply surfaces today.
   void MEDIA_ITEM_NOTE
   const n = dropped.count
+  const counts = ['text', 'audio', 'photo'].map((kind) => dropped.reasons.filter((reason) => reason.startsWith(`${kind}_`)).length)
+  const formatCounts = (labels: string[]) => counts
+    .map((count, index) => count ? `${labels[index]} (${count})` : '').filter(Boolean).join(', ')
+  const missing = {
+    en: formatCounts(['text', 'voice notes', 'photos']),
+    pt: formatCounts(['texto', 'áudios', 'fotos']),
+    es: formatCounts(['texto', 'audios', 'fotos']),
+  }
   switch (language) {
     case 'pt':
-      return `Obs.: não consegui processar ${n} mensage${n > 1 ? 'ns' : 'm'}, mas montei o orçamento com o restante.`
+      return `Obs.: não consegui processar ${n} mensage${n > 1 ? 'ns' : 'm'}, mas montei o orçamento com o restante.${missing.pt ? ` Revise ou reenvie ${missing.pt}.` : ''}`
     case 'es':
-      return `Nota: no pude procesar ${n} mensaje${n > 1 ? 's' : ''}, pero preparé el presupuesto con el resto.`
+      return `Nota: no pude procesar ${n} mensaje${n > 1 ? 's' : ''}, pero preparé el presupuesto con el resto.${missing.es ? ` Revisa o reenvía ${missing.es}.` : ''}`
     case 'en':
     default:
-      return `Note: I couldn't process ${n} of your message${n > 1 ? 's' : ''}, but I built your estimate from the rest.`
+      return `Note: I couldn't process ${n} of your message${n > 1 ? 's' : ''}, but I built your estimate from the rest.${missing.en ? ` Review or resend ${missing.en}.` : ''}`
   }
 }
 
@@ -108,17 +128,34 @@ export function buildDroppedNote(
  */
 export function buildConfirmMessage(
   language: EstimateLanguage,
-  params: { total: string; breakdown: string; droppedNote?: string }
+  params: { total: string; breakdown: string; droppedNote?: string; reviewNote?: string; recipientNote?: string; estimateUrl?: string }
 ): string {
   const frame = FRAMES[language] ?? FRAMES.en
-  const { total, breakdown, droppedNote } = params
-  return [
+  const { total, breakdown, droppedNote, reviewNote, recipientNote, estimateUrl } = params
+  const notes = [reviewNote, recipientNote].filter(Boolean).join('\n\n')
+  const full = [
     frame.header(total),
     '',
     breakdown,
     '',
+    ...(notes ? [notes, ''] : []),
     frame.instruction,
     frame.editHint,
     ...(droppedNote ? ['', droppedNote] : []),
   ].join('\n')
+  if (full.length <= WHATSAPP_MAX_BODY_CHARS) return full
+  const viewFull = {
+    en: 'Open the full estimate in Xtimator',
+    pt: 'Abra o orçamento completo no Xtimator',
+    es: 'Abre el presupuesto completo en Xtimator',
+  }
+  const link = estimateUrl ? `${viewFull[language] ?? viewFull.en}\n${estimateUrl}` : (viewFull[language] ?? viewFull.en)
+  const header = frame.header(total)
+  const noteBudget = WHATSAPP_MAX_BODY_CHARS - header.length - link.length - frame.instruction.length - 6
+  const context = [notes, droppedNote].filter(Boolean).join('\n\n')
+  const boundedNotes = context.length > noteBudget
+    ? `${context.slice(0, Math.max(0, noteBudget - 1)).replace(/[\uD800-\uDBFF]$/u, '')}…` : context
+  return [
+    header, boundedNotes, link, frame.instruction,
+  ].filter(Boolean).join('\n\n')
 }

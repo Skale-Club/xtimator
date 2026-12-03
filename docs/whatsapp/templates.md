@@ -59,6 +59,8 @@ Request UTILITY review as a follow-up to the owner's Xtimator setup and explicit
 
 ## Activation
 
+The production runtime starts with WhatsApp effects disabled. Configure `WHATSAPP_ROLLOUT=pilot` in Coolify when the pilot is authorized and add the explicit company and owner phone pairs to `WHATSAPP_PILOT_RECIPIENTS`. The value is a comma-separated list of `company-uuid:+15550000000` pairs. Use pilot-owned customer email and SMS destinations. A phone link by itself does not enroll a company in the pilot. Setting `WHATSAPP_ROLLOUT=off` pauses new effects after the runtime reload while the signed webhook can still retain inbound evidence and reconcile statuses.
+
 1. In **Admin → Integrations → WhatsApp**, configure the Meta access token, business account ID, phone number ID and public display number in E.164 format. Give the token the `whatsapp_business_management` permission to import templates. [Meta template management](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/)
 2. Author the variants above in the same WABA and submit them for Meta approval. Configure template names for English, Portuguese and Spanish in **WhatsApp welcome**. Add a video URL for each locale when the video is ready. The first-contact flow gives usage guidance in locales without a video.
 3. Open **Admin → Inbox → Settings → Templates**, choose **Import from Meta**, enter the approved name and exact locale, and choose the notification event. Import one binding per event and locale. The same approved Meta variant can back several events. Use **No notification event** for `owner_welcome_start` and `owner_update`. The activation panel tracks missing bindings and welcome variants.

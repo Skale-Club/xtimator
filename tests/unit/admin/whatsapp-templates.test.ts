@@ -125,9 +125,11 @@ function makeTemplatesClientWithRow(
   const selectEqChain = { single: singleMock }
 
   const updateChain: Record<string, unknown> = {}
-  updateChain.eq = vi.fn().mockResolvedValue(
-    opts?.updateError ? { data: null, error: opts.updateError } : { data: row, error: null }
-  )
+  const updateResult = opts?.updateError ? { data: null, error: opts.updateError } : { data: row, error: null }
+  const afterUpdate = Object.assign(Promise.resolve(updateResult), {
+    or: () => ({ select: () => ({ maybeSingle: () => Promise.resolve(updateResult) }) }),
+  })
+  updateChain.eq = vi.fn().mockReturnValue(afterUpdate)
 
   const fromTable = {
     select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue(selectEqChain) }),
@@ -434,7 +436,7 @@ describe('importApprovedTemplate', () => {
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     }
     svc.__from.select.mockReturnValue(read)
-    svc.__from.insert.mockResolvedValue({ error: null })
+    svc.__from.insert.mockReturnValue({ select: () => ({ maybeSingle: async () => ({ data: { id: 'saved' }, error: null }) }) })
     vi.mocked(requireServiceClient).mockReturnValue(svc as never)
     vi.mocked(findMetaTemplateByName).mockResolvedValueOnce({ ok: true, result: metaDefinition })
 

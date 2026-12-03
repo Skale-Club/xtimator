@@ -28,8 +28,9 @@ vi.mock('@/lib/supabase/service', () => ({ requireServiceClient: vi.fn(() => ({}
 vi.mock('@/instrumentation', () => ({ langfuseProcessor: undefined }))
 
 const graphInvoke = vi.fn()
+const graphDeliver = vi.fn()
 vi.mock('@/lib/whatsapp/estimate-graph', () => ({
-  buildEstimateGraph: () => ({ invoke: (...a: unknown[]) => graphInvoke(...a) }),
+  buildEstimateGraph: () => ({ invoke: graphInvoke, deliver: graphDeliver }),
 }))
 
 const debitWhatsAppEstimate = vi.fn().mockResolvedValue(undefined)
@@ -56,7 +57,7 @@ const EVENT = {
   },
 }
 
-async function runJob(stepOrder: string[] = []) {
+async function runJob(stepOrder: string[] = [], checkpoints?: Map<string, unknown>) {
   const { whatsAppProcessJob } = await import('@/lib/inngest/functions/whatsapp-process')
   const handler = (whatsAppProcessJob as unknown as { handler: Handler }).handler
   return handler({
@@ -64,7 +65,10 @@ async function runJob(stepOrder: string[] = []) {
     step: {
       run: async (id, fn) => {
         stepOrder.push(id)
-        return fn()
+        if (checkpoints?.has(id)) return checkpoints.get(id)
+        const result = await fn()
+        checkpoints?.set(id, result)
+        return result
       },
     },
   })
@@ -73,10 +77,20 @@ async function runJob(stepOrder: string[] = []) {
 beforeEach(() => {
   vi.clearAllMocks()
   graphInvoke.mockResolvedValue({ estimateId: 'est-1', companyId: 'company-1' })
+  graphDeliver.mockReset().mockResolvedValue(undefined)
   debitWhatsAppEstimate.mockResolvedValue(undefined)
 })
 
 describe('whatsAppProcessJob: estimate debit', () => {
+  it('retries an explicitly rejected reply without re-running generation or debit', async () => {
+    const checkpoints = new Map<string, unknown>()
+    graphDeliver.mockRejectedValueOnce(new Error('Meta rejected the request'))
+    await expect(runJob([], checkpoints)).rejects.toThrow('Meta rejected')
+    await runJob([], checkpoints)
+    expect(graphInvoke).toHaveBeenCalledOnce()
+    expect(debitWhatsAppEstimate).toHaveBeenCalledOnce()
+    expect(graphDeliver).toHaveBeenCalledTimes(2)
+  })
   it('threads a batchKey-derived attemptId into the graph and debits the estimate once, after the work', async () => {
     const { waGenerationAttemptId } = await import('@/lib/whatsapp/credits')
     const order: string[] = []

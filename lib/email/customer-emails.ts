@@ -13,8 +13,8 @@ import type { MessagingMeta } from '@/lib/billing/messaging-events'
  * `customerEmailFrom()` (`lib/email/sender.ts`), which this always calls.
  *
  * Contract (never-throw, best-effort, mirrors `sendSms()`):
- *   - Empty `toEmail` -> `{ ok: false, error: 'no_recipient' }`, no Resend call.
- *   - No Resend key configured -> `{ ok: false, error: 'resend_unconfigured' }`,
+ *   - Empty `toEmail` -> `{ ok: false, error: 'no_recipient', ...rejected }`, no Resend call.
+ *   - No Resend key configured -> `{ ok: false, error: 'resend_unconfigured', ...rejected }`,
  *     no Resend call, `console.warn`.
  *   - Resend responds with an error -> `{ ok: false, error: <message> }`.
  *   - Resend throws/rejects -> caught, `console.warn`, `{ ok: false, error: 'send_failed' }`.
@@ -27,6 +27,7 @@ export interface CustomerEmailAttachment {
 }
 
 export interface SendCustomerEmailParams {
+  classifyRejection?: boolean
   toEmail: string
   toName?: string | null
   businessName: string
@@ -45,6 +46,7 @@ export interface SendCustomerEmailParams {
 export interface SendCustomerEmailResult {
   ok: boolean
   id?: string
+  confirmedNotSent?: true
   error?: string
 }
 
@@ -57,14 +59,21 @@ export interface SendCustomerEmailResult {
 export async function sendCustomerEmail(
   params: SendCustomerEmailParams
 ): Promise<SendCustomerEmailResult> {
+  const rejected = params.classifyRejection ? { confirmedNotSent: true as const } : {}
   if (!params.toEmail) {
-    return { ok: false, error: 'no_recipient' }
+    return { ok: false, error: 'no_recipient', ...rejected }
   }
 
-  const key = await getIntegrationKey('resend')
+  let key
+  try {
+    key = await getIntegrationKey('resend')
+  } catch (error) {
+    if (!params.classifyRejection) throw error
+    return { ok: false, error: 'resend_lookup_failed', ...rejected }
+  }
   if (!key) {
     console.warn('[customer-emails] no resend key — refusing to send')
-    return { ok: false, error: 'resend_unconfigured' }
+    return { ok: false, error: 'resend_unconfigured', ...rejected }
   }
 
   try {
@@ -83,7 +92,9 @@ export async function sendCustomerEmail(
       : await resend.emails.send(payload)
 
     if (error) {
-      return { ok: false, error: params.idempotencyKey ? error.name : error.message }
+      return { ok: false, error: params.idempotencyKey ? error.name : error.message,
+        ...([400, 401, 403, 404, 422, 429].includes(error.statusCode ?? 0) ? rejected : {}),
+      }
     }
     // Phase 2b: record the per-message cost (best-effort, never throws).
     try {

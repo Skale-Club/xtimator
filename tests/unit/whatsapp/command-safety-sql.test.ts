@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 let db: PGlite
 const uuid = (suffix: number) => `00000000-0000-4000-8000-${String(suffix).padStart(12, '0')}`
@@ -191,4 +191,122 @@ it('rejects stale line edits and commits the item and every derived total togeth
     .toEqual([{ total: 220, balance_due: 170 }])
   expect((await db.query('SELECT total::integer FROM projects WHERE id=$1', [project])).rows).toEqual([{ total: 220 }])
   expect((await claim(id, 'edit')).status).toBe('replayed')
+})
+
+describe('reviewed commands and recoverable customer delivery', () => {
+  beforeEach(async () => {
+    await db.exec('BEGIN; ALTER TABLE clients ADD COLUMN email text; ALTER TABLE estimate_sections ADD COLUMN sort_order integer;')
+    await db.exec(`CREATE FUNCTION test_stamp_review_update() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN NEW.updated_at=GREATEST(clock_timestamp(),OLD.updated_at+interval '1 microsecond'); RETURN NEW; END $$;
+      CREATE TRIGGER test_review_stamp BEFORE UPDATE ON estimates FOR EACH ROW EXECUTE FUNCTION test_stamp_review_update();`)
+    await db.exec(readFileSync('supabase/migrations/20261203200000_whatsapp_reviewed_delivery.sql', 'utf8'))
+    await db.query("UPDATE clients SET phone=$1,email='client@example.com' WHERE id=$2", [phone, client])
+  })
+  afterEach(async () => { await db.exec('ROLLBACK') })
+
+  async function reviewed() {
+    await db.query(`SELECT whatsapp_open_estimate_session($1,$2,$3,$4,$5,'awaiting_confirm',now(),now()+interval '30 minutes',
+      whatsapp_estimate_review($1,$4,$5))`, [company,phone,user,project,estimate])
+    return (await db.query<{id: string; review_generation: string}>('SELECT id,review_generation FROM whatsapp_sessions')).rows[0]
+  }
+  async function claimReviewed(session: {id:string; review_generation:string}, kind='send', message='msg') {
+    return (await db.query<{result:{status:string; command_id:string}}>(`SELECT whatsapp_claim_estimate_command(
+      $1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10) AS result`,
+      [company,phone,user,session.id,project,estimate,message,kind,attemptA,session.review_generation])).rows[0].result
+  }
+
+  it('opens and binds a phone-only authorized sender while rejecting attribution to a different user', async () => {
+    await db.query('UPDATE test_authority SET user_id=NULL WHERE phone_e164=$1',[phone])
+    const opened = await db.query<{opened:boolean}>(`SELECT whatsapp_open_estimate_session(
+      $1,$2,NULL,$3,$4,'awaiting_confirm',now(),now()+interval '30 minutes',NULL) AS opened`,
+      [company,phone,project,estimate])
+    expect(opened.rows[0].opened).toBe(true)
+    const session=await activeSession()
+    const bind=(sender:string|null) => db.query<{ok:boolean}>(`SELECT whatsapp_bind_estimate_review(
+      $1,$2,$3,$4,$5,whatsapp_estimate_review($1,$6,$5),NULL) AS ok`,[company,phone,sender,session.id,estimate,project])
+    expect((await bind(user)).rows[0].ok).toBe(false)
+    expect((await bind(null)).rows[0].ok).toBe(true)
+    expect((await db.query('SELECT reviewed_at IS NOT NULL AS dated FROM whatsapp_sessions')).rows[0]).toEqual({dated:true})
+  })
+
+  it('requires fresh confirmation of a changed price and rejects unreviewed legacy sessions', async () => {
+    const session=await reviewed()
+    expect((await claim(session.id)).status).toBe('changed')
+    await db.query("UPDATE estimates SET total=800,updated_at=clock_timestamp() WHERE id=$1",[estimate])
+    expect((await claimReviewed(session)).status).toBe('changed')
+    expect((await db.query('SELECT * FROM whatsapp_estimate_delivery_channels')).rows).toEqual([])
+  })
+
+  it('refuses renumbered items and a changed delivery address, even with an unchanged estimate timestamp', async () => {
+    await db.query('INSERT INTO estimate_sections (id,company_id,estimate_id,sort_order) VALUES ($1,$2,$3,1)',[section,company,estimate])
+    await db.query('INSERT INTO estimate_items (id,section_id,company_id,sort_order) VALUES ($1,$2,$3,1),($4,$2,$3,2)',[item,section,company,uuid(33)])
+    const session=await reviewed()
+    await db.query('UPDATE estimate_items SET sort_order=3 WHERE id=$1',[item])
+    expect((await claimReviewed(session,'edit')).status).toBe('changed')
+    await db.query('UPDATE estimate_items SET sort_order=1 WHERE id=$1',[item])
+    await db.query("UPDATE clients SET email='another@example.com' WHERE id=$1",[client])
+    expect((await claimReviewed(session)).status).toBe('changed')
+  })
+
+  it('preserves the original contact when the same phone is supplied with another name', async () => {
+    const session=await reviewed()
+    const {command_id}=await claimReviewed(session,'edit')
+    await db.exec('SAVEPOINT before_conflict')
+    await expect(db.query("SELECT whatsapp_set_estimate_client($1,$2,'Bruno',$3)",[command_id,attemptA,phone]))
+      .rejects.toThrow('ambiguous_whatsapp_estimate_contact')
+    await db.exec('ROLLBACK TO SAVEPOINT before_conflict')
+    expect((await db.query('SELECT name,email FROM clients WHERE id=$1',[client])).rows)
+      .toEqual([{name:'Client',email:'client@example.com'}])
+    expect((await db.query('SELECT whatsapp_set_estimate_client($1,$2,$3,$4) AS receipt',[command_id,attemptA,'CLIENT',phone])).rows[0])
+      .toMatchObject({receipt:{client_id:client,is_new:false}})
+  })
+
+  it('requires a new presented review to resume a partial delivery after expiration', async () => {
+    const session = await reviewed()
+    const activeRecovery = async () => (await db.query<{s:{id:string}|null}>(
+      'SELECT whatsapp_resume_partial_delivery($1,$2,$3) s',[company,phone,user])).rows[0].s
+    expect(await activeRecovery()).toBeNull()
+    const {command_id} = await claimReviewed(session)
+    await db.query("SELECT whatsapp_prepare_estimate_delivery($1,$2,$3,now()+interval '90 days')", [command_id,attemptA,client])
+    await db.query("SELECT whatsapp_claim_estimate_delivery_channel($1,$2,$3,'email')", [command_id,attemptA,client])
+    await db.query("SELECT whatsapp_record_estimate_delivery_channel($1,$2,'email',$3,NULL,NULL,'provider-id',true,NULL)", [command_id,attemptA,client])
+    await db.query('SELECT whatsapp_finish_estimate_command($1,$2)', [command_id,attemptA])
+    expect((await activeRecovery())?.id).toBe(session.id)
+    await db.exec("DELETE FROM whatsapp_sessions")
+    const resume = async (actor: string) => (await db.query<{s: {id:string;review_generation:string|null}|null}>(
+      "SELECT whatsapp_resume_partial_delivery($1,$2,$3) s", [company,phone,actor])).rows[0].s
+    expect(await resume(reassignedUser)).toBeNull()
+    const resumed = await resume(user)
+    expect(resumed?.review_generation).toBeNull()
+    expect((await claim(resumed!.id,'send','wamid.retry')).status).toBe('changed')
+    const bound = await db.query<{ok:boolean}>(`SELECT whatsapp_bind_estimate_review($1,$2,$3,$4,$5,
+      whatsapp_estimate_review($1,$6,$5),NULL) AS ok`, [company,phone,user,resumed!.id,estimate,project])
+    expect(bound.rows[0].ok).toBe(true)
+    const current=(await db.query<{id:string;review_generation:string}>('SELECT id,review_generation FROM whatsapp_sessions')).rows[0]
+    const retry=await claimReviewed(current,'send','wamid.retry-confirmed')
+    expect(retry.status).toBe('claimed')
+    expect((await db.query<{s:string}>("SELECT whatsapp_claim_estimate_delivery_channel($1,$2,$3,'email') s", [retry.command_id,attemptA,client])).rows[0].s).toBe('sent')
+    expect((await db.query<{s:string}>("SELECT whatsapp_claim_estimate_delivery_channel($1,$2,$3,'sms') s", [retry.command_id,attemptA,client])).rows[0].s).toBe('claimed')
+    await db.query("SELECT whatsapp_record_estimate_delivery_channel($1,$2,'sms',$3,NULL,NULL,'sms-id',true,NULL)", [retry.command_id,attemptA,client])
+    await db.query("SELECT whatsapp_finish_estimate_command($1,$2)", [retry.command_id,attemptA])
+    expect(await resume(user)).toBeNull()
+  })
+
+  it('retries proven pre-dispatch failure but preserves accepted and uncertain channels', async () => {
+    const session=await reviewed()
+    const {command_id}=await claimReviewed(session)
+    await db.query("SELECT whatsapp_prepare_estimate_delivery($1,$2,$3,now()+interval '90 days')",[command_id,attemptA,client])
+    const reserve=async (channel:string) => (await db.query<{result:string}>('SELECT whatsapp_claim_estimate_delivery_channel($1,$2,$3,$4) AS result',
+      [command_id,attemptA,client,channel])).rows[0].result
+    const record=(channel:string,ok:boolean,reason:string|null) => db.query(
+      'SELECT whatsapp_record_estimate_delivery_channel($1,$2,$3,$4,NULL,NULL,NULL,$5,$6)', [command_id,attemptA,channel,client,ok,reason])
+    expect(await reserve('email')).toBe('claimed')
+    await record('email',true,null)
+    expect(await reserve('email')).toBe('sent')
+    expect(await reserve('sms')).toBe('claimed')
+    await record('sms',false,'pre_dispatch:contact_read_failed')
+    expect(await reserve('sms')).toBe('claimed')
+    await record('sms',false,'provider_outcome_unverified')
+    expect(await reserve('sms')).toBe('unverified')
+  })
 })

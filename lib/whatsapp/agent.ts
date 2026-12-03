@@ -28,7 +28,11 @@ import {
 } from '@/lib/whatsapp/estimate-numbering'
 import { sendWhatsAppMessage } from '@/lib/whatsapp/client'
 import { logOutboundMessage } from '@/lib/whatsapp/conversations'
-import { estimateReplyAuthorization, loadCurrentSession, sameSession } from '@/lib/whatsapp/session-commands'
+import { estimateReplyAuthorization, loadCurrentSession, sameSession, readEstimateReview, formatReviewedRecipient } from '@/lib/whatsapp/session-commands'
+import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
+import { buildConfirmMessage, buildReviewNote } from '@/lib/whatsapp/confirm-message'
+import { splitReply } from '@/lib/whatsapp/split-reply'
+import { formatMoney } from '@/lib/money/currency'
 import { resolveOwnerLanguage } from '@/lib/whatsapp/owner-language'
 
 const HISTORY_LIMIT = 20
@@ -94,15 +98,19 @@ export async function runConfirmationAgent(
   allowAuthorization = false,
   senderUserId?: string | null,
 ): Promise<void> {
-  const reply = async (body: string): Promise<void> => {
-    const wamid = await sendWhatsAppMessage(
-      ownerPhone,
-      { type: 'text', text: { body } },
-      { companyId, purpose: 'bot_reply', billable: true },
-    )
-    await logOutboundMessage(supabase, {
-      companyId, contactPhone: ownerPhone, body, msgType: 'text', waMessageId: wamid, status: 'sent',
-    }).catch(() => undefined)
+  const reply = async (text: string): Promise<void> => {
+    const parts = text.length > 4000 ? splitReply(text, 4000) : [text]
+    for (const body of parts) {
+      const wamid = await sendWhatsAppMessage(
+        ownerPhone,
+        { type: 'text', text: { body } },
+        { companyId, purpose: 'bot_reply', billable: true },
+      )
+      if (!wamid) throw new Error('The WhatsApp review reply was not accepted')
+      await logOutboundMessage(supabase, {
+        companyId, contactPhone: ownerPhone, body, msgType: 'text', waMessageId: wamid, status: 'sent',
+      }).catch(() => undefined)
+    }
   }
   const current = await loadCurrentSession(supabase, companyId, ownerPhone)
   if (!messageId || !sameSession(current, session) || session.state !== 'awaiting_confirm') {
@@ -112,10 +120,48 @@ export async function runConfirmationAgent(
 
   const confirmation = allowAuthorization && estimateReplyAuthorization(userMessage)
   const scope = { session, companyId, ownerPhone, messageId, senderUserId }
+  // Verify the frozen generation against the live database, then repeat the same
+  // comparison under the SQL command lock before any customer-facing effect.
+  async function refreshIfChanged(): Promise<boolean> {
+    const latest = await loadCurrentSession(supabase, companyId, ownerPhone)
+    if (!latest || latest.id !== session.id || !latest.draft_project_id || !latest.draft_estimate_id) return false
+    const { data: valid, error } = await supabase.rpc('whatsapp_review_is_current', {
+      p_company_id: companyId, p_session_id: latest.id, p_review_generation: scope.session.review_generation ?? null,
+    })
+    if (error) throw new Error('Could not verify the reviewed estimate', { cause: error })
+    if (valid) return false
+    const [review, detail, language] = await Promise.all([
+      readEstimateReview(supabase, companyId, latest.draft_project_id, latest.draft_estimate_id),
+      getNumberedEstimate(supabase, latest.draft_estimate_id),
+      resolveOwnerLanguage(supabase, companyId),
+    ])
+    if (!detail || detail.revision !== review.revision) {
+      await reply(STALE_REPLY[language])
+      return true
+    }
+    await reply(buildConfirmMessage(language, {
+      total: formatMoney(detail.total, detail.currencyCode),
+      breakdown: buildNumberedBreakdownLines(detail.sections, detail.currencyCode),
+      reviewNote: buildReviewNote(language, detail.ownerReview ?? null),
+      recipientNote: formatReviewedRecipient(review, language),
+      estimateUrl: `${getCanonicalBaseUrl()}/projects/${latest.draft_project_id}?tab=estimate&estimate=${latest.draft_estimate_id}`,
+    }))
+    const { data: bound, error: bindError } = await supabase.rpc('whatsapp_bind_estimate_review', {
+      p_company_id: companyId, p_phone_number: ownerPhone, p_sender_user_id: senderUserId ?? null,
+      p_session_id: latest.id, p_estimate_id: latest.draft_estimate_id, p_review: review,
+      p_expected_generation: latest.review_generation ?? null,
+    })
+    if (bindError) throw new Error('Could not save the presented estimate revision', { cause: bindError })
+    if (!bound) await reply(STALE_REPLY[language])
+    return true
+  }
+  if (confirmation !== 'cancel' && await refreshIfChanged()) return
   if (confirmation) {
     // A standalone reply authorizes the matching command directly.
     const language = await resolveOwnerLanguage(supabase, companyId)
-    await reply(await runStandaloneConfirmation(scope, supabase, confirmation, language))
+    const result = await runStandaloneConfirmation(scope, supabase, confirmation, language)
+    if (confirmation === 'send' && await refreshIfChanged()) return
+    await reply(result)
     return
   }
   const tools = makeConfirmationTools(scope, supabase)
@@ -198,5 +244,6 @@ Instructions:
     }
   }
 
+  if (await refreshIfChanged()) return
   await reply(responseText ?? RETRY_REPLY[await resolveOwnerLanguage(supabase, companyId)])
 }

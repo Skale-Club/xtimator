@@ -790,6 +790,9 @@ const MUTATION_BOUNDARY_MANIFEST: Coverage[] = [
   ...excepted('lib/actions/admin-whatsapp.ts', 'admin-only', ADMIN_AUTHORITY, ADMIN_REASON, [
     'loadAdminConversationThread',
   ]),
+  ...excepted('lib/actions/admin-whatsapp-replay.ts', 'admin-only', ADMIN_AUTHORITY, ADMIN_REASON, [
+    'replayFailedWhatsAppIngress',
+  ]),
   ...excepted(
     'lib/actions/admin-whatsapp-accounts.ts',
     'admin-only',

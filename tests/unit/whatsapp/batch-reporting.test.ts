@@ -78,6 +78,7 @@ vi.mock('@/lib/whatsapp/ask-details', async (importOriginal) => {
 
 // `estimateRow` controls the finalize estimate re-read (non-vague drives confirm).
 let estimateRow: unknown = null
+let recordingError: { message: string } | null = null
 const sessionInsert = vi.fn().mockResolvedValue({ data: true, error: null })
 
 function makeChainableClient() {
@@ -96,7 +97,7 @@ function makeChainableClient() {
       return { select }
     }
     return {
-      insert: vi.fn().mockResolvedValue({ error: null }),
+      insert: vi.fn().mockResolvedValue({ error: table === 'recordings' ? recordingError : null }),
       update,
       select,
       delete: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }),
@@ -142,6 +143,7 @@ beforeEach(() => {
   sendWhatsAppMessage.mockResolvedValue(undefined)
   downloadWhatsAppMedia.mockResolvedValue(Buffer.from('x'))
   estimateRow = null
+  recordingError = null
 })
 
 afterEach(() => {
@@ -149,6 +151,36 @@ afterEach(() => {
 })
 
 describe('HARD-05: WhatsApp batch isolation + per-message reporting', () => {
+  it('does not generate when the only source failed to persist', async () => {
+    recordingError = { message: 'database write failed' }
+    await invoke({ ...BASE, messages: [{ id: 'lost', type: 'text', text: { body: 'Paint the fence' } }] })
+    expect(generateEstimateForProject).not.toHaveBeenCalled()
+    expect(replyBody()).toMatch(/couldn't process your message/i)
+  })
+
+  it('keeps a caption as scope while reporting that its photo could not be downloaded', async () => {
+    downloadWhatsAppMedia.mockRejectedValueOnce(new Error('media gone'))
+    generateEstimateForProject.mockResolvedValue({ estimateId: 'est-1', language: 'en' })
+    estimateRow = { total: 100, sections: [{ title: 'Work', subtotal: 100, items: [{ id: 'i1' }] }] }
+    await invoke({
+      ...BASE, messages: [{ id: 'm1', type: 'image', image: { id: 'img', mime_type: 'image/jpeg', caption: 'Paint the doors' } }],
+    })
+    expect(generateEstimateForProject).toHaveBeenCalledOnce()
+    expect(replyBody()).toMatch(/photos \(1\)/i)
+  })
+
+  it('reuses the transcript already paid for during routing', async () => {
+    downloadWhatsAppMedia.mockRejectedValueOnce(new Error('media no longer available'))
+    generateEstimateForProject.mockResolvedValue({ estimateId: 'est-1', language: 'en' })
+    estimateRow = { total: 100, sections: [{ title: 'Work', subtotal: 100, items: [{ id: 'i1' }] }] }
+    await invoke({
+      ...BASE, normalizedMedia: { messageId: 'm1', kind: 'audio', text: 'Paint the doors' },
+      messages: [{ id: 'm1', type: 'audio', audio: { id: 'audio', mime_type: 'audio/ogg' } }],
+    })
+    expect(transcribeAudioOR).not.toHaveBeenCalled()
+    expect(generateEstimateForProject).toHaveBeenCalledOnce()
+  })
+
   it('PARTIAL failure (1 of 2 ok:false) — builds estimate + ONE reply noting the dropped item', async () => {
     // One good text + one audio whose download rejects (ok:false). hasUsableInput
     // stays true (the text succeeds), so the graph generates and confirms.

@@ -14,7 +14,9 @@ vi.mock('@/lib/platform-config', () => ({
 }))
 
 import { WhatsAppSendError } from '@/lib/whatsapp/client'
-vi.mock('@/lib/whatsapp/outbound-guard', () => ({ isWhatsAppOutboundBlocked: () => false }))
+const sender = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/whatsapp/account-registry', () => ({ findActiveWhatsAppSender: sender }))
+beforeEach(() => sender.mockResolvedValue({ companyId: 'c1', userId: 'u1' }))
 
 const NO_VIDEO = {
   templateNames: { pt: null, en: null, es: null },

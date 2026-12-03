@@ -138,6 +138,18 @@ describe('lib/notifications/customer-send — sendCustomerMessage()', () => {
     vi.useRealTimers()
   })
 
+  it('rejects a WhatsApp-reviewed destination edited before dispatch', async () => {
+    const permit = await grantPermit('email', 'company-1', 'client-1')
+    mockRequireServiceClient.mockReturnValue(buildServiceClient({ ...FULL_CLIENT, email: 'changed@example.com' }))
+    const result = await sendCustomerMessage({
+      permit, companyId: 'company-1', clientId: 'client-1', businessName: BUSINESS_NAME,
+      triggerSource: 'agentic-whatsapp', reviewedDestination: FULL_CLIENT.email,
+      freeform: { body: 'An estimate' },
+    })
+    expect(result).toEqual({ok: false, channel: 'email', error: 'reviewed_destination_changed', beforeDispatch: true})
+    expect(vi.mocked(sendCustomerEmail)).not.toHaveBeenCalled()
+  })
+
   it('refuses to send a signature receipt after the pinned recipient email changes', async () => {
     const permit = await grantPermit('email', 'company-1', 'client-1')
     mockRequireServiceClient.mockReturnValue(buildServiceClient({ ...FULL_CLIENT, email: 'different@example.com' }))

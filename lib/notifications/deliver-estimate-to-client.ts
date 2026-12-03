@@ -97,18 +97,19 @@ export async function deliverEstimateToClient(params: {
 
   const sent: SendChannel[] = []
   const failed: ChannelOutcome[] = []
-  const channelHistory = new Map<string, string>()
+  const channelHistory = new Map<string, { status: string; client_id: string | null; destination: string | null }>()
   if (command) {
     const { data, error } = await svc.from('whatsapp_estimate_delivery_channels')
-      .select('channel, status').eq('company_id', companyId).eq('estimate_id', estimateId)
+      .select('channel, status, client_id, destination').eq('company_id', companyId).eq('estimate_id', estimateId)
     if (error) throw new Error('Could not read the estimate delivery history', { cause: error })
-    for (const row of data ?? []) channelHistory.set(row.channel, row.status)
+    for (const row of data ?? []) channelHistory.set(row.channel, row)
   }
 
   for (const channel of wanted) {
     const previous = channelHistory.get(channel)
-    if (previous) {
-      if (previous === 'sent') sent.push(channel)
+    const destination = channel === 'email' ? contacts.email! : contacts.phone!
+    if (previous && previous.status !== 'retryable') {
+      if (previous.status === 'sent' && previous.client_id === contacts.clientId && previous.destination === destination) sent.push(channel)
       else failed.push({ channel, ok: false, reason: 'delivery_unverified' })
       continue
     }
@@ -144,6 +145,7 @@ export async function deliverEstimateToClient(params: {
       clientId: contacts.clientId,
       businessName,
       triggerSource: 'agentic-whatsapp',
+      ...(command ? { reviewedDestination: destination } : {}),
       template: {
         eventType: 'estimate.sent',
         vars: { businessName, shareUrl, clientName: contacts.clientName ?? undefined },
@@ -160,10 +162,12 @@ export async function deliverEstimateToClient(params: {
         p_recipient_phone: channel === 'sms' ? contacts.phone : null,
         p_provider_message_id: result.providerMessageId ?? null,
         p_sent: result.ok,
-        p_error: result.ok ? null : (result.error ?? 'Could not verify delivery'),
+        p_error: result.ok ? null : result.beforeDispatch ? `pre_dispatch:${result.error ?? 'unknown'}`
+          : result.confirmedNotSent ? 'provider_rejected' : 'provider_outcome_unverified',
       })
       if (result.ok) sent.push(channel)
-      else failed.push({ channel, ok: false, reason: 'delivery_unverified' })
+      else failed.push({ channel, ok: false, reason: result.beforeDispatch ? (result.error ?? 'pre_dispatch_failed')
+        : result.confirmedNotSent ? 'provider_rejected' : 'delivery_unverified' })
       continue
     }
 
@@ -196,6 +200,12 @@ export async function deliverEstimateToClient(params: {
     }
   }
 
+  if (command) {
+    const retryDelivery = failed.some((row) => row.reason !== 'delivery_unverified')
+    const { error } = await svc.from('whatsapp_estimate_commands').update({ retry_delivery: retryDelivery })
+      .eq('id', command.commandId).eq('attempt_id', command.attemptId).eq('company_id', companyId)
+    if (error) throw new Error('Could not finalize the delivery outcome', { cause: error })
+  }
   if (sent.length === 0) return { status: 'not_delivered', failed }
   if (command) return { status: 'sent', sent, failed }
 

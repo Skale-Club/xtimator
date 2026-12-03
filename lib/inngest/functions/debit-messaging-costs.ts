@@ -20,8 +20,8 @@
  *
  * Claim protocol (safe against two concurrent runs and against a crash):
  *   1. CLAIM: a conditional UPDATE sets debit_batch_id on the company's unclaimed
- *      rows and returns exactly the rows it claimed (the WHERE re-checks under the
- *      row lock, so a concurrent run claims a disjoint set).
+ *      rows and returns their sum and count (the WHERE re-checks under the row
+ *      lock, so a concurrent run claims a disjoint set).
  *   2. DEBIT once, with ledger idempotency key derived from
  *      `messaging:<companyId>:<batchId>` (a retry of the same batch is a no-op).
  *   3. SETTLE: set debited_at on the batch (a batch with any cost debits at least
@@ -44,7 +44,7 @@ export interface DebitMessagingCostsResult {
   debited: number
   /** Batches released because the total rounded to 0 credits (cost keeps accumulating). */
   carriedOver: number
-  /** Batches whose ledger write failed; kept and retried next run. */
+  /** Claims or settlements that failed and will be retried. */
   failed: number
   /** Rows marked debited_at this run. */
   rowsSettled: number
@@ -52,117 +52,79 @@ export interface DebitMessagingCostsResult {
 
 type ServiceClient = ReturnType<typeof requireServiceClient>
 
-type CostRow = { id: string; company_id?: string; debit_batch_id?: string; cost_usd: number | string | null }
-
-const COMPANY_PAGE = 1000
-
-function sumUsd(rows: CostRow[]): number {
-  let total = 0
-  for (const r of rows) {
-    const n = Number(r.cost_usd)
-    if (Number.isFinite(n) && n > 0) total += n
-  }
-  return total
+type DebitBatch = {
+  company_id: string
+  debit_batch_id: string
+  cost_usd: number | string
+  row_count: number
 }
 
 /** Debit one claimed batch and settle its rows. */
-async function settleBatch(
-  svc: ServiceClient,
-  companyId: string,
-  batchId: string,
-  rows: CostRow[],
-  result: DebitMessagingCostsResult
-): Promise<void> {
-  const outcome = await recordMessagingDebit({
-    companyId,
-    realCostUsd: sumUsd(rows),
-    batchId,
-  })
+async function settleBatch(svc: ServiceClient, batch: DebitBatch, result: DebitMessagingCostsResult): Promise<void> {
+  const { company_id: companyId, debit_batch_id: batchId } = batch
+  const realCostUsd = Number(batch.cost_usd)
+  if (!Number.isFinite(realCostUsd) || realCostUsd <= 0) {
+    result.failed += 1
+    return
+  }
 
+  const outcome = await recordMessagingDebit({ companyId, realCostUsd, batchId })
   if (outcome === 'failed') {
-    result.failed += 1 // keep the claim; the recovery pass retries this same batch id
+    result.failed += 1 // keep the claim; recovery retries this same batch id
+    return
+  }
+
+  const { error } = await svc
+    .from('messaging_cost_events')
+    .update(outcome === 'below_minimum' ? { debit_batch_id: null } : { debited_at: new Date().toISOString() })
+    .eq('company_id', companyId)
+    .eq('debit_batch_id', batchId)
+    .is('debited_at', null)
+  if (error) {
+    console.warn('[debit-messaging-costs] settlement update failed')
+    result.failed += 1
     return
   }
 
   if (outcome === 'below_minimum') {
-    // 0 credits (only possible when the config prices nothing): release so the
-    // cost accumulates into a later batch.
-    await svc
-      .from('messaging_cost_events')
-      .update({ debit_batch_id: null })
-      .eq('debit_batch_id', batchId)
-      .is('debited_at', null)
     result.carriedOver += 1
-    return
+  } else {
+    result.debited += 1
+    result.rowsSettled += batch.row_count
   }
-
-  // 'debited' | 'already_applied' | 'not_metered' (absorbed by config) | 'no_cost' | 'byok'
-  await svc
-    .from('messaging_cost_events')
-    .update({ debited_at: new Date().toISOString() })
-    .eq('debit_batch_id', batchId)
-    .is('debited_at', null)
-  result.debited += 1
-  result.rowsSettled += rows.length
 }
 
 export async function runDebitMessagingCosts(): Promise<DebitMessagingCostsResult> {
   const svc = requireServiceClient()
   const result: DebitMessagingCostsResult = { debited: 0, carriedOver: 0, failed: 0, rowsSettled: 0 }
 
-  // 1. Recovery: batches claimed by an earlier run that never got settled.
-  const { data: stale } = await svc
-    .from('messaging_cost_events')
-    .select('id, company_id, debit_batch_id, cost_usd')
-    .not('debit_batch_id', 'is', null)
-    .is('debited_at', null)
-    .limit(COMPANY_PAGE * 5)
-  const byBatch = new Map<string, { companyId: string; rows: CostRow[] }>()
-  for (const r of (stale ?? []) as CostRow[]) {
-    if (!r.debit_batch_id || !r.company_id) continue
-    const entry = byBatch.get(r.debit_batch_id) ?? { companyId: r.company_id, rows: [] }
-    entry.rows.push(r)
-    byBatch.set(r.debit_batch_id, entry)
-  }
-  for (const [batchId, { companyId, rows }] of byBatch) {
-    await settleBatch(svc, companyId, batchId, rows, result)
+  // The database returns one aggregate per batch, so PostgREST never clips the
+  // amount debited while marking a larger set of rows as settled.
+  const { data: stale, error: staleError } = await svc.rpc('pending_messaging_debit_batches')
+  if (staleError) throw new Error('Could not read pending messaging debits')
+  const releasedCompanies = new Set<string>()
+  for (const batch of (stale ?? []) as DebitBatch[]) {
+    const priorCarriedOver = result.carriedOver
+    await settleBatch(svc, batch, result)
+    if (result.carriedOver > priorCarriedOver) releasedCompanies.add(batch.company_id)
   }
 
-  // 2. Companies with debitable rows.
-  const { data: candidates } = await svc
-    .from('messaging_cost_events')
-    .select('company_id')
-    .eq('billable', true)
-    .is('debited_at', null)
-    .is('debit_batch_id', null)
-    .gt('cost_usd', 0)
-    .or('channel.neq.whatsapp,status.eq.delivered')
-    .not('company_id', 'is', null)
-    .limit(COMPANY_PAGE * 5)
-  const companyIds = [
-    ...new Set(((candidates ?? []) as Array<{ company_id: string | null }>).map((r) => r.company_id).filter((c): c is string => !!c)),
-  ]
-
-  for (const companyId of companyIds) {
-    const batchId = randomUUID()
-    // 3. Claim (conditional UPDATE returning exactly what it claimed).
-    const { data: claimed, error } = await svc
-      .from('messaging_cost_events')
-      .update({ debit_batch_id: batchId })
-      .eq('company_id', companyId)
-      .eq('billable', true)
-      .is('debited_at', null)
-      .is('debit_batch_id', null)
-      .gt('cost_usd', 0)
-      .or('channel.neq.whatsapp,status.eq.delivered')
-      .select('id, cost_usd')
+  const { data: companies, error: companiesError } = await svc.rpc('pending_messaging_debit_companies')
+  if (companiesError) throw new Error('Could not read companies with messaging debits')
+  for (const { company_id: companyId } of (companies ?? []) as Array<{ company_id: string }>) {
+    // A recovered batch below the minimum accumulates until the next run.
+    if (releasedCompanies.has(companyId)) continue
+    const { data, error } = await svc.rpc('claim_messaging_debit_batch', {
+      p_company_id: companyId,
+      p_batch_id: randomUUID(),
+    })
     if (error) {
-      console.warn('[debit-messaging-costs] claim failed:', companyId, error.message)
+      console.warn('[debit-messaging-costs] claim failed')
+      result.failed += 1
       continue
     }
-    const rows = (claimed ?? []) as CostRow[]
-    if (rows.length === 0) continue // a concurrent run took them
-    await settleBatch(svc, companyId, batchId, rows, result)
+    const batch = (data as DebitBatch[] | null)?.[0]
+    if (batch) await settleBatch(svc, batch, result)
   }
 
   return result
@@ -173,6 +135,7 @@ export const debitMessagingCostsJob = inngest.createFunction(
     id: 'debit-messaging-costs',
     // Hourly, offset from the credit-lot expiry sweep (minute 0).
     triggers: [{ cron: '10 * * * *' }],
+    concurrency: { limit: 1 },
     retries: 3,
   },
   async ({ step }) => {

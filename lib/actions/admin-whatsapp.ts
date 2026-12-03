@@ -48,10 +48,11 @@ export async function loadAdminConversationThread(
     .select('*')
     .eq('conversation_id', conversationId)
     .gte('created_at', cutoff)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(1000)
   if (messagesError) return { ok: false, error: 'Could not load messages for this conversation.' }
-  const rawMessages = (messages ?? []) as WaMessageRow[]
+  const rawMessages = ((messages ?? []) as WaMessageRow[]).reverse()
 
   // Enrich audio/image messages with fresh 1-hour signed URLs. The DB stores
   // storage paths (not signed URLs) so URLs never stale in the DB.

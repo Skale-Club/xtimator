@@ -380,13 +380,13 @@ describe('WhatsApp inbound media — single-backend proof (R2 configured)', () =
     const putAudioKey = putCalls.find((c) => c.Bucket === 'audio')!.Key
 
     // Reconfigure the service client for the reader leg: same poisoned
-    // storage getter, but now with rows whose media_url holds those exact keys.
+    // storage getter, with the database's newest-first rows and exact keys.
     currentServiceClient = makeServiceClient({
       poisonStorage: true,
       conversationRow: { id: 'conv-1', company_id: COMPANY_ID },
       messagesRows: [
-        { id: 'm-img', conversation_id: 'conv-1', msg_type: 'image', media_url: putImageKey },
         { id: 'm-aud', conversation_id: 'conv-1', msg_type: 'audio', media_url: putAudioKey },
+        { id: 'm-img', conversation_id: 'conv-1', msg_type: 'image', media_url: putImageKey },
       ],
     })
 

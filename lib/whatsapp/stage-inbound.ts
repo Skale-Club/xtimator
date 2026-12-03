@@ -8,12 +8,19 @@ import { rateLimit } from '@/lib/ratelimit'
 import { sendWhatsAppMessage } from '@/lib/whatsapp/client'
 import { unknownSenderReplyText } from '@/lib/whatsapp/unknown-sender-reply'
 import { inboxFieldsFor } from '@/lib/whatsapp/inbox-fields'
-import { logInboundMessage } from '@/lib/whatsapp/conversations'
+import { isWithinReplyWindow, logInboundMessage, whatsappProviderSentAt } from '@/lib/whatsapp/conversations'
 import { welcomeOnFirstContact } from '@/lib/whatsapp/send-welcome'
 import { classifyInboundMessage } from '@/lib/whatsapp/message-policy'
 import { WELCOME_QUICK_REPLY_PAYLOAD } from '@/lib/whatsapp/welcome-template'
+import { isWhatsAppIngressPhoneAllowed, isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 
 export type QueuedPhone = { companyId: string; ownerPhone: string }
+
+function isOptOutMessage(message: WhatsAppMessage): boolean {
+  if (message.type !== 'text') return false
+  const body = message.text?.body?.trim().replace(/[.!?,]+$/, '').toUpperCase()
+  return body === 'STOP' || body === 'UNSUBSCRIBE' || body === 'OPTOUT' || body === 'OPT OUT'
+}
 
 async function replyToUnknownSender(phone: string): Promise<void> {
   const limit = await rateLimit('whatsappUnknownSenderReply', phone)
@@ -36,7 +43,9 @@ async function lazyLinkOwnerSender(phone: string) {
 export async function stageInboundMessage(
   message: WhatsAppMessage,
   value: WhatsAppValue | undefined,
-  { recovering = false }: { recovering?: boolean } = {},
+  { recovering = false, acceptedAt, manualReplay = false }: {
+    recovering?: boolean; acceptedAt?: string; manualReplay?: boolean
+  } = {},
 ): Promise<QueuedPhone | undefined> {
   {
     if (typeof message?.id !== 'string' || !message.id ||
@@ -45,7 +54,11 @@ export async function stageInboundMessage(
       return
     }
     const messageId = message.id  // wamid.* — deduplication key (WA-03)
+    const providerSentAt = whatsappProviderSentAt(message.timestamp)
     const fromPhone = message.from // E.164 without leading +
+    const phone = `+${fromPhone}`
+    const optOut = isOptOutMessage(message)
+    if (!optOut && !isWhatsAppIngressPhoneAllowed(phone)) return
     console.info('[WhatsApp] inbound message received', {
       messageId,
       type: message.type,
@@ -56,7 +69,11 @@ export async function stageInboundMessage(
     const { data: queued, error: queuedError } = await supabase
       .from('whatsapp_ingress_messages').select('company_id, owner_phone').eq('id', messageId).maybeSingle()
     if (queuedError) throw new Error('WhatsApp ingress lookup failed')
-    if (queued) return { companyId: queued.company_id, ownerPhone: queued.owner_phone }
+    if (queued) {
+      return isWhatsAppRolloutRecipientAllowed(queued.owner_phone, queued.company_id)
+        ? { companyId: queued.company_id, ownerPhone: queued.owner_phone }
+        : undefined
+    }
 
     // Route 1 (D-13): admin-provisioned authorized sender — the ONLY owner routing path.
     // The account-registry enforces exactly-one-active-sender-per-phone globally.
@@ -66,7 +83,7 @@ export async function stageInboundMessage(
     // VERIFIED signup phone of exactly one user who belongs to exactly one company.
     // Link it now (covers every existing account with no data migration) and treat
     // the message as Route 1. Ambiguity falls through to Routes 2/3.
-    if (!senderMatch) senderMatch = await lazyLinkOwnerSender(`+${fromPhone}`)
+    if (!senderMatch && !optOut) senderMatch = await lazyLinkOwnerSender(phone)
 
     let resolvedCompanyId: string | null = senderMatch?.companyId ?? null
     let resolvedOwnerPhone: string | null = null
@@ -74,6 +91,7 @@ export async function stageInboundMessage(
     // Whether this message came from a registered owner (Route 1). Only owners get
     // the first-contact welcome — Routes 2-3 are fallbacks / client contacts.
     const resolvedViaOwner = Boolean(senderMatch?.companyId)
+    if (optOut && !resolvedViaOwner && !isWhatsAppIngressPhoneAllowed(phone)) return
 
     // When Route 1 matches, capture the owner_phone for conversation scoping
     if (senderMatch) resolvedOwnerPhone = `+${fromPhone}`
@@ -118,16 +136,29 @@ export async function stageInboundMessage(
       console.warn('[WhatsApp] unknown inbound sender; no company resolved', {
         fromLast4: fromPhone.slice(-4),
       })
-      await replyToUnknownSender(fromPhone)
+      if (!manualReplay && !isOptOutMessage(message) && isWhatsAppRolloutRecipientAllowed(phone)) await replyToUnknownSender(fromPhone)
       return
     }
+    if (!optOut && !isWhatsAppRolloutRecipientAllowed(phone, resolvedCompanyId)) return
     const demoBlocked = await assertCompanyWritable(resolvedCompanyId)
     if (demoBlocked) return
+
+    // Consent controls take precedence over both traffic limits and the agent.
+    // Do not send the onboarding sequence in response to an opt-out.
+    if (optOut && resolvedUserId) {
+      const { error } = await supabase.rpc('apply_whatsapp_owner_opt_out', {
+        p_company_id: resolvedCompanyId,
+        p_user_id: resolvedUserId,
+        p_phone: phone,
+        p_provider_sent_at: providerSentAt ?? acceptedAt ?? new Date().toISOString(),
+      })
+      if (error) throw new Error('WhatsApp opt-out persistence failed')
+    }
 
     // Durable owner recovery must not discard accepted work because earlier
     // attempts already consumed the admission counters. Only the inbox worker
     // can supply recovery, based on the claimed row's recorded attempt count.
-    if (!recovering || !resolvedViaOwner) {
+    if (!optOut && (!recovering || !resolvedViaOwner)) {
       const hourly = await rateLimit('whatsappPerHour', fromPhone)
       if (!hourly.allowed) {
         console.warn('[WhatsApp] rate limit hit (hour):', fromPhone.slice(-4), hourly)
@@ -165,11 +196,14 @@ export async function stageInboundMessage(
         body,
         msgType,
         waMessageId: messageId,
+        providerSentAt,
       })
     } catch (logErr) {
       console.error('[WhatsApp] inbox logInboundMessage error:', logErr)
       throw new Error('WhatsApp conversation persistence failed')
     }
+
+    if (optOut) return
 
     // First-contact welcome (owners only). Atomic claim ensures it's sent once,
     // even across rapid back-to-back messages. Sent before processing so the
@@ -178,7 +212,9 @@ export async function stageInboundMessage(
       try {
         // Localized internally (companies.default_estimate_language cascade),
         // resolved only after the atomic claim is won — no select on repeat messages.
-        await welcomeOnFirstContact(supabase, resolvedCompanyId, `+${fromPhone}`)
+        if (isWithinReplyWindow(providerSentAt)) {
+          await welcomeOnFirstContact(supabase, resolvedCompanyId, phone, resolvedUserId)
+        }
       } catch (welcomeErr) {
         console.error('[WhatsApp] first-contact welcome error:', welcomeErr)
       }

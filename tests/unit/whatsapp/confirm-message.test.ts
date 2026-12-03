@@ -81,6 +81,19 @@ describe('buildConfirmMessage — localized confirmation frame', () => {
     // Ends on the edit hint, not a dangling blank line + empty note.
     expect(body.endsWith('remove item 2.3".')).toBe(true)
   })
+
+  it.each(['en', 'pt', 'es'] as const)('keeps the total, review and link in a bounded long quote (%s)', (language) => {
+    const estimateUrl = 'https://xtimator.com/projects/a?tab=estimate'
+    const body = buildConfirmMessage(language, {
+      total: '$8,000.00', breakdown: '1.1 Prepare, prime and paint the designated room\n'.repeat(150),
+      reviewNote: 'Outstanding review question', estimateUrl,
+    })
+    expect(body.length).toBeLessThanOrEqual(4096)
+    expect(body).toContain('$8,000.00')
+    expect(body).toContain('Outstanding review question')
+    expect(body).toContain(estimateUrl)
+    expect(body).toContain('*send*')
+  })
 })
 
 describe('buildDroppedNote — localized partial-success note', () => {

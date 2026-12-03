@@ -211,6 +211,7 @@ export async function importApprovedTemplate(input: {
   if (!accessToken || !wabaId) {
     return { ok: false, error: 'Configure the Meta access token and business account ID in Integrations first.' }
   }
+  const observedAt = new Date().toISOString()
   const result = await findMetaTemplateByName(wabaId, accessToken, name, language)
   if (!result.ok) return { ok: false, error: result.error }
   if (mapMetaEventToStatus(result.result.status) !== 'approved') {
@@ -233,16 +234,19 @@ export async function importApprovedTemplate(input: {
     event_type: event,
     meta_template_id: result.result.id,
     status: 'approved',
+    meta_status_at: observedAt,
     rejection_reason: null,
     variables_schema: parsed.params,
     quick_reply_count: parsed.quickReplyCount,
     body_text: parsed.bodyText,
     updated_at: new Date().toISOString(),
   }
-  const { error } = existing
+  const saveResult = existing
     ? await svc.from(TABLE).update(template).eq('id', existing.id)
-    : await svc.from(TABLE).insert({ ...template, created_by: admin.userId })
-  if (error) return { ok: false, error: 'Could not save the approved template in the registry.' }
+      .or(`meta_status_at.is.null,meta_status_at.lt.${observedAt}`)
+      .select('id').maybeSingle()
+    : await svc.from(TABLE).insert({ ...template, created_by: admin.userId }).select('id').maybeSingle()
+  if (saveResult.error || !saveResult.data) return { ok: false, error: 'Could not save the approved template in the registry.' }
   return { ok: true }
 }
 
@@ -356,6 +360,7 @@ export async function checkTemplateStatus(
       return { ok: false, error: 'Configure the Meta access token and business account ID in Integrations first.' }
     }
 
+    const observedAt = new Date().toISOString()
     const result = await findMetaTemplateByName(wabaId, accessToken, template.template_name, template.language_code)
     if (!result.ok) {
       return { ok: false, error: `Meta status check failed ${result.status}: ${result.error}` }
@@ -369,6 +374,7 @@ export async function checkTemplateStatus(
     const patch: Record<string, unknown> = {
       meta_template_id: result.result.id,
       status,
+      meta_status_at: observedAt,
       rejection_reason: rejectionReason,
       updated_at: new Date().toISOString(),
     }
@@ -380,8 +386,10 @@ export async function checkTemplateStatus(
       patch.variables_schema = []
       patch.quick_reply_count = 0
     }
-    const { error: saveError } = await svc.from(TABLE).update(patch).eq('id', id)
-    if (saveError) return { ok: false, error: 'Could not save the status in the template registry.' }
+    const { data: saved, error: saveError } = await svc.from(TABLE).update(patch).eq('id', id)
+      .or(`meta_status_at.is.null,meta_status_at.lt.${observedAt}`)
+      .select('id').maybeSingle()
+    if (saveError || !saved) return { ok: false, error: 'Could not save the status in the template registry.' }
 
     return { ok: true, status, rejectionReason }
   } catch (err) {

@@ -25,6 +25,7 @@ import { debitWhatsAppEstimate, waGenerationAttemptId } from '@/lib/whatsapp/cre
 import { isWhatsAppJobAuthorized } from '@/lib/whatsapp/job-authority'
 import { policyReplyText } from '@/lib/whatsapp/message-policy'
 import { resolveOwnerLanguage } from '@/lib/whatsapp/owner-language'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 
 // Last-line-of-defense reply. Sent when the estimate graph (or anything around it)
 // throws so the owner is NEVER left with read+typing and total silence — the
@@ -73,6 +74,7 @@ export const whatsAppProcessJob = inngest.createFunction(
       const payload = (event as { data?: { event?: { data?: WhatsAppProcessPayload } } })
         .data?.event?.data
       if (!payload?.ownerPhone) return
+      if (!isWhatsAppRolloutRecipientAllowed(payload.ownerPhone, payload.companyId)) return
       const denied = await assertCompanyWritable(payload.companyId)
       if (denied) return
       if (!await isWhatsAppJobAuthorized(payload.companyId, payload.ownerPhone, payload.senderUserId)) return
@@ -85,6 +87,9 @@ export const whatsAppProcessJob = inngest.createFunction(
       messages: WhatsAppMessage[]
     }
     const { companyId, projectId, ownerPhone, messages } = data
+    if (!isWhatsAppRolloutRecipientAllowed(ownerPhone, companyId)) {
+      return { skipped: true, reason: 'rollout_restricted' as const }
+    }
     const denied = await assertCompanyWritable(companyId)
     if (denied) return { skipped: true, reason: 'demo_readonly' as const }
     if (!await isWhatsAppJobAuthorized(companyId, ownerPhone, data.senderUserId)) {
@@ -100,16 +105,11 @@ export const whatsAppProcessJob = inngest.createFunction(
     // This step stays outside the graph so it fires before the graph starts.
     await step.run('refresh-typing', async () => {
       const lastMsgId = messages[messages.length - 1]?.id
-      if (lastMsgId) await sendTypingIndicator(lastMsgId).catch(() => undefined)
+      if (lastMsgId) await sendTypingIndicator(lastMsgId, { phone: ownerPhone, companyId }).catch(() => undefined)
     })
 
-    // All media processing + estimate generation + confirmation reply run inside
-    // the LangGraph StateGraph. Fan-out is parallel (one processMessage branch per
-    // inbound message); graph handles the full supervisor → gather → generate →
-    // vagueness-check → send flow.
-    // Phase 2a: one generation attempt per batch. Derived from the (event-idempotent)
-    // batchKey, so an Inngest retry reuses the same attempt and the same
-    // `${attemptId}:debit:estimate` key.
+    // Ingest and generate before the reply step. The stable batch identity
+    // correlates the saved generation, credit debit and outbound reservation.
     const attemptId = waGenerationAttemptId(
       data.batchKey || `${projectId}:${messages.map((m) => m.id).join(',')}`
     )
@@ -131,10 +131,12 @@ export const whatsAppProcessJob = inngest.createFunction(
         isVague: undefined,
         requestedAt,
         attemptId,
+        normalizedMedia: data.normalizedMedia,
+        deferDelivery: true,
       })
 
       // OBS-03: flush Langfuse spans before step.run returns (Pitfall 3 — serverless suspension).
-      // Telemetry cannot replay a completed generation or its owner reply.
+      // Telemetry failure cannot replay a committed generation.
       await langfuseProcessor?.forceFlush().catch(() => undefined)
 
       return result
@@ -153,6 +155,11 @@ export const whatsAppProcessJob = inngest.createFunction(
       })
     }
 
+    await step.run('deliver-estimate-reply', async () => {
+      if (!await isWhatsAppJobAuthorized(companyId, ownerPhone, data.senderUserId)) return
+      const { buildEstimateGraph } = await import('@/lib/whatsapp/estimate-graph')
+      await buildEstimateGraph().deliver(result, { ownerPhone, senderUserId: data.senderUserId, attemptId })
+    })
     return result
   }
 )
@@ -176,6 +183,7 @@ export const whatsAppIntentRouterJob = inngest.createFunction(
     onFailure: async ({ event }) => {
       const payload = (event as { data?: { event?: { data?: WhatsAppIntentPayload } } }).data?.event?.data
       if (!payload?.ownerPhone || await assertCompanyWritable(payload.companyId)) return
+      if (!isWhatsAppRolloutRecipientAllowed(payload.ownerPhone, payload.companyId)) return
       if (!await isWhatsAppJobAuthorized(payload.companyId, payload.ownerPhone, payload.senderUserId)) return
       await sendFallbackReply(payload.ownerPhone, payload.companyId)
     },
@@ -186,6 +194,9 @@ export const whatsAppIntentRouterJob = inngest.createFunction(
       message: WhatsAppMessage
     }
     const { companyId, ownerPhone, fromPhone, message, session } = data
+    if (!isWhatsAppRolloutRecipientAllowed(ownerPhone, companyId)) {
+      return { skipped: true, reason: 'rollout_restricted' as const }
+    }
     const denied = await assertCompanyWritable(companyId)
     if (denied) return { skipped: true, reason: 'demo_readonly' as const }
     if (!await isWhatsAppJobAuthorized(companyId, ownerPhone, data.senderUserId)) {
@@ -194,7 +205,7 @@ export const whatsAppIntentRouterJob = inngest.createFunction(
 
     // Refresh typing indicator before the (slower) classify work — best-effort.
     await step.run('refresh-typing', async () => {
-      if (message?.id) await sendTypingIndicator(message.id).catch(() => undefined)
+      if (message?.id) await sendTypingIndicator(message.id, { phone: ownerPhone, companyId }).catch(() => undefined)
     })
 
     return await step.run('route-intent', async () => {
@@ -204,6 +215,7 @@ export const whatsAppIntentRouterJob = inngest.createFunction(
         companyId,
         ownerPhone,
         fromPhone,
+        messages: data.messages as WhatsAppMessage[] | undefined,
         message,
         session,
         senderUserId: data.senderUserId,

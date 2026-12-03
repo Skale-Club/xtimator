@@ -4,12 +4,12 @@ vi.mock('@/lib/platform-config', () => ({
   getWhatsAppPlatformConfig: vi.fn(async () => ({ accessToken: 'tok', phoneNumberId: 'pn-1' })),
 }))
 vi.mock('@/lib/whatsapp/outbound-guard', () => ({
-  isWhatsAppOutboundBlocked: () => false,
+  isWhatsAppRolloutRecipientAllowed: () => true,
   logOutboundBlocked: vi.fn(),
 }))
 vi.mock('@/lib/billing/messaging-events', () => ({
   marketFromPhone: () => 'US',
-  recordMessagingEvent: vi.fn(),
+  recordMessagingEvent: vi.fn().mockResolvedValue(true),
   resolveBillable: () => true,
 }))
 

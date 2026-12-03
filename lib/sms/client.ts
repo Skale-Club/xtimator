@@ -23,6 +23,7 @@ export interface SendSmsResult {
   ok: boolean
   sid?: string
   error?: string
+  confirmedNotSent?: true
   deliveryFailure?: 'permanent' | 'retryable' | 'ambiguous'
 }
 
@@ -140,11 +141,19 @@ export async function sendSms(to: string, body: string, meta?: MessagingMeta): P
 export async function sendCustomerSms(
   to: string,
   body: string,
-  meta?: MessagingMeta
+  meta?: MessagingMeta,
+  classifyRejection = false,
 ): Promise<SendSmsResult> {
-  const twilio = await getTwilioCustomerMessagingConfig()
+  const rejected = classifyRejection ? { confirmedNotSent: true as const } : {}
+  let twilio
+  try {
+    twilio = await getTwilioCustomerMessagingConfig()
+  } catch (error) {
+    if (!classifyRejection) throw error
+    return { ok: false, error: 'messaging_service_lookup_failed', ...rejected }
+  }
   if (!twilio) {
-    return { ok: false, error: 'messaging_service_unconfigured' }
+    return { ok: false, error: 'messaging_service_unconfigured', ...rejected }
   }
 
   try {
@@ -174,7 +183,9 @@ export async function sendCustomerSms(
     }
 
     if (!res.ok) {
-      return { ok: false, error: data.message ?? `twilio_${res.status}` }
+      return { ok: false, error: data.message ?? `twilio_${res.status}`,
+        ...([400, 401, 403, 404, 422, 429].includes(res.status) ? rejected : {}),
+      }
     }
     await recordSmsCost(to, body, data, meta ?? { companyId: null, purpose: 'unclassified', billable: false })
     return { ok: true, sid: data.sid }

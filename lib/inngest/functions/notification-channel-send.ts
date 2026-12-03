@@ -8,7 +8,7 @@ import {
   normalizeWhatsAppPhone,
   revalidateWhatsAppSender,
 } from '@/lib/whatsapp/account-registry'
-import { isWhatsAppOutboundBlocked } from '@/lib/whatsapp/outbound-guard'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 import { sendSms } from '@/lib/sms/client'
 import { EVENT_CATEGORIES, type EventType } from '@/lib/notifications/event-types'
 import { resolveChannels } from '@/lib/notifications/preferences'
@@ -126,7 +126,7 @@ export const notificationChannelSend = inngest.createFunction(
         if (prior) return prior
       }
 
-      if (channel === 'whatsapp' && isWhatsAppOutboundBlocked()) {
+      if (channel === 'whatsapp' && !isWhatsAppRolloutRecipientAllowed(to, data.companyId)) {
         return { ok: true, channel, skipped: 'outbound_blocked' }
       }
 

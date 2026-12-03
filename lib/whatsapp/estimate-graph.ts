@@ -35,8 +35,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { WhatsAppMessage } from '@/lib/whatsapp/types'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { buildEstimateGraph as buildSharedEstimateGraph } from '@/lib/estimate/graph'
-import { makeWhatsAppAdapter } from '@/lib/estimate/adapters/whatsapp'
+import { makeWhatsAppAdapter, type WhatsAppReplyState } from '@/lib/estimate/adapters/whatsapp'
 import { CallbackHandler } from '@langfuse/langchain'
+import { sendEstimateReply } from '@/lib/whatsapp/estimate-reply'
 
 /** WhatsApp-superset initial state the existing callers/tests pass to invoke. */
 interface WhatsAppInitialState {
@@ -65,6 +66,8 @@ interface WhatsAppInitialState {
    * can debit it once. Absent = uncorrelated cost rows, exactly as before.
    */
   attemptId?: string
+  normalizedMedia?: { messageId: string; kind: 'audio' | 'photo'; text: string }
+  deferDelivery?: boolean
 }
 
 /**
@@ -84,8 +87,12 @@ export function buildEstimateGraph() {
         ownerPhone: initial.ownerPhone,
         senderUserId: initial.senderUserId,
         messages: initial.messages ?? [],
+        normalizedMedia: initial.normalizedMedia,
+        recoverSources: initial.deferDelivery,
       })
-      const graph = buildSharedEstimateGraph(adapter)
+      const graph = buildSharedEstimateGraph(initial.deferDelivery ? {
+        ...adapter, finalize: async () => ({}), onError: async () => ({}),
+      } : adapter)
 
       // OBS-01: unified Langfuse trace per WhatsApp estimate run.
       // Safe-metadata rule v4.2: only project/company IDs allowed — no sensitive data.
@@ -113,9 +120,22 @@ export function buildEstimateGraph() {
           // the finalize TTL is replay-safe (derived, not re-minted on replay).
           requestedAt: initial.requestedAt,
           attemptId: initial.attemptId,
+          createdByUserId: initial.senderUserId ?? undefined,
         },
         { callbacks: [handler] }
       )
+    },
+    async deliver(result: WhatsAppReplyState, input: { ownerPhone: string; senderUserId?: string | null; attemptId: string }) {
+      const supabase = requireServiceClient()
+      const { companyId, projectId } = result
+      const { ownerPhone, senderUserId, attemptId } = input
+      const adapter = makeWhatsAppAdapter({
+        companyId, supabase, ownerPhone, senderUserId,
+        sendReply: (body, revisionEvidence) => sendEstimateReply(supabase, {
+          attemptId, companyId, projectId, ownerPhone, body, revisionEvidence,
+        }),
+      })
+      await (result.failure ? adapter.onError(result) : adapter.finalize(result))
     },
   }
 }

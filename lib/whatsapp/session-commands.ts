@@ -7,6 +7,8 @@ export type Session = {
   state: string
   draft_project_id: string | null
   draft_estimate_id: string | null
+  reviewed_at?: string | null
+  review_generation?: string | null
 }
 
 export type CommandScope = {
@@ -23,7 +25,7 @@ export type CommandClaim = {
 }
 
 export class SessionCommandError extends Error {
-  constructor(readonly reason: 'stale' | 'busy' | 'replayed' | 'answered' | 'already_sent' | 'changed') {
+  constructor(readonly reason: 'stale' | 'busy' | 'replayed' | 'answered' | 'already_sent' | 'changed' | 'ambiguous_contact') {
     super(reason)
   }
 }
@@ -34,6 +36,7 @@ export const SESSION_COMMAND_ERROR_MESSAGES = {
   replayed: 'This message has already been processed. Send a new message to make another change.',
   answered: "The client already answered this estimate, so it can't be changed anymore. For new or changed work, create a change order in the app.",
   already_sent: 'This estimate has already been sent. Open it in the app to review its delivery history.',
+  ambiguous_contact: 'This phone number belongs to a different or ambiguous customer. Check the contact in the app or provide a different phone before sending.',
   changed: 'The estimate changed while I was editing it. Check the latest line items before trying again.',
 } as const
 
@@ -43,7 +46,7 @@ export async function loadCurrentSession(
   ownerPhone: string,
 ): Promise<Session | null> {
   const { data, error } = await supabase.from('whatsapp_sessions')
-    .select('id, state, draft_project_id, draft_estimate_id')
+    .select('id, state, draft_project_id, draft_estimate_id, review_generation, reviewed_at')
     .eq('company_id', companyId)
     .eq('phone_number', ownerPhone)
     .gt('expires_at', new Date().toISOString())
@@ -71,6 +74,46 @@ export function estimateReplyAuthorization(text: string): 'send' | 'cancel' | nu
   return null
 }
 
+/** A database snapshot of exactly what is being reviewed, including ordered stable IDs. */
+export type EstimateReview = {
+  revision: string
+  clientId: string | null
+  name: string | null
+  email: string | null
+  phone: string | null
+  sections: Array<{ id: string; items: string[] }>
+}
+
+export async function readEstimateReview(supabase: SupabaseClient, companyId: string, projectId: string, estimateId: string): Promise<EstimateReview> {
+  const { data, error } = await supabase.rpc('whatsapp_estimate_review', {
+    p_company_id: companyId, p_project_id: projectId, p_estimate_id: estimateId,
+  })
+  if (error || !data?.revision) throw new Error('Could not load the estimate review', { cause: error })
+  return data as EstimateReview
+}
+
+export function formatReviewedRecipient(review: EstimateReview, language: 'en' | 'pt' | 'es'): string {
+  const emailParts = review.email?.match(/^([^@])[^@]*(@[^@]+)$/u)
+  const email = emailParts ? `${emailParts[1]}•••${emailParts[2]}` : review.email ? '•••' : null
+  const phone = review.phone ? `•••${review.phone.slice(-4)}` : null
+  const channels = [email, phone && `SMS ${phone}`].filter(Boolean).join(' / ')
+  if (!channels) return { en: 'No delivery contact on file.', pt: 'Nenhum contato de entrega cadastrado.', es: 'No hay contacto de entrega registrado.' }[language]
+  return `${{ en: 'Recipient', pt: 'Destinatário', es: 'Destinatario' }[language]}: ${review.name ?? ''} (${channels})`
+}
+
+export function isRetryDeliveryReply(text: string): boolean {
+  return /^(retry delivery|tentar envio novamente|reintentar env[ií]o)[.!]?$/iu.test(text.trim())
+}
+
+export async function resumePartialDelivery(supabase: SupabaseClient, companyId: string, ownerPhone: string, senderUserId?: string | null): Promise<Session | null> {
+  if (senderUserId === undefined) return null
+  const { data, error } = await supabase.rpc('whatsapp_resume_partial_delivery', {
+    p_company_id: companyId, p_phone_number: ownerPhone, p_sender_user_id: senderUserId,
+  })
+  if (error) throw new Error('Could not recover the partial delivery', { cause: error })
+  return data as Session | null
+}
+
 export async function openEstimateSession(supabase: SupabaseClient, input: {
   companyId: string
   ownerPhone: string
@@ -80,6 +123,7 @@ export async function openEstimateSession(supabase: SupabaseClient, input: {
   state: 'awaiting_confirm' | 'awaiting_details'
   requestedAt: string
   expiresAt: string
+  review?: EstimateReview | null
 }): Promise<boolean> {
   const { data, error } = await supabase.rpc('whatsapp_open_estimate_session', {
     p_company_id: input.companyId,
@@ -90,6 +134,7 @@ export async function openEstimateSession(supabase: SupabaseClient, input: {
     p_state: input.state,
     p_requested_at: input.requestedAt,
     p_expires_at: input.expiresAt,
+    p_review: input.review ?? null,
   })
   if (error || typeof data !== 'boolean') {
     throw new Error('Could not open the WhatsApp estimate session', { cause: error })
@@ -122,6 +167,7 @@ export async function withSessionCommand<T>(
     p_estimate_id: session.draft_estimate_id,
     p_message_id: messageId,
     p_command_kind: kind,
+    p_review_generation: session.review_generation ?? null,
     p_command_key: commandKey,
     p_attempt_id: attemptId,
   })
@@ -159,6 +205,7 @@ export async function runClaimedCommandRpc(
   if (error?.message === 'whatsapp_estimate_session_stale') throw new SessionCommandError('stale')
   if (error?.message === 'whatsapp_estimate_answered') throw new SessionCommandError('answered')
   if (error?.message === 'whatsapp_estimate_already_sent') throw new SessionCommandError('already_sent')
+  if (error?.message === 'ambiguous_whatsapp_estimate_contact') throw new SessionCommandError('ambiguous_contact')
   if (error?.message === 'whatsapp_estimate_changed') throw new SessionCommandError('changed')
   if (error) throw new Error('Could not complete the WhatsApp estimate command', { cause: error })
   return data

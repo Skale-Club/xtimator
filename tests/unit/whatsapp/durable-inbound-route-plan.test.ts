@@ -137,17 +137,31 @@ describe('planDurableInboundRoute confirmation cutoff', () => {
       .resolves.toMatchObject({ kind: 'intent', session: { id: 'current-estimate' } })
   })
 
-  it.each([
-    { change: 'regenerated', createdAt: AFTER_REPLY, updatedAt: AFTER_REPLY },
-    { change: 'edited', createdAt: BEFORE_REPLY, updatedAt: AFTER_REPLY },
-  ])('does not bind a delayed YES to a $change estimate under an older session', async ({ createdAt, updatedAt }) => {
+  it('does not bind a delayed YES to a newly regenerated version', async () => {
     const earlier = estimateSession('older-session', BEFORE_REPLY)
     const svc = database({
       whatsapp_sessions: [earlier],
-      estimates: [estimateVersion(earlier, createdAt, updatedAt)],
+      estimates: [estimateVersion(earlier, AFTER_REPLY, AFTER_REPLY)],
     })
 
     await expect(planDurableInboundRoute([signedReply(FIRST_REPLY)], COMPANY, PHONE, svc))
+      .resolves.toEqual({ kind: 'intent', session: null, pendingSendId: null })
+  })
+
+  it('routes an old reply to the existing session without binding it to a newer review', async () => {
+    const earlier = estimateSession('older-session', BEFORE_REPLY)
+    const svc = database({
+      whatsapp_sessions: [{ ...earlier, review_generation: 'fresh-review', reviewed_at: AFTER_REPLY }],
+      estimates: [estimateVersion(earlier, BEFORE_REPLY, AFTER_REPLY)],
+    })
+    await expect(planDurableInboundRoute([signedReply(FIRST_REPLY)], COMPANY, PHONE, svc))
+      .resolves.toMatchObject({ kind: 'intent', session: { id: earlier.id, review_generation: null } })
+  })
+
+  it('classifies two text questions before creating an estimate', async () => {
+    const first = { ...signedReply(FIRST_REPLY), text: { body: 'Which quotes are open?' } }
+    const second = { ...signedReply(NOW), text: { body: 'Which have been paid?' } }
+    await expect(planDurableInboundRoute([first, second], COMPANY, PHONE, database({})))
       .resolves.toEqual({ kind: 'intent', session: null, pendingSendId: null })
   })
 

@@ -19,6 +19,7 @@
  * 'use server' file, so none of these functions is exposed as a public action.
  */
 import 'server-only'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { requireDataServiceClient } from '@/lib/supabase/data-service'
 import { normalizeWhatsAppPhone } from '@/lib/whatsapp/account-registry'
@@ -99,6 +100,7 @@ export async function ensureWhatsAppSenderForUser(
     if (!userId || !companyId) return { status: 'error' }
     const phone = await readVerifiedPhone(userId)
     if (!phone) return { status: 'no_verified_phone' }
+    if (!isWhatsAppRolloutRecipientAllowed(phone, companyId)) return { status: 'blocked', phoneE164: phone }
 
     const svc = requireServiceClient()
 

@@ -98,6 +98,7 @@ export interface WhatsAppChange {
 
 export interface WhatsAppEntry {
   id: string
+  time?: number
   changes: WhatsAppChange[]
 }
 

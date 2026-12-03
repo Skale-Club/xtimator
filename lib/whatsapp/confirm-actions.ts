@@ -90,6 +90,7 @@ export function formatEstimateContext(ctx: EstimateContext | null): string {
 export type SendResult = {
   shareUrl: string
   outcome: 'sent' | 'no_contact' | 'not_delivered' | 'unverified'
+  retryDelivery?: boolean
   deliveredToClient: boolean
   /** Channels actually used, e.g. ['email', 'sms']. */
   channels: SendChannel[]
@@ -141,6 +142,7 @@ export async function actionSend(
     const outcome = delivery.status === 'sent' ? 'sent'
       : failures.some((failure) => failure.reason === 'delivery_unverified') ? 'unverified' : 'not_delivered'
     return {
+      ...(failures.some((f) => f.reason !== 'delivery_unverified') ? { retryDelivery: true } : {}),
       shareUrl, outcome, deliveredToClient: delivery.status === 'sent',
       channels: delivery.status === 'sent' ? delivery.sent : [],
       clientName: contacts.clientName, problems: failures.map((failure) => describeFailure(failure, language)),
@@ -219,10 +221,15 @@ export async function actionRegenerate(
   supabase: SupabaseClient,
 ): Promise<RegenerateResult> {
   return withSessionCommand(supabase, scope, 'regenerate', null, async (command) => {
-    const result = await generateEstimateForProject(scope.companyId, scope.session.draft_project_id!, {
+    const { waGenerationAttemptId, debitWhatsAppEstimate } = await import('@/lib/whatsapp/credits')
+    const attemptId = waGenerationAttemptId(`regenerate:${command.commandId}`)
+    const projectId = scope.session.draft_project_id!
+    const result = await generateEstimateForProject(scope.companyId, projectId, {
+      costContext: { attemptId, companyId: scope.companyId, projectId },
       channel: 'whatsapp',
       whatsappRegeneration: { ...command, previousEstimateId: scope.session.draft_estimate_id! },
     })
+    await debitWhatsAppEstimate({ companyId: scope.companyId, attemptId })
     const context = await actionGetEstimateContext(supabase, result.estimateId, scope.companyId)
     return { newEstimateId: result.estimateId, context }
   })

@@ -23,6 +23,8 @@ import { logOutboundMessage } from '@/lib/whatsapp/conversations'
 import { getWhatsAppPlatformConfig, getWhatsAppWelcomeConfig } from '@/lib/platform-config'
 import { type EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { resolveOwnerLanguage } from '@/lib/whatsapp/owner-language'
+import { findActiveWhatsAppSender } from '@/lib/whatsapp/account-registry'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 
 type WelcomeCopy = {
   intro: string
@@ -91,7 +93,8 @@ export async function resolveWelcomeLanguage(
 export async function welcomeOnFirstContact(
   serviceClient: SupabaseClient,
   companyId: string,
-  toPhone: string
+  toPhone: string,
+  expectedUserId?: string | null,
 ): Promise<boolean> {
   if (isWhatsAppOutboundBlocked()) return false
   const token = randomUUID()
@@ -121,6 +124,9 @@ export async function welcomeOnFirstContact(
     const messages = buildWelcomeSequence(language, videoUrl)
 
     for (let index = lease.next_step; index < messages.length; index++) {
+      if (!isWhatsAppRolloutRecipientAllowed(toPhone, companyId)) return false
+      const sender = await findActiveWhatsAppSender(toPhone, { throwOnError: true })
+      if (sender?.companyId !== companyId || (expectedUserId !== undefined && sender.userId !== expectedUserId)) return false
       const body = messages[index]
       const { data: sendSlot, error: slotError } = await serviceClient
         .from('whatsapp_company_configs')

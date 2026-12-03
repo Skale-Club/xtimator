@@ -16,6 +16,11 @@ const base = {
   metaAccessConfigured: true,
   metaPhoneConfigured: true,
   metaBusinessConfigured: true,
+  webhookVerificationConfigured: true,
+  webhookSignatureConfigured: true,
+  rollout: 'public' as const,
+  pilotRecipientCount: 0,
+  providerWebhook: { status: 'verified' as const, checkedAt: null },
   displayNumber: '+15551234567',
   welcomeTemplateNames: { en: 'owner_welcome_start', pt: 'owner_welcome_start', es: 'owner_welcome_start' },
 }

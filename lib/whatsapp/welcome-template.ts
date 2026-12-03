@@ -28,6 +28,7 @@ import { resolveWelcomeLanguage } from '@/lib/whatsapp/send-welcome'
 import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { templateLanguageCode } from '@/lib/notifications/whatsapp-registry'
 import { revalidateWhatsAppSender } from '@/lib/whatsapp/account-registry'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 
 export const WELCOME_QUICK_REPLY_PAYLOAD = 'xtimator_welcome_start'
 export type WelcomeTemplateResult =
@@ -107,7 +108,8 @@ export async function sendWelcomeTemplate(
     if (isWhatsAppOutboundBlocked()) return 'send_failed'
     const platform = await getWhatsAppPlatformConfig()
     if (!platform.accessToken || !platform.phoneNumberId) return 'error'
-    if (!await revalidateWhatsAppSender({ companyId, userId, phoneE164 })) return 'no_sender'
+    if (!isWhatsAppRolloutRecipientAllowed(phoneE164, companyId) ||
+        !await revalidateWhatsAppSender({ companyId, userId, phoneE164 })) return 'no_sender'
     if (!(await getUserPreferences(userId))?.whatsapp_opt_in_at) return 'no_consent'
 
     const now = new Date()

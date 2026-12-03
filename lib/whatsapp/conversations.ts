@@ -56,16 +56,17 @@ export function toE164(phone: string): string {
 /** True when free-text replies are still allowed (within 24h of the last inbound message). */
 export function isWithinReplyWindow(lastInboundAt: string | null): boolean {
   if (!lastInboundAt) return false
-  return Date.now() - new Date(lastInboundAt).getTime() < REPLY_WINDOW_MS
+  const age = Date.now() - new Date(lastInboundAt).getTime()
+  return age >= 0 && age < REPLY_WINDOW_MS
 }
 
-/** Short preview string for the conversation list. */
-function previewOf(body: string | null | undefined, type: WaMsgType): string {
-  if (type === 'image') return '📷 Photo'
-  if (type === 'audio') return '🎤 Voice message'
-  if (type === 'document') return '📄 Document'
-  const text = (body ?? '').replace(/\s+/g, ' ').trim()
-  return text.length > 80 ? `${text.slice(0, 80)}…` : text
+/** Parse the event timestamp verified as part of the webhook signature. */
+export function whatsappProviderSentAt(timestamp: unknown): string | null {
+  if (typeof timestamp !== 'string' || !/^\d{1,12}$/.test(timestamp)) return null
+  const time = Number(timestamp) * 1000
+  const now = Date.now()
+  if (time <= 0 || time > now + 60_000) return null
+  return new Date(Math.min(time, now)).toISOString()
 }
 
 /**
@@ -135,30 +136,7 @@ export async function getOrCreateConversation(
   return created.id as string
 }
 
-/** Update the conversation's denormalized last-message fields (and unread/window on inbound). */
-async function bumpConversation(
-  svc: SupabaseClient,
-  conversationId: string,
-  opts: { preview: string; at: string; inbound: boolean },
-): Promise<void> {
-  const patch: Record<string, unknown> = {
-    last_message_at: opts.at,
-    last_message_preview: opts.preview,
-    updated_at: opts.at,
-  }
-  if (opts.inbound) {
-    patch.last_inbound_at = opts.at
-    const { data } = await svc
-      .from('whatsapp_conversations')
-      .select('unread_count')
-      .eq('id', conversationId)
-      .single()
-    patch.unread_count = ((data?.unread_count as number | null) ?? 0) + 1
-  }
-  await svc.from('whatsapp_conversations').update(patch).eq('id', conversationId)
-}
-
-/** Persist an inbound message and bump its conversation. Idempotent on wa_message_id. */
+/** Persist an inbound message and atomically update its conversation through the insert trigger. */
 export async function logInboundMessage(
   svc: SupabaseClient,
   params: {
@@ -170,6 +148,7 @@ export async function logInboundMessage(
     msgType?: WaMsgType
     waMessageId?: string | null
     mediaUrl?: string | null
+    providerSentAt?: string | null
   },
 ): Promise<string> {
   const conversationId = await getOrCreateConversation(svc, params.companyId, params.contactPhone, {
@@ -177,8 +156,6 @@ export async function logInboundMessage(
     ownerPhone: params.ownerPhone ?? null,
   })
   const type = params.msgType ?? 'text'
-  const now = new Date().toISOString()
-
   const { error } = await svc.from('whatsapp_messages').insert({
     conversation_id: conversationId,
     company_id: params.companyId,
@@ -187,6 +164,7 @@ export async function logInboundMessage(
     body: params.body ?? null,
     media_url: params.mediaUrl ?? null,
     wa_message_id: params.waMessageId ?? null,
+    provider_sent_at: params.providerSentAt ?? null,
     status: null,
   })
 
@@ -196,7 +174,6 @@ export async function logInboundMessage(
     throw new Error(`[whatsapp] logInboundMessage failed: ${error.message}`)
   }
 
-  await bumpConversation(svc, conversationId, { preview: previewOf(params.body, type), at: now, inbound: true })
   return conversationId
 }
 
@@ -223,9 +200,7 @@ export async function logOutboundMessage(
     ownerPhone: params.ownerPhone ?? null,
   })
   const type = params.msgType ?? 'text'
-  const now = new Date().toISOString()
-
-  await svc.from('whatsapp_messages').insert({
+  const { error } = await svc.from('whatsapp_messages').insert({
     conversation_id: conversationId,
     company_id: params.companyId,
     direction: 'outbound',
@@ -237,8 +212,7 @@ export async function logOutboundMessage(
     error_message: params.errorMessage ?? null,
   })
 
-  // A failed send shouldn't reset the inbound reply window, but it's still the last activity.
-  await bumpConversation(svc, conversationId, { preview: previewOf(params.body, type), at: now, inbound: false })
+  if (error && error.code !== '23505') throw new Error(`[whatsapp] logOutboundMessage failed: ${error.message}`)
   return conversationId
 }
 

@@ -3,9 +3,10 @@
  * All calls are server-side only — never import from client components.
  */
 
+import { createHash } from 'node:crypto'
 import { getWhatsAppPlatformConfig } from '@/lib/platform-config'
 import { sanitizeWhatsAppParam } from '@/lib/notifications/template-engine'
-import { isWhatsAppOutboundBlocked, logOutboundBlocked } from '@/lib/whatsapp/outbound-guard'
+import { isWhatsAppRolloutRecipientAllowed, logOutboundBlocked } from '@/lib/whatsapp/outbound-guard'
 import { MediaTooLargeError, isOverMediaLimit, mediaKindFromMime } from '@/lib/whatsapp/message-policy'
 import {
   marketFromPhone,
@@ -79,7 +80,7 @@ const GRAPH_BASE = `https://graph.facebook.com/${process.env.META_WHATSAPP_API_V
  * body should be a partial Messages API object (type + content fields).
  *
  * Returns the Meta message id (wamid) when Meta reports one, else null (also null
- * when the development kill switch blocks the send). After a successful send a
+ * when rollout settings block the send). After a successful send a
  * `messaging_cost_events` row is recorded (status 'sent', cost unknown until Meta's
  * delivered webhook prices it) with the attribution in `meta`: who pays
  * (`companyId`), why (`purpose`) and whether it is passed to the customer's credits
@@ -93,7 +94,7 @@ export async function sendWhatsAppMessage(
   body: object,
   meta?: MessagingMeta
 ): Promise<string | null> {
-  if (isWhatsAppOutboundBlocked()) {
+  if (!isWhatsAppRolloutRecipientAllowed(to, meta?.companyId)) {
     logOutboundBlocked((body as { type?: string }).type ?? 'message', to)
     return null
   }
@@ -105,7 +106,7 @@ export async function sendWhatsAppMessage(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to, ...body }),
+    body: JSON.stringify({ ...body, messaging_product: 'whatsapp', to }),
   })
   if (!res.ok) {
     const text = await res.text()
@@ -115,7 +116,7 @@ export async function sendWhatsAppMessage(
   if (wamid) {
     const attribution: MessagingMeta = meta ?? { companyId: null, purpose: 'unclassified', billable: false }
     // Awaited so a serverless runtime does not drop it, but it can never throw.
-    await recordMessagingEvent({
+    const recorded = await recordMessagingEvent({
       companyId: attribution.companyId ?? null,
       channel: 'whatsapp',
       provider: 'meta',
@@ -125,6 +126,10 @@ export async function sendWhatsAppMessage(
       market: marketFromPhone(to),
       status: 'sent',
     })
+    if (!recorded) {
+      const reference = createHash('sha256').update(wamid).digest('hex').slice(0, 12)
+      console.warn('[WhatsApp] Meta accepted a message whose cost record was unavailable', { reference })
+    }
   }
   return wamid
 }
@@ -219,8 +224,10 @@ export async function sendWhatsAppTemplate(
  *
  * Meta docs: https://developers.facebook.com/docs/whatsapp/cloud-api/guides/mark-message-as-read
  */
-export async function markMessageAsRead(messageId: string): Promise<void> {
-  if (isWhatsAppOutboundBlocked()) {
+type ReceiptRecipient = { phone: string; companyId: string }
+
+export async function markMessageAsRead(messageId: string, recipient?: ReceiptRecipient): Promise<void> {
+  if (!isWhatsAppRolloutRecipientAllowed(recipient?.phone ?? '', recipient?.companyId)) {
     logOutboundBlocked('read_receipt')
     return
   }
@@ -253,8 +260,8 @@ export async function markMessageAsRead(messageId: string): Promise<void> {
  * Combines mark-as-read with typing — Meta's API uses a single call.
  * Fire-and-forget — failures swallowed.
  */
-export async function sendTypingIndicator(messageId: string): Promise<void> {
-  if (isWhatsAppOutboundBlocked()) {
+export async function sendTypingIndicator(messageId: string, recipient?: ReceiptRecipient): Promise<void> {
+  if (!isWhatsAppRolloutRecipientAllowed(recipient?.phone ?? '', recipient?.companyId)) {
     logOutboundBlocked('typing_indicator')
     return
   }

@@ -14,7 +14,7 @@ let db = makeFakeDb()
 const mockDebit = vi.fn()
 
 vi.mock('@/lib/supabase/service', () => ({
-  requireServiceClient: () => db.client,
+  requireServiceClient: () => ({ ...db.client, rpc: messagingDebitRpc }),
   createServiceClient: () => db.client,
 }))
 
@@ -44,6 +44,40 @@ function row(over: Row = {}): Row {
 }
 
 const rowsOf = (): Row[] => db.tables.messaging_cost_events
+
+/** The SQL receipt suite verifies the actual aggregate queries. Here the
+ * aggregate adapter leaves the job tests focused on ledger calls and recovery. */
+async function messagingDebitRpc(name: string, params?: { p_company_id: string; p_batch_id: string }) {
+  const rows = rowsOf()
+  const unclaimed = rows.filter((row) => row.company_id && row.billable && row.debited_at == null &&
+    row.debit_batch_id == null && Number(row.cost_usd) > 0 && (row.channel !== 'whatsapp' || row.status === 'delivered'))
+  if (name === 'pending_messaging_debit_companies') {
+    return { data: [...new Set(unclaimed.map((row) => row.company_id))].map((company_id) => ({ company_id })), error: null }
+  }
+  if (name === 'claim_messaging_debit_batch' && params) {
+    const claimed = unclaimed.filter((row) => row.company_id === params.p_company_id)
+    for (const row of claimed) row.debit_batch_id = params.p_batch_id
+    return { data: claimed.length ? [aggregate(claimed)] : [], error: null }
+  }
+  if (name !== 'pending_messaging_debit_batches') throw new Error(`Unexpected RPC ${name}`)
+  const batches = new Map<unknown, Row[]>()
+  for (const row of rows) {
+    if (!row.company_id || !row.debit_batch_id || row.debited_at != null) continue
+    const group = batches.get(row.debit_batch_id) ?? []
+    group.push(row)
+    batches.set(row.debit_batch_id, group)
+  }
+  return { data: [...batches.values()].map(aggregate), error: null }
+}
+
+function aggregate(rows: Row[]) {
+  return {
+    company_id: rows[0].company_id,
+    debit_batch_id: rows[0].debit_batch_id,
+    cost_usd: rows.reduce((sum, row) => sum + Number(row.cost_usd), 0),
+    row_count: rows.length,
+  }
+}
 
 beforeEach(() => {
   seq = 0

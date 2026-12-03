@@ -81,6 +81,39 @@ beforeEach(() => {
 })
 
 describe('deliverEstimateToClient', () => {
+  it('resends only the retryable channel of a partially accepted estimate', async () => {
+    const history = new Map<string, { channel: string; status: string; client_id: string; destination: string | null }>()
+    const rpc = vi.fn(async (name: string, args: Record<string, string | boolean>) => {
+      const channel = String(args.p_channel)
+      if (name === 'whatsapp_claim_estimate_delivery_channel') return { data: 'claimed', error: null }
+      if (name === 'whatsapp_record_estimate_delivery_channel') {
+        history.set(channel, { channel, status: args.p_sent ? 'sent' : 'retryable',
+          client_id: BOTH.clientId, destination: channel === 'email' ? BOTH.email : BOTH.phone })
+        return { data: null, error: null }
+      }
+      throw new Error(name)
+    })
+    const svc = {
+      rpc,
+      from: () => {
+        const query = { select: () => query, update: () => query, eq: () => query,
+          maybeSingle: async () => ({data:{sms_delivery_enabled:true}}),
+          then: (resolve: (value: unknown) => unknown) => Promise.resolve({data:[...history.values()],error:null}).then(resolve) }
+        return query
+      },
+    } as never
+    const input = { ...params(svc, BOTH), command: {commandId:'cmd', attemptId:'first'} }
+    sendCustomerMessage.mockResolvedValueOnce({ok:true,channel:'email',providerMessageId:'email-msg'})
+      .mockResolvedValueOnce({ok:false,channel:'sms',confirmedNotSent:true,error:'Invalid phone'})
+    expect(await deliverEstimateToClient(input)).toMatchObject({
+      status:'sent', sent:['email'], failed:[{channel:'sms', reason:'provider_rejected'}],
+    })
+    expect(await deliverEstimateToClient({...input,command:{commandId:'retry',attemptId:'second'}}))
+      .toMatchObject({status:'sent',sent:['email','sms'],failed:[]})
+    expect(sendCustomerMessage.mock.calls.map(([params]) => params.permit.channel)).toEqual(['email','sms','sms'])
+    expect(assertSendAllowed).toHaveBeenCalledTimes(3)
+  })
+
   it('never dispatches a reserved email again after an uncertain provider outcome', async () => {
     let reservation: 'dispatching' | 'unverified' | null = null
     const rpc = vi.fn(async (name: string) => {
@@ -94,7 +127,7 @@ describe('deliverEstimateToClient', () => {
     const svc = {
       rpc,
       from: () => {
-        const query = { select: () => query, eq: () => query, then: (resolve: (value: unknown) => unknown) =>
+        const query = { select: () => query, update: () => query, eq: () => query, then: (resolve: (value: unknown) => unknown) =>
           Promise.resolve({ data: reservation ? [{ channel: 'email', status: reservation }] : [], error: null }).then(resolve) }
         return query
       },

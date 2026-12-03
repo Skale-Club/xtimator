@@ -13,6 +13,10 @@ import { getWhatsAppDisplayNumber, getWhatsAppPlatformConfig, getWhatsAppWelcome
 import { getWhatsAppReadiness } from '@/lib/whatsapp/readiness'
 import { WhatsAppReadiness } from './whatsapp-readiness'
 import { CompanySearchInput } from './company-search-input'
+import { getWhatsAppPilotRecipientCount, getWhatsAppRollout } from '@/lib/whatsapp/outbound-guard'
+import { WhatsAppReceiptHealth } from '@/components/admin/whatsapp-receipt-health'
+import { WhatsAppOperationsHealth } from '@/components/admin/whatsapp-operations-health'
+import { getWhatsAppProviderReadiness } from '@/lib/whatsapp/provider-readiness'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,6 +66,11 @@ export default async function AdminInboxSettingsPage({
     metaAccessConfigured: Boolean(metaConfig.accessToken),
     metaPhoneConfigured: Boolean(metaConfig.phoneNumberId),
     metaBusinessConfigured: Boolean(metaConfig.wabaId),
+    webhookVerificationConfigured: Boolean(process.env.META_WHATSAPP_VERIFY_TOKEN),
+    webhookSignatureConfigured: Boolean(process.env.META_WHATSAPP_APP_SECRET),
+    rollout: getWhatsAppRollout(),
+    pilotRecipientCount: getWhatsAppPilotRecipientCount(),
+    providerWebhook: await getWhatsAppProviderReadiness(metaConfig),
     displayNumber,
     welcomeTemplateNames: welcomeConfig.templateNames,
     templates,
@@ -120,6 +129,8 @@ export default async function AdminInboxSettingsPage({
           )}
         </TabsContent>
         <TabsContent value="templates" className="mt-0 space-y-6">
+          <WhatsAppOperationsHealth />
+          <WhatsAppReceiptHealth />
           <WhatsAppReadiness readiness={readiness} />
           <WhatsAppTemplatesPanel templates={templates} metaConfigured={Boolean(metaConfig.accessToken && metaConfig.wabaId)} />
         </TabsContent>

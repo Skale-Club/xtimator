@@ -50,13 +50,26 @@ import {
   type PolicyReplyKey,
 } from '@/lib/whatsapp/message-policy'
 import { resolveOwnerLanguage } from '@/lib/whatsapp/owner-language'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 
-type DurableSession = { id: string; state: string; draft_project_id: string | null; draft_estimate_id: string | null }
+type DurableSession = {
+  id: string
+  state: string
+  draft_project_id: string | null
+  draft_estimate_id: string | null
+  review_generation?: string | null
+  reviewed_at?: string | null
+}
 export type DurableInboundRoute =
   | { kind: 'intent'; session: DurableSession | null; pendingSendId: string | null }
   | { kind: 'details'; session: DurableSession }
   | { kind: 'create' }
-export interface DurableBatchContext { batchKey?: string; senderUserId?: string | null; route?: DurableInboundRoute }
+export interface DurableBatchContext {
+  batchKey?: string
+  senderUserId?: string | null
+  route?: DurableInboundRoute
+  normalizedMedia?: { messageId: string; kind: 'photo' | 'audio'; text: string }
+}
 
 /** Freeze this decision in the ingress batch before any downstream dispatch. */
 export async function planDurableInboundRoute(
@@ -64,10 +77,14 @@ export async function planDurableInboundRoute(
 ): Promise<DurableInboundRoute> {
   const now = Date.now()
   let cutoff = now
+  let hasProviderTime = false
   for (const { timestamp } of messages) {
     if (typeof timestamp !== 'string' || !/^\d+$/.test(timestamp)) continue
     const seconds = Number(timestamp)
-    if (seconds > 0 && Number.isSafeInteger(seconds)) cutoff = Math.min(cutoff, seconds * 1000)
+    if (seconds > 0 && Number.isSafeInteger(seconds) && seconds * 1000 <= now) {
+      cutoff = Math.min(cutoff, seconds * 1000)
+      hasProviderTime = true
+    }
   }
   // An inbound reply can only bind to drafts that existed when it was sent.
   // Use the earliest signed timestamp for every message in this frozen route.
@@ -76,7 +93,7 @@ export async function planDurableInboundRoute(
     throwOnError: true, createdBefore,
   })
   const { data: session, error } = await supabase.from('whatsapp_sessions')
-    .select('id, state, draft_project_id, draft_estimate_id')
+    .select('id, state, draft_project_id, draft_estimate_id, review_generation, reviewed_at')
     .eq('company_id', companyId).eq('phone_number', ownerPhone)
     .lte('created_at', createdBefore).gt('expires_at', new Date(now).toISOString())
     .order('created_at', { ascending: false })
@@ -90,13 +107,24 @@ export async function planDurableInboundRoute(
     // Regeneration can advance a session's estimate without recreating the session.
     const { data: estimate, error: estimateError } = await supabase.from('estimates')
       .select('id').eq('company_id', companyId).eq('project_id', session.draft_project_id)
-      .eq('id', session.draft_estimate_id).lte('created_at', createdBefore).lte('updated_at', createdBefore)
+      .eq('id', session.draft_estimate_id).lte('created_at', createdBefore)
       .maybeSingle()
     if (estimateError) throw new Error('WhatsApp confirmation estimate lookup failed', { cause: estimateError })
-    return { kind: 'intent', session: estimate ? session : null, pendingSendId: null }
+    if (!estimate) return { kind: 'intent', session: null, pendingSendId: null }
+    const { reviewed_at, ...snapshot } = session as DurableSession
+    const presentedAt = reviewed_at ? Date.parse(reviewed_at) : Number.NaN
+    if (!hasProviderTime || !Number.isFinite(presentedAt) || presentedAt > cutoff) snapshot.review_generation = null
+    return { kind: 'intent', session: snapshot, pendingSendId: null }
   }
   if (session?.state === 'awaiting_details') return { kind: 'details', session }
-  return messages.length === 1 ? { kind: 'intent', session: null, pendingSendId: null } : { kind: 'create' }
+  const hasJobMedia = messages.some((message) => {
+    const { action } = classifyInboundMessage(message)
+    return action === 'process_audio' || action === 'process_image'
+  })
+  const hasText = messages.some((message) => message.type === 'text' && message.text?.body.trim())
+  return messages.length > 1 && hasJobMedia && !hasText
+    ? { kind: 'create' }
+    : { kind: 'intent', session: null, pendingSendId: null }
 }
 
 /** Queue workers already collected a durable batch: never use an ephemeral buffer. */
@@ -106,10 +134,25 @@ export async function processDurableInboundBatch(
 ): Promise<void> {
   if (!messages.length) return
   const ownerPhone = `+${fromPhone}`
+  if (!isWhatsAppRolloutRecipientAllowed(ownerPhone, companyId)) return
   if (await replyIfAccountBlocked(companyId, ownerPhone, supabase)) return
-  for (const message of messages) await markMessageAsRead(message.id).catch(() => undefined)
-  await sendTypingIndicator(messages[messages.length - 1].id).catch(() => undefined)
+  const recipient = { phone: ownerPhone, companyId }
+  for (const message of messages) await markMessageAsRead(message.id, recipient).catch(() => undefined)
+  await sendTypingIndicator(messages[messages.length - 1].id, recipient).catch(() => undefined)
   const route = context.route ?? await planDurableInboundRoute(messages, companyId, ownerPhone, supabase)
+  if (route.kind !== 'details' && (route.kind === 'create' || (!route.session && !route.pendingSendId))) {
+    const authoredTexts = messages.flatMap((message) =>
+      message.type === 'text' && message.text?.body.trim() ? [message.text.body] : []
+    )
+    if (messages.length > 1 && authoredTexts.length) {
+      const last = messages[messages.length - 1]
+      await dispatchIntentRouter({
+        id: last.id, from: last.from, timestamp: last.timestamp,
+        type: 'text', text: { body: authoredTexts.join('\n') },
+      }, null, companyId, ownerPhone, fromPhone, context.senderUserId, null, messages)
+      return
+    }
+  }
   if (route.kind === 'intent') {
     for (const message of messages) await dispatchIntentRouter(message, route.session,
       companyId, ownerPhone, fromPhone, context.senderUserId, route.pendingSendId)
@@ -491,6 +534,7 @@ async function dispatchIntentRouter(
   fromPhone: string,
   senderUserId?: string | null,
   pendingSendId?: string | null,
+  messages?: WhatsAppMessage[],
 ): Promise<void> {
   const batchKey = `wa-intent-${message.id}`
   const { inngest } = await import('@/lib/inngest/client')
@@ -503,6 +547,7 @@ async function dispatchIntentRouter(
       ownerPhone,
       fromPhone,
       message,
+      ...(messages ? { messages } : {}),
       session,
       batchKey,
       ...(senderUserId !== undefined ? { senderUserId } : {}),
@@ -709,6 +754,7 @@ export async function processInboundMessages(
       ownerPhone,
       messages,
       batchKey,
+      ...(context.normalizedMedia ? { normalizedMedia: context.normalizedMedia } : {}),
       ...(context.senderUserId !== undefined ? { senderUserId: context.senderUserId } : {}),
     },
   })

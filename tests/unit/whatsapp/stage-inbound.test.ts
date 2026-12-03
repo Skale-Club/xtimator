@@ -1,13 +1,13 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from 'vitest'
-const mock = vi.hoisted(() => ({ service: vi.fn(), find: vi.fn(), candidate: vi.fn(), ensure: vi.fn(), guard: vi.fn(), rate: vi.fn(), send: vi.fn(), log: vi.fn(), welcome: vi.fn() }))
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+const mock = vi.hoisted(() => ({ service: vi.fn(), find: vi.fn(), candidate: vi.fn(), ensure: vi.fn(), guard: vi.fn(), rate: vi.fn(), send: vi.fn(), log: vi.fn(), welcome: vi.fn(), rpc: vi.fn() }))
 vi.mock('@/lib/supabase/service', () => ({ requireServiceClient: mock.service }))
 vi.mock('@/lib/whatsapp/account-registry', () => ({ findActiveWhatsAppSender: mock.find }))
 vi.mock('@/lib/whatsapp/sender-link', () => ({ findOwnerCandidateByVerifiedPhone: mock.candidate, ensureWhatsAppSenderForUser: mock.ensure }))
 vi.mock('@/lib/demo/guard', () => ({ assertCompanyWritable: mock.guard }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimit: mock.rate }))
 vi.mock('@/lib/whatsapp/client', () => ({ sendWhatsAppMessage: mock.send }))
-vi.mock('@/lib/whatsapp/conversations', () => ({ logInboundMessage: mock.log }))
+vi.mock('@/lib/whatsapp/conversations', async importOriginal => ({ ...(await importOriginal<object>()), logInboundMessage: mock.log }))
 vi.mock('@/lib/whatsapp/send-welcome', () => ({ welcomeOnFirstContact: mock.welcome }))
 vi.mock('@/lib/whatsapp/welcome-template', () => ({ WELCOME_QUICK_REPLY_PAYLOAD: 'xtimator_welcome_start' }))
 import { stageInboundMessage } from '@/lib/whatsapp/stage-inbound'
@@ -17,13 +17,14 @@ let tables: Record<string, Row[]>
 let upserts: Array<Row>
 let failure: string | undefined
 const owner = { companyId: 'company-one', userId: 'owner-one', phoneE164: '+15555550100' }
-const message = { id: 'wamid.one', from: '15555550100', timestamp: '1', type: 'text', text: { body: 'Paint' } } as const
+const message = { id: 'wamid.one', from: '15555550100', timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'Paint' } } as const
 beforeEach(() => {
   vi.clearAllMocks(); tables = {}; upserts = []; failure = undefined
   mock.find.mockResolvedValue(owner); mock.candidate.mockResolvedValue(null); mock.ensure.mockResolvedValue({ status: 'linked' })
   mock.guard.mockResolvedValue(null); mock.rate.mockResolvedValue({ allowed: true }); mock.send.mockResolvedValue('wamid.reply')
   mock.log.mockResolvedValue('conversation'); mock.welcome.mockResolvedValue(false)
-  mock.service.mockReturnValue({ from: (table: string) => {
+  mock.rpc.mockResolvedValue({ error: null })
+  mock.service.mockReturnValue({ rpc: mock.rpc, from: (table: string) => {
     const filters: Array<[string, unknown]> = []; let cap = Infinity
     const run = () => ({ data: (tables[table] ?? []).filter(row => filters.every(([k,v]) => row[k] === v)).slice(0,cap), error: failure === table ? { code: 'unavailable' } : null })
     const b: Record<string, any> = {
@@ -40,6 +41,38 @@ beforeEach(() => {
     }
     return b
   } })
+})
+afterEach(() => vi.unstubAllEnvs())
+
+it('applies an exact STOP before any rate-limit, welcome or AI staging', async () => {
+  const stop = { ...message, text: { body: ' STOP! ' } }
+  await stageInboundMessage(stop, undefined)
+  expect(mock.rpc).toHaveBeenCalledExactlyOnceWith('apply_whatsapp_owner_opt_out', {
+    p_company_id: owner.companyId, p_user_id: owner.userId, p_phone: owner.phoneE164,
+    p_provider_sent_at: new Date(Number(message.timestamp) * 1000).toISOString(),
+  })
+  expect(mock.rate).not.toHaveBeenCalled()
+  expect(mock.welcome).not.toHaveBeenCalled()
+  expect(upserts).toEqual([])
+})
+
+it('honors a linked owner opt-out while outbound effects are paused', async () => {
+  vi.stubEnv('NODE_ENV', 'production')
+  vi.stubEnv('WHATSAPP_ROLLOUT', 'off')
+  await stageInboundMessage({ ...message, text: { body: 'stop' } }, undefined)
+  expect(mock.rpc).toHaveBeenCalledWith('apply_whatsapp_owner_opt_out', expect.objectContaining({
+    p_user_id: owner.userId,
+  }))
+  expect(mock.candidate).not.toHaveBeenCalled()
+  expect(mock.welcome).not.toHaveBeenCalled()
+  expect(mock.send).not.toHaveBeenCalled()
+  expect(upserts).toEqual([])
+})
+
+it('does not welcome a replay whose signed message is outside the reply window', async () => {
+  await stageInboundMessage({ ...message, timestamp: '1' }, undefined)
+  expect(mock.welcome).not.toHaveBeenCalled()
+  expect(mock.log).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ providerSentAt: '1970-01-01T00:00:01.000Z' }))
 })
 it('persists an authorized owner with immutable actor provenance and does not dispatch AI', async () => {
   expect(await stageInboundMessage(message, undefined)).toEqual({ companyId: owner.companyId, ownerPhone: owner.phoneE164 })
@@ -101,6 +134,13 @@ it('still rate-limits unknown-sender replies during inbox recovery', async () =>
   mock.rate.mockResolvedValue({ allowed: false })
   await stageInboundMessage(message, undefined, { recovering: true })
   expect(mock.rate).toHaveBeenCalledExactlyOnceWith('whatsappUnknownSenderReply', message.from)
+  expect(mock.send).not.toHaveBeenCalled()
+})
+
+it('does not repeat an unknown-sender auto-reply on an operator replay', async () => {
+  mock.find.mockResolvedValue(null)
+  await stageInboundMessage(message, undefined, { recovering: true, manualReplay: true })
+  expect(mock.rate).not.toHaveBeenCalled()
   expect(mock.send).not.toHaveBeenCalled()
 })
 it('consumes only the exact welcome control button, even if the welcome was deferred', async () => {

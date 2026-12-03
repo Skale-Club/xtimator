@@ -177,6 +177,8 @@ test('[QA:ADM-LEGACY-ALIASES] administrative bookmarks redirect to the canonical
       await expect(main.getByPlaceholder('Search...', { exact: true })).toBeVisible()
     } },
     { route: '/admin/whatsapp-templates', destination: '/admin/inbox/settings?tab=templates', redirectStatus: 307, heading: 'Inbox Settings', verify: async main => {
+      await expect(main.getByRole('heading', { name: 'WhatsApp operations', exact: true })).toBeVisible()
+      await expect(main.getByRole('heading', { name: 'WhatsApp activation', exact: true })).toBeVisible()
       await expect(main.getByRole('tab', { name: 'Templates', exact: true })).toHaveAttribute('aria-selected', 'true')
       await expect(main.getByRole('link', { name: 'Back to Inbox', exact: true })).toHaveAttribute('href', '/admin/inbox')
     } },

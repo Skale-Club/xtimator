@@ -41,6 +41,9 @@
  */
 import { Annotation, StateGraph, Send, START, END } from '@langchain/langgraph'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { createHash } from 'node:crypto'
+import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
+import { buildOwnerEstimateReview } from '@/lib/estimate/owner-review'
 import type { WhatsAppMessage } from '@/lib/whatsapp/types'
 import {
   MediaTooLargeError,
@@ -74,14 +77,20 @@ import {
 import {
   buildConfirmMessage,
   buildDroppedNote,
+  buildReviewNote,
 } from '@/lib/whatsapp/confirm-message'
 import type { EstimateStateType } from '@/lib/estimate/graph/state'
 import type { ChannelAdapter } from '@/lib/estimate/graph/types'
 import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { failureReasonToChannelCopy } from '@/lib/estimate/failure'
-import { openEstimateSession } from '@/lib/whatsapp/session-commands'
+import { formatReviewedRecipient, loadCurrentSession, openEstimateSession, readEstimateReview } from '@/lib/whatsapp/session-commands'
 
 const SESSION_TTL_MINUTES = 30
+
+function sourceId(scope: string): string {
+  const id = createHash('sha256').update(scope).digest('hex')
+  return `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20, 32)}`
+}
 
 // ---------------------------------------------------------------------------
 // WhatsApp-superset ingest state (channel-specific — defined HERE, not in core)
@@ -99,13 +108,15 @@ const WhatsAppEstimateState = Annotation.Root({
   ownerPhone: Annotation<string>(),
   messages: Annotation<WhatsAppMessage[]>(),
   currentMessage: Annotation<WhatsAppMessage | undefined>(),
-  mediaResults: Annotation<Array<{ msgId: string; ok: boolean; reason?: string }>>({
+  mediaResults: Annotation<Array<{ msgId: string; ok: boolean; usable?: boolean; reason?: string }>>({
     reducer: (cur, update) => [...cur, ...update],
     default: () => [],
   }),
 })
 
 type WhatsAppIngestState = typeof WhatsAppEstimateState.State
+export type WhatsAppReplyState = Pick<EstimateStateType, 'companyId' | 'projectId'> &
+  Partial<Pick<EstimateStateType, 'estimateId' | 'estimateLanguage' | 'isVague' | 'requestedAt' | 'droppedInputs' | 'failure'>>
 
 /**
  * WhatsApp ChannelAdapter closure-factory (ENGINE-02).
@@ -119,6 +130,9 @@ export function makeWhatsAppAdapter({
   ownerPhone,
   senderUserId,
   messages = [],
+  normalizedMedia,
+  recoverSources,
+  sendReply,
 }: {
   companyId: string
   supabase: SupabaseClient
@@ -132,7 +146,14 @@ export function makeWhatsAppAdapter({
    * is also constructible without messages (e.g. the channel-adapter unit test).
    */
   messages?: WhatsAppMessage[]
-}): ChannelAdapter {
+  normalizedMedia?: { messageId: string; kind: 'audio' | 'photo'; text: string }
+  recoverSources?: boolean
+  sendReply?: (body: string, revisionEvidence?: string) => Promise<string | null>
+}) {
+  const sendBody = sendReply ?? ((body: string) => sendWhatsAppMessage(
+    ownerPhone, { type: 'text', text: { body } },
+    { companyId, purpose: 'bot_reply', billable: true }
+  ))
   // -------------------------------------------------------------------------
   // ingest internals — the Send fan-out + per-message processing (relocated
   // verbatim from the supervisor / supervisorEdge / processMessage / gather
@@ -173,17 +194,29 @@ export function makeWhatsAppAdapter({
       // Text-bearing decisions (text, interactive/button reply, location, shared contact)
       // become a text recordings row: location → "Job location: ...", contact → "Client: ...".
       const decision = classifyInboundMessage(msg)
+      const id = sourceId(`whatsapp:${companyId}:${projectId}:${msgId}`)
+      const saveTranscript = async (transcript: string) => {
+        const result = await requireServiceClient().from('recordings').insert({
+          id, project_id: projectId, company_id: companyId,
+          storage_path: null, transcript, duration_seconds: null,
+        })
+        return !result?.error || result.error.code === '23505'
+      }
+      if (recoverSources && (decision.action === 'process_audio' || decision.action === 'process_image')) {
+        const source = decision.action === 'process_audio' ? 'recordings' : 'photos'
+        const { data, error } = await supabase.from(source)
+          .select(source === 'recordings' ? 'transcript' : 'ai_description')
+          .eq('id', id).eq('company_id', companyId).eq('project_id', projectId).maybeSingle()
+        if (error) throw error
+        const saved = data as { transcript?: string; ai_description?: string } | null
+        if (saved?.transcript?.trim() || saved?.ai_description?.trim()) {
+          return { mediaResults: [{ msgId, ok: true }] }
+        }
+      }
 
       if (isTextBearing(decision) && decision.text) {
-        const svc = requireServiceClient()
-        await svc.from('recordings').insert({
-          project_id: projectId,
-          company_id: companyId,
-          storage_path: null,
-          transcript: decision.text,
-          duration_seconds: null,
-        })
-        return { mediaResults: [{ msgId, ok: true }] }
+        const ok = await saveTranscript(decision.text)
+        return { mediaResults: [ok ? { msgId, ok } : { msgId, ok, reason: 'text_storage_failed' }] }
       }
 
       if (decision.action === 'process_audio' && msg.audio?.id) {
@@ -191,33 +224,36 @@ export function makeWhatsAppAdapter({
         // is shared with the intent-router path via lib/whatsapp/media.ts.
         const { mimeType, ext } = deriveAudioFormat(msg.audio.mime_type)
 
-        let audioBuffer: Buffer
+        const cachedTranscript = normalizedMedia?.messageId === msgId && normalizedMedia.kind === 'audio'
+          ? normalizedMedia.text : undefined
+        let audioBuffer: Buffer | null = null
         try {
           audioBuffer = await downloadWhatsAppMedia(msg.audio.id)
         } catch (err) {
-          if (err instanceof MediaTooLargeError) {
-            return { mediaResults: [{ msgId, ok: false, reason: 'too_large' }] }
+          if (!cachedTranscript) {
+            const reason = err instanceof MediaTooLargeError ? 'audio_too_large' : 'audio_download_failed'
+            return { mediaResults: [{ msgId, ok: false, reason }] }
           }
-          console.error('[WhatsApp] audio download failed:', err)
-          return { mediaResults: [{ msgId, ok: false, reason: 'download_failed' }] }
         }
 
         // Upload audio to private storage bucket BEFORE transcription so the
         // inbox can play it back even if transcription fails (e.g. missing key).
         const storagePath = `${companyId}/whatsapp/${msgId}.${ext}`
-        try {
-          await getServerStorage().upload('audio', storagePath, audioBuffer, {
-            contentType: mimeType,
-            upsert: false,
-          })
-          const svc = requireServiceClient()
-          await svc
-            .from('whatsapp_messages')
-            .update({ media_url: storagePath })
-            .eq('wa_message_id', msgId)
-            .eq('company_id', companyId)
-        } catch {
-          // Non-fatal — inbox falls back to emoji text if storage fails
+        if (audioBuffer) {
+          try {
+            await getServerStorage().upload('audio', storagePath, audioBuffer, {
+              contentType: mimeType,
+              upsert: true,
+            })
+            const svc = requireServiceClient()
+            await svc
+              .from('whatsapp_messages')
+              .update({ media_url: storagePath })
+              .eq('wa_message_id', msgId)
+              .eq('company_id', companyId)
+          } catch {
+            // The stored transcript can still provide scope if audio playback fails.
+          }
         }
 
         let transcript: string
@@ -232,14 +268,14 @@ export function makeWhatsAppAdapter({
           // companyId/projectId attribute the 'audio_minutes' cost row (previously none was recorded).
           // Phase 2a: attemptId = the per-message id, so the debit below (and the intent
           // router's read of the same voice note) share ONE `:debit:audio_minutes` key.
-          transcript = await transcribeAudioBuffer(
+          transcript = cachedTranscript ?? (audioBuffer ? await transcribeAudioBuffer(
             audioBuffer,
             { mimeType, ext },
             { companyId, projectId, attemptId: waAttemptId(msgId) }
-          )
+          ) : '')
         } catch (err) {
           console.error('[WhatsApp] audio transcription failed:', err)
-          return { mediaResults: [{ msgId, ok: false, reason: 'transcription_failed' }] }
+          return { mediaResults: [{ msgId, ok: false, reason: 'audio_transcription_failed' }] }
         }
 
         if (!transcript) return { mediaResults: [{ msgId, ok: false, reason: 'empty_transcript' }] }
@@ -247,37 +283,41 @@ export function makeWhatsAppAdapter({
         // Phase 2a: debit the Whisper spend (never throws; BYOK/metering inside recordCreditDebit).
         await debitWhatsAppMedia({ companyId, wamid: msgId, kind: 'audio' })
 
-        const svc = requireServiceClient()
-        await svc.from('recordings').insert({
-          project_id: projectId,
-          company_id: companyId,
-          storage_path: null,
-          transcript,
-          duration_seconds: null,
-        })
-        return { mediaResults: [{ msgId, ok: true }] }
+        const ok = await saveTranscript(transcript)
+        return { mediaResults: [ok ? { msgId, ok } : { msgId, ok, reason: 'audio_storage_failed' }] }
       }
 
       if (decision.action === 'process_image' && msg.image?.id) {
+        const caption = msg.image.caption?.trim()
+        const cached = normalizedMedia?.messageId === msgId && normalizedMedia.kind === 'photo'
+          ? normalizedMedia.text : undefined
+        const photoUnavailable = async (reason: string) => {
+          const evidence = cached || caption
+          const usable = evidence ? await saveTranscript(evidence) : false
+          return { mediaResults: [{ msgId, ok: false, usable, reason }] }
+        }
         let imageBuffer: Buffer
         try {
           imageBuffer = await downloadWhatsAppMedia(msg.image.id)
         } catch (err) {
           if (err instanceof MediaTooLargeError) {
-            return { mediaResults: [{ msgId, ok: false, reason: 'too_large' }] }
+            return await photoUnavailable('photo_too_large')
           }
           console.error('[WhatsApp] image download failed:', err)
-          return { mediaResults: [{ msgId, ok: false, reason: 'download_failed' }] }
+          return await photoUnavailable('photo_download_failed')
         }
 
         // MIME/extension derivation shared with the intent-router path.
         const { mimeType, ext } = deriveImageFormat(msg.image.mime_type)
         const storagePath = `${companyId}/whatsapp/${projectId}-${msg.image.id}.${ext}`
 
-        await getServerStorage().upload('photos', storagePath, imageBuffer, {
-          contentType: mimeType,
-          upsert: false,
-        })
+        try {
+          await getServerStorage().upload('photos', storagePath, imageBuffer, {
+            contentType: mimeType, upsert: true,
+          })
+        } catch {
+          return await photoUnavailable('photo_storage_failed')
+        }
 
         const svc = requireServiceClient()
         await svc
@@ -291,22 +331,33 @@ export function makeWhatsAppAdapter({
         // path (UNIFY-01). Same fallback-wrapped primitive underneath; storage
         // upload + photos insert + mediaResults batch structure around it are
         // unchanged.
-        const aiDescription = await analyzeImageBuffer(imageBuffer, mimeType, {
-          companyId,
-          projectId,
-          attemptId: waAttemptId(msgId),
-        })
+        const aiDescription = cached === undefined
+          ? await analyzeImageBuffer(imageBuffer, mimeType, {
+            companyId, projectId, attemptId: waAttemptId(msgId),
+          })
+          : caption && (cached === caption || cached.startsWith(`${caption}\n\n`))
+            ? cached.slice(caption.length).trim() : cached
         // Phase 2a: debit the vision spend as 'photo_batch' (per-message key, never throws).
         if (aiDescription) await debitWhatsAppMedia({ companyId, wamid: msgId, kind: 'photo' })
 
-        await svc.from('photos').insert({
+        const photo = {
+          id,
           project_id: projectId,
           company_id: companyId,
           storage_path: storagePath,
           ai_description: aiDescription || null,
           caption: msg.image.caption ?? null,
           sort_order: 0,
-        })
+        }
+        const result = recoverSources
+          ? await svc.from('photos').upsert(photo, { onConflict: 'id' })
+          : await svc.from('photos').insert(photo)
+        if (result?.error && result.error.code !== '23505') {
+          return await photoUnavailable('photo_storage_failed')
+        }
+        if (!aiDescription.trim()) {
+          return await photoUnavailable('photo_empty_analysis')
+        }
         return { mediaResults: [{ msgId, ok: true }] }
       }
 
@@ -383,7 +434,7 @@ export function makeWhatsAppAdapter({
         ? { count: failed.length, reasons: failed.map((r) => r.reason ?? 'unknown_error') }
         : undefined
 
-      const hasUsableInput = (result.mediaResults ?? []).some((r) => r.ok)
+      const hasUsableInput = (result.mediaResults ?? []).some((r) => r.ok || r.usable)
       if (!hasUsableInput) {
         // No usable input — signal failure-as-state so the core's checkInputs
         // edge routes to the adapter's onError terminal (no-input reply copy).
@@ -402,7 +453,7 @@ export function makeWhatsAppAdapter({
      * session + buildAskDetailsMessage reply); otherwise → sendConfirmation
      * (awaiting_confirm session + estimate read + 'Estimate ready - ...' reply).
      */
-    async finalize(state: EstimateStateType): Promise<Partial<EstimateStateType>> {
+    async finalize(state: WhatsAppReplyState): Promise<Partial<EstimateStateType>> {
       const { projectId, estimateId, estimateLanguage } = state
 
       // estimateLanguage is guaranteed present at this node (set by generate) but
@@ -438,11 +489,8 @@ export function makeWhatsAppAdapter({
 
         const askBody = buildAskDetailsMessage(language)
         const body = droppedNote ? `${askBody}\n\n${droppedNote}` : askBody
-        const wamid = await sendWhatsAppMessage(
-          ownerPhone,
-          { type: 'text', text: { body } },
-          { companyId, purpose: 'bot_reply', billable: true }
-        )
+        const wamid = await sendBody(body)
+        if (sendReply && !wamid) return {}
         await logOutboundMessage(requireServiceClient(), {
           companyId,
           contactPhone: ownerPhone,
@@ -465,13 +513,17 @@ export function makeWhatsAppAdapter({
       const { data: estimate, error } = await supabase
         .from('estimates')
         .select(
-          'total, currency_code, summary, sections:estimate_sections(id, title, subtotal, sort_order, items:estimate_items(id, description, quantity, unit, unit_price, total, sort_order))'
+          'total, currency_code, summary, updated_at, ai_meta, sections:estimate_sections(id, title, subtotal, sort_order, items:estimate_items(id, description, quantity, unit, unit_price, total, sort_order, confidence))'
         )
         .eq('id', estimateId)
         .eq('company_id', companyId)
         .eq('project_id', projectId)
         .single()
       if (error || !estimate) throw new Error('Could not read the WhatsApp confirmation estimate', { cause: error })
+      const review = senderUserId === undefined ? null : await readEstimateReview(supabase, companyId, projectId, estimateId)
+      if (review && review.revision !== estimate.updated_at) {
+        throw new Error('The estimate changed while preparing its WhatsApp confirmation')
+      }
 
       const totalNum = (estimate as { total: number } | null)?.total ?? 0
       const currencyCode =
@@ -486,7 +538,12 @@ export function makeWhatsAppAdapter({
       // numbered breakdown. The literal *send*/*cancel* protocol tokens and the
       // N.M edit-command example numbers are preserved across all languages;
       // buildConfirmMessage owns the frame strings (lib/whatsapp/confirm-message.ts).
-      const body = buildConfirmMessage(language, { total, breakdown, droppedNote })
+      const body = buildConfirmMessage(language, {
+        total, breakdown, droppedNote,
+        reviewNote: buildReviewNote(language, buildOwnerEstimateReview(estimate)),
+        recipientNote: review ? formatReviewedRecipient(review, language) : undefined,
+        estimateUrl: `${getCanonicalBaseUrl()}/projects/${projectId}?tab=estimate&estimate=${estimateId}`,
+      })
 
       const opened = await openEstimateSession(supabase, {
         companyId, ownerPhone, senderUserId, projectId,
@@ -496,11 +553,18 @@ export function makeWhatsAppAdapter({
       })
       if (!opened) return {}
 
-      const wamid = await sendWhatsAppMessage(
-        ownerPhone,
-        { type: 'text', text: { body } },
-        { companyId, purpose: 'bot_reply', billable: true }
-      )
+      const wamid = await sendBody(body, review ? JSON.stringify(review) : undefined)
+      if (sendReply && !wamid) return {}
+      if (review && wamid) {
+        const session = await loadCurrentSession(supabase, companyId, ownerPhone)
+        if (session?.draft_project_id === projectId && session.draft_estimate_id === estimateId && !session.review_generation) {
+          const { error: bindError } = await supabase.rpc('whatsapp_bind_estimate_review', {
+            p_company_id: companyId, p_phone_number: ownerPhone, p_sender_user_id: senderUserId,
+            p_session_id: session.id, p_estimate_id: estimateId, p_review: review, p_expected_generation: null,
+          })
+          if (bindError) throw new Error('Could not bind the delivered estimate review', { cause: bindError })
+        }
+      }
       await logOutboundMessage(requireServiceClient(), {
         companyId,
         contactPhone: ownerPhone,
@@ -526,16 +590,13 @@ export function makeWhatsAppAdapter({
      * This is the LAST line of defense guaranteeing the owner always gets SOME
      * reply, turning the previously-silent failure into a visible, recoverable one.
      */
-    async onError(state: EstimateStateType): Promise<Partial<EstimateStateType>> {
+    async onError(state: Pick<WhatsAppReplyState, 'failure'>): Promise<Partial<EstimateStateType>> {
       // Source the reply copy from the single failure map (HARD-04). The exact
       // strings for generation_failed/no_usable_input are preserved verbatim there
       // (regression-gated). Falls back to the no-input copy when failure is unset.
       const body = failureReasonToChannelCopy(state.failure?.reason ?? 'no_usable_input')
-      const wamid = await sendWhatsAppMessage(
-        ownerPhone,
-        { type: 'text', text: { body } },
-        { companyId, purpose: 'bot_reply', billable: true }
-      )
+      const wamid = await sendBody(body)
+      if (sendReply && !wamid) return {}
       await logOutboundMessage(requireServiceClient(), {
         companyId,
         contactPhone: ownerPhone,
@@ -546,5 +607,5 @@ export function makeWhatsAppAdapter({
       }).catch(() => undefined)
       return {}
     },
-  }
+  } satisfies ChannelAdapter
 }

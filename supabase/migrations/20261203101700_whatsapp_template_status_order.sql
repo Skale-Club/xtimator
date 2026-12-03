@@ -1,0 +1,1 @@
+ALTER TABLE public.whatsapp_notification_templates ADD COLUMN meta_status_at timestamptz;

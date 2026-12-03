@@ -12,6 +12,17 @@ export function WhatsAppReadiness({ readiness }: { readiness: ReturnType<typeof 
           <T text={readiness.ready ? 'Configuration complete' : 'Setup required'} />
         </span>
       </div>
+      <p className="text-sm text-muted-foreground">
+        <T>Rollout mode</T> <code>{readiness.rollout}</code>
+        {readiness.rollout === 'pilot' && <> · {readiness.pilotRecipientCount} <T>allowed recipients</T></>}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {readiness.providerWebhook.status === 'verified' ? <T>Meta callback and subscriptions verified</T>
+          : readiness.providerWebhook.status === 'mismatch' ? <T>Meta callback or subscriptions do not match this setup</T>
+          : <T>Meta callback and subscriptions could not be verified</T>}
+        {readiness.providerWebhook.checkedAt && <> · <T>Checked at</T>{' '}
+          <time dateTime={readiness.providerWebhook.checkedAt}>{readiness.providerWebhook.checkedAt}</time></>}
+      </p>
       {readiness.missingSettings.length > 0 && (
         <div className="space-y-1">
           <Link className="text-sm font-medium underline" href="/admin/integrations/whatsapp">

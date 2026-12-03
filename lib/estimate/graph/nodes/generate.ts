@@ -43,6 +43,8 @@ export const makeGenerateNode =
               qualityHints: state.qualityHints,
               language,
               costContext,
+              createdByUserId: state.createdByUserId,
+              ...(state.attemptId ? { whatsappGenerationPass: state.refineAttempts ?? 0 } : {}),
               // Credits plan 2026-11-20: a WhatsApp run (media + generation) is ONE
               // Inngest step that started past the entry gate, and a step that starts
               // always finishes - so it is never refused mid-run for credits.
@@ -68,6 +70,7 @@ export const makeGenerateNode =
         structureScore: result.structure?.score,
         structureHints: result.structure?.hints,
         openQuestions: result.openQuestions,
+        ...(result.recoveredGenerationPass ? { refineAttempts: result.recoveredGenerationPass } : {}),
       }
     } catch (err) {
       console.error('[estimate-graph] generate failed; routing to onError:', err)

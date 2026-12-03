@@ -18,7 +18,7 @@ function fakeService() {
   const writes: Array<{ table: string; patch: Record<string, unknown> }> = []
   const rpc = vi.fn()
   const upsert = vi.fn().mockResolvedValue({ error: null })
-  const readAttempt = vi.fn().mockResolvedValue({ data: { attempts: 1 }, error: null })
+  const readAttempt = vi.fn().mockResolvedValue({ data: { attempts: 1, created_at: '2026-12-03T00:00:00.000Z' }, error: null })
   const attemptQuery = { eq: vi.fn(), maybeSingle: readAttempt }
   attemptQuery.eq.mockReturnValue(attemptQuery)
   const chain: Record<string, any> = {}
@@ -27,7 +27,7 @@ function fakeService() {
   const from = vi.fn((table: string) => ({
     upsert,
     update: (patch: Record<string, unknown>) => { writes.push({ table, patch }); return chain },
-    select: (columns: string) => table === 'whatsapp_webhook_inbox' && columns === 'attempts'
+    select: (columns: string) => table === 'whatsapp_webhook_inbox' && columns === 'attempts, created_at, replay_requested_at'
       ? attemptQuery : chain,
   }))
   return { from, rpc, upsert, writes, readAttempt, attemptQuery }
@@ -75,7 +75,7 @@ describe('independent changes and recoverable staging', () => {
     await processWhatsAppWebhook('inbox-id')
     expect(mocks.statuses).toHaveBeenCalledWith([{ id: 'out', status: 'read' }], { strict: true })
     expect(mocks.template).toHaveBeenCalledTimes(2); expect(mocks.stage).toHaveBeenCalledTimes(2)
-    expect(mocks.stage).toHaveBeenCalledWith(message, expect.anything(), { recovering: false })
+    expect(mocks.stage).toHaveBeenCalledWith(message, expect.anything(), { recovering: false, acceptedAt: '2026-12-03T00:00:00.000Z', manualReplay: false })
     expect(mocks.send).toHaveBeenCalledTimes(1)
     expect(db.writes.at(-1)?.patch.state).toBe('complete')
   })
@@ -100,7 +100,7 @@ describe('independent changes and recoverable staging', () => {
     const [, args] = db.rpc.mock.calls[0]
     expect(db.attemptQuery.eq).toHaveBeenCalledWith('id', 'inbox-id')
     expect(db.attemptQuery.eq).toHaveBeenCalledWith('lease_token', args.p_lease_token)
-    expect(mocks.stage).toHaveBeenCalledWith(message, expect.anything(), { recovering: true })
+    expect(mocks.stage).toHaveBeenCalledWith(message, expect.anything(), expect.objectContaining({ recovering: true }))
   })
   it('keeps the webhook pending when the durable attempt cannot be read', async () => {
     db.rpc.mockResolvedValue({ data: { entry: [] }, error: null })
@@ -159,9 +159,24 @@ describe('durable message batching', () => {
     await expect(processWhatsAppIngressBatch(phone)).rejects.toThrow('dispatch down')
     expect(db.writes.at(-1)?.patch.state).toBe('pending')
   })
+  it('parks a terminal batch for manual review and releases its phone lane', async () => {
+    db.rpc.mockResolvedValue({ data: { ...batch, attempts: 20 }, error: null })
+    mocks.process.mockRejectedValue(new Error('dispatch failed'))
+    await expect(processWhatsAppIngressBatch(phone)).rejects.toThrow('dispatch failed')
+    expect(db.writes.at(-1)?.patch).toMatchObject({ state: 'failed', completed_at: expect.any(String), lease_token: null })
+  })
+  it('does not dispatch a reopened frozen route after its dedup window expires', async () => {
+    db.rpc.mockResolvedValue({ data: {
+      ...batch, route: { kind: 'create' }, replayRequestedAt: new Date().toISOString(),
+      createdAt: new Date(Date.now() - 24 * 60 * 60_000).toISOString(), attempts: 1,
+    }, error: null })
+    await processWhatsAppIngressBatch(phone)
+    expect(mocks.process).not.toHaveBeenCalled()
+    expect(db.writes.at(-1)?.patch).toMatchObject({ state: 'failed', last_error: 'replay_dedup_expired' })
+  })
   it('recovery republishes orphaned phone groups using a new bounded identity', async () => {
     db.rpc.mockResolvedValue({ data: [{ company_id: 'c1', owner_phone: phone.ownerPhone }], error: null })
     await recoverWhatsAppIngress()
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ name: 'whatsapp/ingress.ready', data: phone }))
+    expect(mocks.send).toHaveBeenCalledWith([expect.objectContaining({ name: 'whatsapp/ingress.ready', data: phone })])
   })
 })

@@ -24,7 +24,7 @@ vi.mock('@/lib/platform-config', () => ({
     .mockResolvedValue({ accessToken: 'test-token', phoneNumberId: 'phone-123' }),
 }))
 
-import { sendWhatsAppMessage, sendWhatsAppTemplate } from '@/lib/whatsapp/client'
+import { markMessageAsRead, sendTypingIndicator, sendWhatsAppMessage, sendWhatsAppTemplate } from '@/lib/whatsapp/client'
 
 function metaOk(id: string | null) {
   return new Response(JSON.stringify(id ? { messaging_product: 'whatsapp', messages: [{ id }] } : {}), { status: 200 })
@@ -114,6 +114,36 @@ describe('sendWhatsAppMessage cost recording', () => {
     expect(wamid).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(db.tables.messaging_cost_events ?? []).toHaveLength(0)
+  })
+
+  it('blocks outbound effects by default in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('WHATSAPP_ROLLOUT', undefined)
+    await expect(sendWhatsAppMessage('+15551234567', {})).resolves.toBeNull()
+    await markMessageAsRead('wamid.inbound')
+    await sendTypingIndicator('wamid.inbound')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('allows only the scoped phone and company in pilot, including read and typing effects', async () => {
+    const phone = '+15551234567'
+    const companyId = '00000000-0000-0000-0000-000000000001'
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('WHATSAPP_ROLLOUT', 'pilot')
+    vi.stubEnv('WHATSAPP_PILOT_RECIPIENTS', `${companyId}:${phone}`)
+    await expect(sendWhatsAppMessage(phone, {}, { companyId: 'co-2', purpose: 'bot_reply' })).resolves.toBeNull()
+    await markMessageAsRead('wamid.inbound', { phone, companyId: 'co-2' })
+    await sendTypingIndicator('wamid.inbound')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fetchMock.mockResolvedValueOnce(metaOk('wamid.pilot'))
+    fetchMock.mockResolvedValueOnce(new Response('{}'))
+    fetchMock.mockResolvedValueOnce(new Response('{}'))
+    await expect(sendWhatsAppMessage(phone, { to: '+15550000000' }, { companyId, purpose: 'bot_reply' })).resolves.toBe('wamid.pilot')
+    await markMessageAsRead('wamid.inbound', { phone, companyId })
+    await sendTypingIndicator('wamid.inbound', { phone, companyId })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ to: phone })
   })
 
   it('sendWhatsAppTemplate returns the wamid and carries the attribution (owner notification)', async () => {

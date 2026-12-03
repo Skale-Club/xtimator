@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { makeFakeDb, type Row } from './messaging-fake-db'
+import { makeFakeDb } from './messaging-fake-db'
 
 /**
- * Phase 2b - pricing of WhatsApp / SMS / email sends and the Meta delivery-status
- * handler (lib/billing/messaging-cost.ts, lib/billing/messaging-events.ts, the
- * messagingRates part of billing_config). No DB, no network: the supabase client is
- * an in-memory fake.
+ * Pricing for WhatsApp, SMS and email, and recording of accepted SMS and email.
+ * The provider receipt test exercises status and ledger transitions against SQL.
  */
 
 let db = makeFakeDb()
@@ -16,8 +14,6 @@ vi.mock('@/lib/supabase/service', () => ({
 }))
 
 import {
-  applyWhatsAppStatus,
-  applyWhatsAppStatuses,
   emailCostUsd,
   recordEmailSent,
   recordSmsSent,
@@ -37,27 +33,6 @@ beforeEach(() => {
   invalidateBillingConfigCache()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
-
-function costRow(over: Row = {}): Row {
-  return {
-    id: 'evt-1',
-    company_id: 'co-1',
-    channel: 'whatsapp',
-    provider: 'meta',
-    provider_message_id: 'wamid.A',
-    purpose: 'bot_reply',
-    billable: true,
-    category: null,
-    market: 'US',
-    units: 1,
-    cost_usd: null,
-    status: 'sent',
-    delivered_at: null,
-    debited_at: null,
-    debit_batch_id: null,
-    ...over,
-  }
-}
 
 describe('estimateSmsSegments', () => {
   it('counts GSM-7 bodies as 160 single / 153 per concatenated segment', () => {
@@ -148,144 +123,6 @@ describe('rates', () => {
     expect(cfg.messagingRates.whatsapp.US).toEqual(DEFAULT_MESSAGING_RATES.whatsapp.US)
     expect(cfg.messagingRates.sms).toEqual({ ...DEFAULT_MESSAGING_RATES.sms, US: 0.01 })
     expect(cfg.messagingRates.emailUsd).toBe(0.0004)
-  })
-})
-
-describe('applyWhatsAppStatus', () => {
-  it('prices a delivered message by recipient market and Meta category, and is idempotent', async () => {
-    db = makeFakeDb({
-      messaging_cost_events: [costRow()],
-      whatsapp_messages: [{ wa_message_id: 'wamid.A', status: 'sent' }],
-    })
-    const entry = {
-      id: 'wamid.A',
-      status: 'delivered',
-      timestamp: '1760000000',
-      recipient_id: '5511999990000',
-      pricing: { billable: true, category: 'utility', pricing_model: 'PMP' },
-    }
-    await applyWhatsAppStatus(entry)
-
-    const row = db.tables.messaging_cost_events[0]
-    expect(row.status).toBe('delivered')
-    expect(row.cost_usd).toBe(0.0068) // BR utility
-    expect(row.market).toBe('BR')
-    expect(row.category).toBe('utility')
-    expect(row.delivered_at).toBe(new Date(1760000000 * 1000).toISOString())
-    expect(db.tables.whatsapp_messages[0].status).toBe('delivered')
-
-    const updatesAfterFirst = db.log.filter((l) => l.table === 'messaging_cost_events' && l.op === 'update').length
-    await applyWhatsAppStatus(entry) // Meta retries the webhook
-    await applyWhatsAppStatus({ ...entry, pricing: { billable: true, category: 'marketing' } }) // even with other data
-    expect(db.log.filter((l) => l.table === 'messaging_cost_events' && l.op === 'update').length).toBe(updatesAfterFirst)
-    expect(row.cost_usd).toBe(0.0068)
-  })
-
-  it('prices marketing higher than utility in the same market', async () => {
-    db = makeFakeDb({ messaging_cost_events: [costRow()] })
-    await applyWhatsAppStatus({
-      id: 'wamid.A',
-      status: 'delivered',
-      recipient_id: '15551234567',
-      pricing: { billable: true, category: 'marketing' },
-    })
-    expect(db.tables.messaging_cost_events[0].cost_usd).toBe(0.025)
-    expect(db.tables.messaging_cost_events[0].market).toBe('US')
-  })
-
-  it('costs 0 when Meta says the message is not billable', async () => {
-    db = makeFakeDb({ messaging_cost_events: [costRow()] })
-    await applyWhatsAppStatus({
-      id: 'wamid.A',
-      status: 'delivered',
-      recipient_id: '15551234567',
-      pricing: { billable: false, category: 'service' },
-    })
-    const row = db.tables.messaging_cost_events[0]
-    expect(row.status).toBe('delivered')
-    expect(row.cost_usd).toBe(0)
-  })
-
-  it.each(['free_customer_service', 'free_entry_point'])('costs 0 for pricing.type %s', async (type) => {
-    db = makeFakeDb({ messaging_cost_events: [costRow()] })
-    await applyWhatsAppStatus({
-      id: 'wamid.A',
-      status: 'delivered',
-      recipient_id: '15551234567',
-      pricing: { billable: true, category: 'service', type },
-    })
-    expect(db.tables.messaging_cost_events[0].cost_usd).toBe(0)
-  })
-
-  it('falls back to the category recorded at send, then to service, when Meta sends no pricing block', async () => {
-    db = makeFakeDb({ messaging_cost_events: [costRow({ category: 'marketing' }), costRow({ id: 'evt-2', provider_message_id: 'wamid.B' })] })
-    await applyWhatsAppStatus({ id: 'wamid.A', status: 'delivered', recipient_id: '15551234567' })
-    await applyWhatsAppStatus({ id: 'wamid.B', status: 'delivered', recipient_id: '15551234567' })
-    expect(db.tables.messaging_cost_events[0].cost_usd).toBe(0.025)
-    expect(db.tables.messaging_cost_events[1].cost_usd).toBe(0.0034)
-  })
-
-  it('failed -> status failed, cost 0, and a late delivered never overwrites it', async () => {
-    db = makeFakeDb({
-      messaging_cost_events: [costRow()],
-      whatsapp_messages: [{ wa_message_id: 'wamid.A', status: 'sent' }],
-    })
-    await applyWhatsAppStatus({ id: 'wamid.A', status: 'failed', errors: [{ code: 131026, title: 'Undeliverable' }] })
-    const row = db.tables.messaging_cost_events[0]
-    expect(row.status).toBe('failed')
-    expect(row.cost_usd).toBe(0)
-    expect(db.tables.whatsapp_messages[0].status).toBe('failed')
-    expect(db.tables.whatsapp_messages[0].error_message).toBe('Undeliverable')
-
-    await applyWhatsAppStatus({ id: 'wamid.A', status: 'delivered', recipient_id: '15551234567', pricing: { billable: true, category: 'utility' } })
-    expect(row.status).toBe('failed')
-    expect(row.cost_usd).toBe(0)
-  })
-
-  it("a 'sent' status carrying pricing only remembers the category (no cost yet)", async () => {
-    db = makeFakeDb({ messaging_cost_events: [costRow()] })
-    await applyWhatsAppStatus({ id: 'wamid.A', status: 'sent', pricing: { billable: true, category: 'utility' } })
-    const row = db.tables.messaging_cost_events[0]
-    expect(row.category).toBe('utility')
-    expect(row.status).toBe('sent')
-    expect(row.cost_usd).toBeNull()
-  })
-
-  it("'read' settles a row whose delivered webhook was missed, and never downgrades the inbox status", async () => {
-    db = makeFakeDb({
-      messaging_cost_events: [costRow()],
-      whatsapp_messages: [{ wa_message_id: 'wamid.A', status: 'sent' }],
-    })
-    await applyWhatsAppStatus({ id: 'wamid.A', status: 'read', recipient_id: '15551234567', pricing: { billable: true, category: 'utility' } })
-    expect(db.tables.messaging_cost_events[0].status).toBe('delivered')
-    expect(db.tables.messaging_cost_events[0].cost_usd).toBe(0.0034)
-    expect(db.tables.whatsapp_messages[0].status).toBe('read')
-    await applyWhatsAppStatus({ id: 'wamid.A', status: 'delivered', recipient_id: '15551234567' })
-    expect(db.tables.whatsapp_messages[0].status).toBe('read')
-  })
-
-  it('ignores a wamid we never recorded and never throws', async () => {
-    db = makeFakeDb({ messaging_cost_events: [costRow()] })
-    await expect(
-      applyWhatsAppStatuses([{ id: 'wamid.unknown', status: 'delivered', recipient_id: '15551234567' }])
-    ).resolves.toBeUndefined()
-    expect(db.tables.messaging_cost_events[0].status).toBe('sent')
-  })
-
-  it('uses a stored rate override from billing_config', async () => {
-    db = makeFakeDb({
-      messaging_cost_events: [costRow()],
-      platform_integrations: [
-        { provider: 'billing_config', metadata: { messagingRates: { whatsapp: { US: { utility: 0.01 } } } } },
-      ],
-    })
-    await applyWhatsAppStatus({
-      id: 'wamid.A',
-      status: 'delivered',
-      recipient_id: '15551234567',
-      pricing: { billable: true, category: 'utility' },
-    })
-    expect(db.tables.messaging_cost_events[0].cost_usd).toBe(0.01)
   })
 })
 

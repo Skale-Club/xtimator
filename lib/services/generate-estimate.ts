@@ -83,9 +83,12 @@ export type GenerateEstimateResult = {
   structure?: { score: number; band: QualityBand; hints: string[] }
   /** SEED-057 D: the model's open questions, most impactful first (feeds needs-details). */
   openQuestions?: string[]
+  recoveredGenerationPass?: number
 }
 
 export interface GenerateEstimateOptions {
+  /** Recover a committed WhatsApp worker pass when the job checkpoint was interrupted. */
+  whatsappGenerationPass?: number
   /** Promote a regenerated WhatsApp version only while its command still owns the current draft. */
   whatsappRegeneration?: {
     commandId: string
@@ -150,6 +153,29 @@ export async function generateEstimateForProject(
   options: GenerateEstimateOptions = {}
 ): Promise<GenerateEstimateResult> {
   const supabase = requireServiceClient()
+  const captureAttemptId = options.costContext?.attemptId
+  if (captureAttemptId && options.whatsappGenerationPass !== undefined) {
+    let existing = supabase.from('estimates').select('id, version, language, ai_meta')
+      .eq('company_id', companyId).eq('project_id', projectId).eq('is_current', true)
+      .eq('generation_staged', false).contains('ai_meta', { captureAttemptId })
+    if (options.whatsappGenerationPass > 0) {
+      existing = existing.contains('ai_meta', { whatsappGeneration: { pass: options.whatsappGenerationPass } })
+    }
+    const { data: estimate, error } = await existing.maybeSingle()
+    if (error) throw new Error('Could not recover the WhatsApp generation checkpoint', { cause: error })
+    if (estimate) {
+      const saved = estimate.ai_meta?.whatsappGeneration as {
+        pass?: number
+        structure?: GenerateEstimateResult['structure']
+        openQuestions?: string[]
+      } | undefined
+      return {
+        estimateId: estimate.id, version: estimate.version, language: estimate.language,
+        clientSuggestion: null,
+        recoveredGenerationPass: saved?.pass ?? 0, structure: saved?.structure, openQuestions: saved?.openQuestions,
+      }
+    }
+  }
 
   // Sub-phase narration (lib/estimate/generation-phases.ts). The attempt
   // lineage is already threaded in here for cost attribution (COST-01), so the
@@ -673,10 +699,22 @@ export async function generateEstimateForProject(
       : { score: structure.score, band: structure.band, findings: structure.findings.map((f) => f.message) },
     pricingRecord,
   )
-  const captureAttemptId = options.costContext?.attemptId
   const generationRequestId = captureAttemptId ? getPipelineRequestId(captureAttemptId) : undefined
+  const generationStructure = {
+    score: structure.score,
+    band: structure.band,
+    hints: [...structure.findings].sort((a, b) => b.penalty - a.penalty).map((f) => f.hint),
+  }
+  const openQuestions = [...(aiNotes.open_questions ?? [])]
+    .sort((a, b) => IMPACT_RANK[b.impact] - IMPACT_RANK[a.impact])
+    .map((q) => q.question)
   const aiMeta = captureAttemptId && generationRequestId
-    ? { ...(modelMeta ?? { v: 1 as const }), captureAttemptId, generationRequestId }
+    ? {
+      ...(modelMeta ?? { v: 1 as const }), captureAttemptId, generationRequestId,
+      ...(options.whatsappGenerationPass !== undefined ? {
+        whatsappGeneration: { pass: options.whatsappGenerationPass, structure: generationStructure, openQuestions },
+      } : {}),
+    }
     : modelMeta
 
   // Persist estimate
@@ -923,14 +961,8 @@ export async function generateEstimateForProject(
     version: nextVersion,
     clientSuggestion,
     language,
-    structure: {
-      score: structure.score,
-      band: structure.band,
-      hints: [...structure.findings].sort((a, b) => b.penalty - a.penalty).map((f) => f.hint),
-    },
-    openQuestions: [...(aiNotes.open_questions ?? [])]
-      .sort((a, b) => IMPACT_RANK[b.impact] - IMPACT_RANK[a.impact])
-      .map((q) => q.question),
+    structure: generationStructure,
+    openQuestions,
   }
 }
 

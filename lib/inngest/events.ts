@@ -151,6 +151,7 @@ export type WhatsAppProcessPayload = {
   projectId: string
   ownerPhone: string
   messages: unknown[] // WhatsAppMessage[] in the handler — left as unknown[] here to avoid a circular import
+  normalizedMedia?: { messageId: string; kind: 'photo' | 'audio'; text: string }
   batchKey: string
 }
 
@@ -172,11 +173,13 @@ export type WhatsAppIntentPayload = {
   ownerPhone: string
   fromPhone: string
   message: unknown // WhatsAppMessage — unknown[] to avoid circular import
+  messages?: unknown[]
   session: {
     id: string
     state: string
     draft_project_id: string | null
     draft_estimate_id: string | null
+    review_generation?: string | null
   } | null
   batchKey: string
 }

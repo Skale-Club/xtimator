@@ -73,6 +73,8 @@ interface SendCustomerMessageContent {
    * against a caller passing a permit granted for a different client). */
   clientId: string
   businessName: string
+  /** The address authorized by a WhatsApp estimate review. */
+  reviewedDestination?: string
   /** Exactly one of template | freeform must be provided. */
   template?: { eventType: CustomerEventType; vars: CustomerCopyContext }
   freeform?: { subject?: string; body: string; attachments?: CustomerEmailAttachment[] }
@@ -89,6 +91,8 @@ export interface SendCustomerMessageResult {
   ok: boolean
   channel: SendChannel
   providerMessageId?: string
+  confirmedNotSent?: true
+  beforeDispatch?: boolean
   error?: string
 }
 
@@ -99,6 +103,7 @@ interface ClientContactRow {
 }
 
 interface DispatchResult {
+  confirmedNotSent?: true
   ok: boolean
   id?: string
   sid?: string
@@ -116,22 +121,26 @@ export async function sendCustomerMessage(
   params: SendCustomerMessageParams,
 ): Promise<SendCustomerMessageResult> {
   const channel = params.permit.channel
+  let dispatched = false
+  const refusal = (error: string): SendCustomerMessageResult => ({
+    ok: false, channel, error, ...(params.reviewedDestination !== undefined ? { beforeDispatch: true } : {}),
+  })
 
   try {
     // 1. Defense-in-depth: the permit must have been granted for THIS call's
     // declared client, not merely some client.
     if (params.permit.clientId !== params.clientId) {
-      return { ok: false, channel, error: 'permit_client_mismatch' }
+      return refusal('permit_client_mismatch')
     }
 
     // 2. Exactly one content source is required.
     if (!params.template && !params.freeform) {
-      return { ok: false, channel, error: 'no_content' }
+      return refusal('no_content')
     }
 
     const denied = await assertCompanyWritable(params.companyId)
     if (denied) {
-      return { ok: false, channel, error: denied.error }
+      return refusal(denied.error)
     }
 
     // 3. Tenant-scoped client contact fetch.
@@ -148,12 +157,18 @@ export async function sendCustomerMessage(
     }
     const clientRow = client as unknown as ClientContactRow | null
 
+    if (params.reviewedDestination !== undefined) {
+      if (clientError) return refusal('contact_read_failed')
+      const destination = channel === 'email' ? clientRow?.email?.trim() : clientRow?.phone?.trim()
+      if (destination !== params.reviewedDestination) return refusal('reviewed_destination_changed')
+    }
+
     // 4. Channel-appropriate recipient must be on file.
     if (channel === 'email' && !clientRow?.email) {
-      return { ok: false, channel, error: 'no_recipient_email' }
+      return refusal('no_recipient_email')
     }
     if (channel === 'sms' && !clientRow?.phone) {
-      return { ok: false, channel, error: 'no_recipient_phone' }
+      return refusal('no_recipient_phone')
     }
 
     const receipt = params.triggerSource === 'signature-receipt' ? params.emailDelivery : null
@@ -165,7 +180,7 @@ export async function sendCustomerMessage(
         !receiptEmailSchema.safeParse(receiptEmail).success ||
         createHash('sha256').update(receiptEmail).digest('hex') !== receipt.recipientSha256)
     ) {
-      return { ok: false, channel, error: 'receipt_recipient_changed' }
+      return refusal('receipt_recipient_changed')
     }
 
     // 5. Resolve subject/body.
@@ -190,8 +205,10 @@ export async function sendCustomerMessage(
 
     // 6. Dispatch.
     let dispatchResult: DispatchResult
+    dispatched = true
     if (channel === 'email') {
       dispatchResult = await sendCustomerEmail({
+        ...(params.reviewedDestination !== undefined ? { classifyRejection: true } : {}),
         toEmail: receiptEmail ?? clientRow!.email!,
         toName: clientRow?.name ?? null,
         businessName: params.businessName,
@@ -207,7 +224,11 @@ export async function sendCustomerMessage(
         companyId: params.companyId,
         purpose: 'customer_message',
         billable: true,
-      })
+      }, ...(params.reviewedDestination !== undefined ? [true] as const : []))
+    }
+
+    if (params.reviewedDestination !== undefined && dispatchResult.ok && !dispatchResult.id && !dispatchResult.sid) {
+      dispatchResult = { ok: false, error: 'provider_acceptance_unverified' }
     }
 
     // 7. Unconditional audit log — every real dispatch attempt, success or
@@ -232,6 +253,7 @@ export async function sendCustomerMessage(
     // 8. Result.
     return {
       ok: dispatchResult.ok,
+      ...(dispatchResult.confirmedNotSent ? { confirmedNotSent: true } : {}),
       channel,
       providerMessageId: dispatchResult.id ?? dispatchResult.sid,
       error: dispatchResult.error,
@@ -241,6 +263,6 @@ export async function sendCustomerMessage(
       '[customer-send] unexpected:',
       e instanceof Error ? e.message : String(e),
     )
-    return { ok: false, channel, error: 'unexpected_error' }
+    return dispatched ? { ok: false, channel, error: 'unexpected_error' } : refusal('unexpected_error')
   }
 }

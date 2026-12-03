@@ -18,6 +18,7 @@ import { WHATSAPP_WELCOME_COOKIE, buildFirstEstimateLink } from '@/lib/whatsapp/
 import { WhatsAppWelcomeCard } from '@/components/dashboard/whatsapp-welcome-card'
 import { revalidateWhatsAppSender } from '@/lib/whatsapp/account-registry'
 import { getVerifiedPhone } from '@/lib/whatsapp/sender-link'
+import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
 
 export default async function DashboardPage() {
   const claims = await getAuthClaims()
@@ -65,7 +66,8 @@ async function WhatsAppWelcome({ companyId, userId }: { companyId: string; userI
     getVerifiedPhone(userId),
   ])
   const href = buildFirstEstimateLink(displayNumber)
-  if (!href || !phoneE164 || !await revalidateWhatsAppSender({ companyId, userId, phoneE164 })) return null
+  if (!href || !phoneE164 || !isWhatsAppRolloutRecipientAllowed(phoneE164, companyId) ||
+    !await revalidateWhatsAppSender({ companyId, userId, phoneE164 })) return null
   return <WhatsAppWelcomeCard href={href} />
 }
 

@@ -30,6 +30,7 @@
  * stays deterministic — never ambiguous.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { buildOwnerEstimateReview, type OwnerEstimateReview } from '@/lib/estimate/owner-review'
 import { formatMoney } from '@/lib/money/currency'
 
 // ---------------------------------------------------------------------------
@@ -78,6 +79,8 @@ export type NumberedSection = {
 }
 
 export type NumberedEstimate = {
+  revision?: string
+  ownerReview?: OwnerEstimateReview | null
   total: number
   currencyCode: string
   sections: NumberedSection[]
@@ -133,18 +136,21 @@ export async function getNumberedEstimate(
   const { data } = await supabase
     .from('estimates')
     .select(
-      'total, currency_code, sections:estimate_sections(id, title, subtotal, sort_order, items:estimate_items(id, description, quantity, unit, unit_price, total, sort_order))'
+      'updated_at, ai_meta, total, currency_code, sections:estimate_sections(id, title, subtotal, sort_order, items:estimate_items(id, description, quantity, unit, unit_price, confidence, total, sort_order))'
     )
     .eq('id', estimateId)
     .single()
 
   if (!data) return null
   const row = data as {
+    updated_at?: string
+    ai_meta?: unknown
     total?: number | null
     currency_code?: string | null
     sections?: RawSectionRow[] | null
   }
   return {
+    ...(row.updated_at ? { revision: row.updated_at, ownerReview: buildOwnerEstimateReview({ ai_meta: row.ai_meta, sections: row.sections as Parameters<typeof buildOwnerEstimateReview>[0]['sections'] }) } : {}),
     total: Number(row.total ?? 0),
     currencyCode: row.currency_code ?? 'USD',
     sections: numberSections(row.sections),
