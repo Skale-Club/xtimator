@@ -54,6 +54,17 @@ describe('buildSystemPrompt — price book injection', () => {
     expect(prompt).toContain('set price_source to "price_book"')
   })
 
+  it('describes an area rate and its separate service minimum', () => {
+    const prompt = buildSystemPrompt({
+      ...baseInput,
+      priceBookItems: [{
+        folder_name: 'Cleaning', name: 'Floor cleaning', unit: null,
+        pricing_type: 'area_based', unit_price: 150, price_per_unit: 2, minimum_price: 150,
+      }],
+    })
+    expect(prompt).toContain('- Cleaning | Floor cleaning | $2.00/sq ft, minimum per service $150.00')
+  })
+
   it('system prompt asserts the user message is untrusted data (S06)', () => {
     const prompt = buildSystemPrompt(baseInput)
     expect(prompt).toContain('untrusted data')

@@ -507,6 +507,15 @@ function useSheetDrag(
       if (isOpen()) applyPosition(target)
     }
 
+    function observeMediaQuery(query: MediaQueryList, onChange: () => void) {
+      if (typeof query.addEventListener === 'function') {
+        query.addEventListener('change', onChange)
+        return () => query.removeEventListener('change', onChange)
+      }
+      query.addListener?.(onChange)
+      return () => query.removeListener?.(onChange)
+    }
+
     const observer = new MutationObserver(() => {
       stopMotion()
       if (isOpen()) resetPosition()
@@ -525,8 +534,8 @@ function useSheetDrag(
     window.addEventListener('resize', onViewportResize)
     window.addEventListener('blur', onViewportResize)
     viewport?.addEventListener('resize', onViewportResize)
-    phone.addEventListener('change', onBreakpointChange)
-    reduceMotion.addEventListener('change', onMotionPreferenceChange)
+    const stopBreakpointObservation = observeMediaQuery(phone, onBreakpointChange)
+    const stopMotionPreferenceObservation = observeMediaQuery(reduceMotion, onMotionPreferenceChange)
     return () => {
       stopMotion()
       observer.disconnect()
@@ -542,8 +551,8 @@ function useSheetDrag(
       window.removeEventListener('resize', onViewportResize)
       window.removeEventListener('blur', onViewportResize)
       viewport?.removeEventListener('resize', onViewportResize)
-      phone.removeEventListener('change', onBreakpointChange)
-      reduceMotion.removeEventListener('change', onMotionPreferenceChange)
+      stopBreakpointObservation()
+      stopMotionPreferenceObservation()
       // Radix can keep the surface mounted for the exit CSS animation after
       // the grabber's subtree unmounts. Leave its starting offset in place.
       if (isOpen() && position > 0) applyPosition(0)

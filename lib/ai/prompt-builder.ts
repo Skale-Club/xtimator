@@ -215,7 +215,7 @@ Also generate a short, professional project name in 2-5 words derived from the w
         (book.length === 0 ? ' No entry matched; estimate everything from US market rates.' : '') +
         '\n'
     }
-    let text = `## Your Company Price Book\nMatch by service and unit. Use the exact fixed price or measured rate where applicable. Keep the measured quantity on area lines. The server applies the listed minimum to the measured charge. Ask for any missing size or add-on selection that affects the price. For unmatched items, estimate from market rates and use "ai_estimate".\n${subsetNote}\n`
+    let text = `## Your Company Price Book\nMatch by service and unit. Use the exact fixed price or measured rate and set price_source to "price_book" when the catalog entry applies. Keep the measured quantity on area lines. The server applies the listed minimum to the measured charge. Ask for any missing size or add-on selection that affects the price. For unmatched items, estimate from market rates and use "ai_estimate".\n${subsetNote}\n`
     text += book
       .map(item => {
         const money = (amount: number) => formatMoney(amount, item.currency_code ?? currencyCode)

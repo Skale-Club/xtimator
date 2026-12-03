@@ -28,7 +28,7 @@ function bigBook(n: number): EstimateInput['priceBookItems'] {
   }))
 }
 
-describe('flags off: byte-identical to the pre-4a prompt', () => {
+describe('flags off: matches the full-prompt baseline', () => {
   for (const [name, f] of Object.entries(FIXTURES)) {
     it(`${name} matches the golden output`, () => {
       expect(buildSystemPrompt(f.input, { mode: f.mode })).toBe(golden[name])
