@@ -34,6 +34,7 @@ import { SessionKeepalive } from '@/components/pwa/session-keepalive'
 import { OwnerDeviceMarker } from '@/components/workspace/owner-device-marker'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
 import { OfflineIndicator } from '@/components/pwa/offline-indicator'
+import { UpdateAvailableBanner } from '@/components/pwa/update-available-banner'
 import { NewProjectDialog } from '@/components/projects/new-project-dialog'
 import { EstimateCreationPopup } from '@/components/projects/estimate-creation-popup'
 import { BackgroundGenerationWatcher } from '@/components/capture/background-generation-watcher'
@@ -153,6 +154,7 @@ export default async function AppShellLayout({
               <WelcomeModal />
               <TourSpotlight />
               <OfflineIndicator />
+              <UpdateAvailableBanner />
               <InstallPrompt />
               <SWRegister />
               <SessionKeepalive />
@@ -305,6 +307,7 @@ export default async function AppShellLayout({
           <WelcomeModal />
           <TourSpotlight />
           <OfflineIndicator />
+          <UpdateAvailableBanner />
           <InstallPrompt />
           <SWRegister />
           <SessionKeepalive />

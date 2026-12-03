@@ -16,6 +16,8 @@
  * was based on - and the new build saves it.
  */
 
+import { useEffect, useId } from 'react'
+
 const KEY_PREFIX = 'xtimator:stale-draft:'
 /** A draft older than this is ignored (it was abandoned, not in flight). */
 const MAX_AGE_MS = 60 * 60 * 1000
@@ -35,18 +37,71 @@ export function currentBuildId(): string | null {
   return typeof id === 'string' && id.trim() !== '' ? id.trim() : null
 }
 
+/**
+ * The commit of the build now live when it differs from this page's build,
+ * else null (same build, unknown build, or the check failed).
+ * `quick` skips the storage probe of /api/health, for periodic checks.
+ */
+export async function newerLiveBuildId(
+  fetchImpl: typeof fetch = fetch,
+  opts: { quick?: boolean } = {},
+): Promise<string | null> {
+  const current = currentBuildId()
+  if (!current) return null
+  try {
+    const res = await fetchImpl(opts.quick ? '/api/health?quick=1' : '/api/health', { cache: 'no-store' })
+    if (!res.ok) return null
+    const body = (await res.json()) as { commit?: unknown }
+    const live = body.commit
+    if (typeof live !== 'string' || live === '' || live === 'unknown' || live === current) return null
+    return live
+  } catch {
+    return null
+  }
+}
+
 /** True when /api/health reports a different commit than this page's build. */
 export async function newerBuildIsLive(fetchImpl: typeof fetch = fetch): Promise<boolean> {
-  const current = currentBuildId()
-  if (!current) return false
-  try {
-    const res = await fetchImpl('/api/health', { cache: 'no-store' })
-    if (!res.ok) return false
-    const body = (await res.json()) as { commit?: unknown }
-    return typeof body.commit === 'string' && body.commit !== '' && body.commit !== current
-  } catch {
-    return false
+  return (await newerLiveBuildId(fetchImpl)) !== null
+}
+
+/*
+ * Work a reload would lose (unsaved edits, a recording in progress). While any
+ * is held, the "new version available" notice stays hidden, so the owner is
+ * never offered a reload that would throw the work away. Each holder is one of
+ * the screens that also warns on beforeunload.
+ */
+const updateHolds = new Set<string>()
+const updateHoldListeners = new Set<() => void>()
+
+function setUpdateHold(key: string, held: boolean): void {
+  const had = updateHolds.has(key)
+  if (held === had) return
+  if (held) updateHolds.add(key)
+  else updateHolds.delete(key)
+  updateHoldListeners.forEach((fn) => fn())
+}
+
+/** True while some screen has work a reload would lose. */
+export function isUpdateReloadHeld(): boolean {
+  return updateHolds.size > 0
+}
+
+/** Calls `fn` whenever the hold changes; returns the unsubscribe. */
+export function subscribeUpdateReloadHold(fn: () => void): () => void {
+  updateHoldListeners.add(fn)
+  return () => {
+    updateHoldListeners.delete(fn)
   }
+}
+
+/** Holds back the "new version available" notice while `held` is true. */
+export function useHoldUpdateReload(held: boolean): void {
+  const key = useId()
+  useEffect(() => {
+    setUpdateHold(key, held)
+  }, [key, held])
+  useEffect(() => () => setUpdateHold(key, false), [key])
 }
 
 function storage(): Storage | null {

@@ -25,6 +25,10 @@ describe('newerBuildIsLive', () => {
     expect(await newerBuildIsLive(health('build-old'))).toBe(false)
   })
 
+  it('never treats an unknown live commit as a newer build', async () => {
+    expect(await newerBuildIsLive(health('unknown'))).toBe(false)
+  })
+
   it('is false without a build id or when health fails', async () => {
     vi.stubEnv('NEXT_DEPLOYMENT_ID', '')
     expect(await newerBuildIsLive(health('build-new'))).toBe(false)

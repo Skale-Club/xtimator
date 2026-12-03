@@ -19,6 +19,7 @@ import { useWakeLock } from '@/hooks/use-wake-lock'
 import { type EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { HARD_CAP_MS, WARN_AT_MS, AMBER_AT_MS, RED_AT_MS } from '@/components/capture/capture-recorder'
 import { addBackgroundGeneration } from '@/lib/estimate/background-generations'
+import { useHoldUpdateReload } from '@/lib/deploy/stale-build'
 
 const TICK_MS = 250
 
@@ -95,6 +96,9 @@ export function InlineAudioRecorder({ projectId, onBack, onComplete }: InlineAud
     }
     speechRecognitionRef.current?.stop()
   }, [])
+
+  // A recording in progress also holds back the "new version available" reload.
+  useHoldUpdateReload(isRecording)
 
   useEffect(() => {
     if (!isRecording) return

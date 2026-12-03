@@ -68,7 +68,7 @@ import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { pickUiError } from '@/lib/i18n/ui-error-message'
-import { isReloadingForNewBuild, newerBuildIsLive, recoverFromStaleBuild, takeDraft } from '@/lib/deploy/stale-build'
+import { isReloadingForNewBuild, newerBuildIsLive, recoverFromStaleBuild, takeDraft, useHoldUpdateReload } from '@/lib/deploy/stale-build'
 import { useBillingState } from '@/components/billing/billing-state-context'
 
 // ---------------------------------------------------------------------------
@@ -1173,6 +1173,9 @@ export function EstimateEditor({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [isContentReadOnly, handleSaveDraft])
+
+  // Unsaved edits also hold back the "new version available" reload.
+  useHoldUpdateReload(state.isDirty && !isContentReadOnly)
 
   // beforeunload guard
   useEffect(() => {

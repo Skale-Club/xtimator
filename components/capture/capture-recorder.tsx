@@ -80,6 +80,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { type EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import type { CaptureMode } from '@/components/projects/estimate-creation-popup'
+import { useHoldUpdateReload } from '@/lib/deploy/stale-build'
 
 // Duration constants — D-06, D-07
 export const HARD_CAP_MS  = 10 * 60 * 1000   // 600000  D-06 — auto-stop
@@ -822,6 +823,10 @@ export function CaptureRecorder({
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [isRecording, stage])
+
+  // A recording or an upload in progress also holds back the "new version
+  // available" reload.
+  useHoldUpdateReload(isRecording || stage === 'saving' || stage === 'transcribing')
 
   // Track mute/inactive events — permission revoked mid-recording (Pitfall 2)
   useEffect(() => {

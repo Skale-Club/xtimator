@@ -36,7 +36,7 @@ import { ChangeOrderInvoiceSheet } from './change-order-invoice-sheet'
 import { ChangeOrderInvoiceRow } from './change-order-invoice-row'
 import { ChangeOrderStatusSheet } from './change-order-status-sheet'
 import { ChangeOrderTopBar, CO_GUTTER, type CoSaveStatus } from './change-order-top-bar'
-import { isReloadingForNewBuild, recoverFromStaleBuild, takeDraft } from '@/lib/deploy/stale-build'
+import { isReloadingForNewBuild, recoverFromStaleBuild, takeDraft, useHoldUpdateReload } from '@/lib/deploy/stale-build'
 import {
   blankLine,
   isBlankLine,
@@ -288,6 +288,9 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
     return () => clearTimeout(timer)
     // dirtyVersion/savedVersion re-arm the timer on every edit and after each save.
   }, [locked, paused, isDirty, dirtyVersion, savedVersion, runSave])
+
+  // Unsaved edits also hold back the "new version available" reload.
+  useHoldUpdateReload(isDirty && !locked)
 
   // Unsaved edits: warn on reload/close (same guard the estimate editor has).
   useEffect(() => {

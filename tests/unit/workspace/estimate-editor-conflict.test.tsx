@@ -76,6 +76,7 @@ vi.mock('@/lib/deploy/stale-build', () => ({
   newerBuildIsLive: async () => false,
   recoverFromStaleBuild: async () => false,
   takeDraft: () => null,
+  useHoldUpdateReload: () => {},
 }))
 
 // The document surface is 2000+ lines and irrelevant to save/conflict wiring
