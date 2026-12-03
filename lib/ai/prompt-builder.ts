@@ -1,4 +1,5 @@
 // lib/ai/prompt-builder.ts
+import { catalogPricingUnit } from './price-anchoring'
 import type { EstimateInput, EstimateOutput } from './types'
 import { formatMoney, normalizeCurrencyCode } from '@/lib/money/currency'
 import { resolvePlaybook } from './playbooks'
@@ -214,9 +215,18 @@ Also generate a short, professional project name in 2-5 words derived from the w
         (book.length === 0 ? ' No entry matched; estimate everything from US market rates.' : '') +
         '\n'
     }
-    let text = `## Your Company Price Book\nWhen a work item closely matches an entry below, use that exact unit_price and set price_source to "price_book". For all other items, estimate from US market rates and set price_source to "ai_estimate".\n${subsetNote}\n`
+    let text = `## Your Company Price Book\nMatch by service and unit. Use the exact fixed price or measured rate where applicable. Keep the measured quantity on area lines. The server applies the listed minimum to the measured charge. Ask for any missing size or add-on selection that affects the price. For unmatched items, estimate from market rates and use "ai_estimate".\n${subsetNote}\n`
     text += book
-      .map(item => `- ${item.folder_name ?? 'Uncategorized'} | ${item.name} | ${formatMoney(item.unit_price, item.currency_code ?? currencyCode)}/${item.unit ?? 'each'}`)
+      .map(item => {
+        const money = (amount: number) => formatMoney(amount, item.currency_code ?? currencyCode)
+        const unit = catalogPricingUnit(item) ?? 'each'
+        const price = item.pricing_type === 'area_based'
+          ? `${item.price_per_unit ? `${money(item.price_per_unit)}/${unit}` : 'Rate requires confirmation'}${item.minimum_price ? `, minimum per service ${money(item.minimum_price)}` : ''}`
+          : item.pricing_type === 'base_plus_addons'
+            ? `Base ${money(item.base_price ?? item.unit_price)} per ${unit}, plus selected add-ons`
+            : `${money(item.unit_price)}/${unit}`
+        return `- ${item.folder_name ?? 'Uncategorized'} | ${item.name} | ${price}`
+      })
       .join('\n')
     add(text, false)
   } else {

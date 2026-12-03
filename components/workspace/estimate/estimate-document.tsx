@@ -1,5 +1,6 @@
 'use client'
 
+import { documentLineDescription, minimumChargeLabel } from '@/lib/estimate/document/minimum-charge'
 import { localizedNotice } from '@/lib/i18n/localized-notice'
 import Image from 'next/image'
 import { useState, useRef, useEffect, useTransition } from 'react'
@@ -519,7 +520,7 @@ function SortableDocumentItemRow({
                 type: 'APPLY_PRICE_BOOK_ITEM',
                 sectionId,
                 itemId: item.id,
-                item: { name: pb.name, unit: pb.unit, unit_price: pb.unit_price },
+                item: pb,
               })
             }
             items={priceBookItems}
@@ -529,6 +530,7 @@ function SortableDocumentItemRow({
             noMatchesLabel={L.noMatches}
           />
         </div>
+        {minimumChargeLabel(item, lang) && <small className="block">{minimumChargeLabel(item, lang)}</small>}
       </td>
       {/* Reserve space for the pencil without reducing the five-digit input. */}
       <td className={`${EDIT_CELL} w-24`}>
@@ -969,7 +971,7 @@ function DocumentSectionBlock({
               data-track-section={`item:${item.id}`}
               className="px-4 py-2.5 mx-6 my-1.5 rounded-lg border border-border/40"
             >
-              <p className="text-base font-medium">{item.description}</p>
+              <p className="text-base font-medium">{documentLineDescription(item, lang)}</p>
               <div className="flex justify-between text-sm text-muted-foreground mt-0.5">
                 <span>
                   {item.quantity} {displayUnit(item.unit, lang, item.quantity)} ×{' '}
@@ -1064,7 +1066,7 @@ function DocumentSectionBlock({
                   data-track-section={`item:${item.id}`}
                   className={`border-b border-border/50 last:border-0 ${idx % 2 === 1 ? 'bg-muted/40' : ''}`}
                 >
-                  <td className="py-2 pl-6 sm:pl-10 pr-2 text-base">{item.description}</td>
+                  <td className="py-2 pl-6 sm:pl-10 pr-2 text-base">{documentLineDescription(item, lang)}</td>
                   <td className="py-2 px-2 text-base text-center tabular-nums">{item.quantity}</td>
                   <td className="py-2 px-2 text-base text-center">{displayUnit(item.unit, lang, item.quantity)}</td>
                   <td className="py-2 px-2 text-base text-right tabular-nums whitespace-nowrap">
@@ -2470,7 +2472,7 @@ export function EstimateDocument({
               type: 'APPLY_PRICE_BOOK_ITEM',
               sectionId: editorSection.id,
               itemId: editorItem.id,
-              item: { name: pb.name, unit: pb.unit, unit_price: pb.unit_price },
+              item: pb,
             })
           }}
           onDelete={handleDeleteEditorItem}

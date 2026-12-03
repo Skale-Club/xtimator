@@ -175,14 +175,14 @@ export async function resolveLinePrices(
   opts: ResolvePricesOptions
 ): Promise<ResolvePricesResult> {
   // GUARD-02: demote + anchor + clamp. Non-fatal (pure, but defended anyway).
-  let guardedSections = sections
+  let guardedSections = demoteModelPriceSources(sections)
   let anchoredCount = 0
   let clampedCount = 0
   let historyAppliedCount = 0
   try {
     const bands = isPriceBandsEnabled()
     const anchored = anchorAndClampSections(
-      demoteModelPriceSources(sections),
+      guardedSections,
       opts.priceBookItems.map((p) => ({
         name: p.name,
         unit_price: p.unit_price,
@@ -191,10 +191,11 @@ export async function resolveLinePrices(
         price_per_unit: p.price_per_unit,
         minimum_price: p.minimum_price,
       })),
-      bands ? { compareUnits: true, currencyCode: opts.currencyCode } : {}
+      bands ? { currencyCode: opts.currencyCode } : {}
     )
     anchoredCount = anchored.anchoredCount
     clampedCount = anchored.clampedCount
+    guardedSections = anchored.sections
 
     // SEED-057 E3: company history beats research and the model, loses to the price book.
     const history = await loadCompanyHistory(

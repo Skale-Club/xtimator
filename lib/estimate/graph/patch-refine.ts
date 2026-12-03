@@ -16,6 +16,7 @@
 import type { EstimateSectionOutput, LineItemOutput } from '@/lib/ai/types'
 import type { EditorItem, EditorSection, RefinementPayload } from '@/components/workspace/estimate/use-estimate-reducer'
 import { mergeRefinement, normalizeText, priceEquals } from '@/lib/estimate/refine-merge'
+import { lineGrossAmount } from '@/lib/estimate/compute-totals'
 import {
   scoreStructure,
   type StructureFinding,
@@ -74,6 +75,7 @@ function toEditorSections(sections: EstimateSectionOutput[]): EditorSection[] {
       quantity: it.quantity,
       unit: it.unit ?? null,
       unit_price: it.unit_price,
+      minimum_price: it.minimum_price,
       total: round2(it.quantity * it.unit_price),
       sort_order: ii,
       price_source: it.price_source ?? 'ai_estimate',
@@ -97,7 +99,14 @@ function fromEditorItem(item: EditorItem, original: LineItemOutput | undefined):
     original &&
     normalizeText(original.description) === normalizeText(item.description) &&
     original.quantity === item.quantity &&
-    priceEquals(original.unit_price, item.unit_price)
+    priceEquals(original.unit_price, item.unit_price) &&
+    (original.unit ?? null) === item.unit &&
+    (original.minimum_price ?? null) === (item.minimum_price ?? null) &&
+    (original.taxable ?? true) === (item.taxable ?? true) &&
+    (original.tax_category ?? null) === (item.tax_category ?? null) &&
+    (original.discount ?? 0) === (item.discount ?? 0) &&
+    (original.cost ?? null) === (item.cost ?? null) &&
+    (original.markup_pct ?? null) === (item.markup_pct ?? null)
   ) {
     return original
   }
@@ -108,6 +117,7 @@ function fromEditorItem(item: EditorItem, original: LineItemOutput | undefined):
     price_source: item.price_source ?? 'ai_estimate',
   }
   if (item.unit) out.unit = item.unit
+  if (item.minimum_price != null) out.minimum_price = item.minimum_price
   if (item.taxable !== undefined) out.taxable = item.taxable
   if (item.tax_category) out.tax_category = item.tax_category
   if (item.discount) out.discount = item.discount
@@ -152,6 +162,7 @@ export function mergePatch(
           quantity: i.quantity,
           unit: i.unit,
           unit_price: i.unit_price,
+          minimum_price: i.minimum_price,
           price_source: i.price_source ?? 'ai_estimate',
           taxable: i.taxable,
           tax_category: i.tax_category,
@@ -202,7 +213,7 @@ export function sectionsTotal(sections: EstimateSectionOutput[]): number {
   let total = 0
   for (const s of sections) {
     for (const i of s.items) {
-      const t = i.quantity * i.unit_price
+      const t = lineGrossAmount(i.quantity, i.unit_price, i.minimum_price)
       if (Number.isFinite(t)) total += t
     }
   }

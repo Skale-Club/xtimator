@@ -82,34 +82,24 @@ export async function register() {
       },
     })
 
-    // 2. Langfuse span processor — gracefully no-ops when keys are absent (empty
-    //    string), so the app boots and runs without Langfuse configured locally.
-    //    SECURITY: keys come from process.env only — never hardcoded here.
-    //    SEED-058 §1: in dev the exporter is only armed when LANGFUSE_DEV=1 —
-    //    empty keys make the processor a no-op, so local AI calls stop shipping
-    //    traces to Langfuse Cloud unless explicitly wanted.
-    const langfuseArmed =
-      process.env.NODE_ENV === 'production' || process.env.LANGFUSE_DEV === '1'
-    langfuseProcessor = new LangfuseSpanProcessor({
-      publicKey: langfuseArmed ? (process.env.LANGFUSE_PUBLIC_KEY ?? '') : '',
-      secretKey: langfuseArmed ? (process.env.LANGFUSE_SECRET_KEY ?? '') : '',
-      baseUrl: process.env.LANGFUSE_BASEURL ?? 'https://cloud.langfuse.com',
-      // Pre-launch audit fix (IA/low): full prompts — WhatsApp transcripts and
-      // other customer PII — were exported verbatim in trace input/output,
-      // conflicting with the declared safe-metadata posture. This central mask
-      // covers every Langfuse span (CallbackHandler traces AND the
-      // langfuseClient shim) since all export through this one processor.
-      // Structure, ids, model names, token usage and lengths are preserved;
-      // free-text content is redacted. Policy + tests:
-      // lib/observability/langfuse-mask.ts.
-      mask: maskLangfuseData,
-    })
+    // Isolated builds and local development can boot without an exporter.
+    const langfuseEnabled = process.env.NODE_ENV === 'production' || process.env.LANGFUSE_DEV === '1'
+    const publicKey = process.env.LANGFUSE_PUBLIC_KEY?.trim()
+    const secretKey = process.env.LANGFUSE_SECRET_KEY?.trim()
+    if (langfuseEnabled && publicKey && secretKey) {
+      langfuseProcessor = new LangfuseSpanProcessor({
+        publicKey,
+        secretKey,
+        baseUrl: process.env.LANGFUSE_BASEURL?.trim() || 'https://cloud.langfuse.com',
+        mask: maskLangfuseData,
+      })
+    }
 
     // 3. Single shared provider hosting both processors — Langfuse first so
     //    LLM spans are exported even if Sentry's processor throws.
     const provider = new NodeTracerProvider({
       sampler: sentryClient ? new SentrySampler(sentryClient) : undefined,
-      spanProcessors: [langfuseProcessor, new SentrySpanProcessor()],
+      spanProcessors: [...(langfuseProcessor ? [langfuseProcessor] : []), new SentrySpanProcessor()],
     })
 
     // 4. Register the provider as the global OTel implementation.

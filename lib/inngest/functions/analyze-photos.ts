@@ -310,13 +310,14 @@ export const analyzePhotosJob = inngest.createFunction(
     // already-analyzed photo is never re-charged.
     const photos = await step.run('load-photos', async () => {
       const supabase = requireServiceClient()
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('photos')
         .select('id, storage_path')
         .eq('project_id', projectId)
         .eq('company_id', companyId)
         .order('sort_order')
         .is('ai_description', null)
+      if (error) throw new Error('Could not read photos for analysis', { cause: error })
       return (data ?? []) as Array<{ id: string; storage_path: string }>
     })
 

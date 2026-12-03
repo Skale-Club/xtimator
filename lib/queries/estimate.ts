@@ -98,6 +98,7 @@ export interface EstimateItem {
   quantity: number
   unit: string | null
   unit_price: number
+  minimum_price?: number | null
   total: number
   sort_order: number
   price_source: 'price_book' | 'ai_estimate' | 'researched' | 'company_history' | null

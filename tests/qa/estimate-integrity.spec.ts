@@ -9,8 +9,11 @@ type Tenant = ReturnType<typeof createQaFixture>
 const UPDATED_TOTAL = 376.5
 const UPDATED_AMOUNT = '$376.50'
 
-async function withTenant(page: Page, baseURL: string, work: (fixture: Tenant) => Promise<void>) {
-  const fixture = createQaFixture(baseURL)
+async function withTenant(
+  page: Page, baseURL: string, work: (fixture: Tenant) => Promise<void>,
+  options?: Parameters<typeof createQaFixture>[1],
+) {
+  const fixture = createQaFixture(baseURL, options)
   try {
     await fixture.seed()
     await work(fixture)
@@ -139,6 +142,43 @@ test('[QA:ESTIMATE-TOTALS] quantity and price edits persist the same total acros
     }
     await expect(documentTotal(page, UPDATED_AMOUNT)).toBeVisible()
   })
+})
+
+test('[QA:ESTIMATE-TOTALS] keeps an area minimum through editing, a public reload and PDF download', async ({ page, baseURL }, info) => {
+  await withTenant(page, baseURL!, async fixture => {
+    const desktop = info.project.name === 'chromium'
+    await page.context().addCookies(fixture.cookies())
+    expect((await page.goto(`/projects/${fixture.projectId}`))?.status()).toBe(200)
+    await expect(documentTotal(page, '$150.00')).toBeVisible()
+    if (desktop) {
+      const row = page.locator(`[data-item-id="${fixture.itemId}"]`).filter({ visible: true })
+      await expect(row.getByText('Service minimum applied')).toBeVisible()
+      await row.getByRole('spinbutton', { name: 'Qty', exact: true }).fill('100')
+    } else {
+      const row = page.locator(`[data-mobile-item-id="${fixture.itemId}"]`).filter({ visible: true })
+      await row.getByRole('button', { name: /^Edit item:/ }).click()
+      const sheet = page.getByTestId('item-editor-sheet')
+      await sheet.getByRole('spinbutton', { name: 'Quantity', exact: true }).fill('100')
+      await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    }
+    await expect.poll(async () => (await fixture.readEstimate())?.total).toBe(200)
+    expect(await fixture.readOwn('estimate_items', fixture.itemId)).toMatchObject({
+      quantity: 100, unit_price: 2, minimum_price: 150, total: 200,
+    })
+    if (desktop) {
+      await page.getByRole('button', { name: 'Page view', exact: true }).click()
+      await expect(documentTotal(page, '$200.00')).toBeVisible()
+    }
+    const response = await page.request.get(`/api/estimates/${fixture.estimateId}/pdf`)
+    expect(response.status()).toBe(200)
+    const pdfText = execFileSync(process.env.QA_PYTHON || 'python', ['-c',
+      'import io,sys;from pypdf import PdfReader;print(" ".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages))',
+    ], { input: await response.body(), encoding: 'utf8', timeout: 15_000 })
+    expect(pdfText).toContain('$200.00')
+    await page.context().clearCookies()
+    expect((await page.goto(`/estimate/${fixture.shareToken}`))?.status()).toBe(200)
+    await expect(documentTotal(page, '$200.00')).toBeVisible()
+  }, { measuredMinimum: true })
 })
 
 test('[QA:ESTIMATE-LOCK] a signed estimate exposes the change-order action and rejects line changes at the database', async ({ page, baseURL }, info) => {

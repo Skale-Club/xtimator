@@ -8,7 +8,7 @@
  * Three checks, all deterministic and NEVER-THROW (mirrors vagueness.ts's ENGINE-01
  * discipline — this module imports NOTHING channel-specific and reads no env):
  *   - EXACT-DUPLICATE COLLAPSE: two line items with the same normalized description +
- *     quantity + unit_price (within the WHOLE estimate, across sections) are the same
+ *     quantity and financial terms within the same section are the same
  *     line repeated — keep the FIRST occurrence, drop the rest, and log what was
  *     dropped. A near-duplicate with a DIFFERENT price is a legitimately distinct line
  *     (e.g. two different-sized fixtures) and is never collapsed.
@@ -54,28 +54,24 @@ export interface ConsistencyResult<T extends ConsistencyItem = ConsistencyItem> 
   overCeiling: boolean
 }
 
-/**
- * Normalize a description for the duplicate-detection key. Deliberately the SAME
- * case/punctuation/whitespace rules as `normalizeNameForMatch`
- * (lib/ai/price-anchoring.ts) — re-derived locally (not imported) so this module
- * stays a standalone, zero-import, channel-neutral leaf (ENGINE-01).
- */
+/** Punctuation can distinguish measurements and scope, so retain it in the key. */
 function normalizeDescription(description: unknown): string {
   if (typeof description !== 'string') return ''
   return description
     .toLowerCase()
     .trim()
-    .replace(/[.,]/g, '')
     .replace(/\s+/g, ' ')
 }
 
-/** Duplicate key: normalized description + quantity + unit_price (exact match only —
- * a different price makes it a distinct line, never collapsed). */
+/** The same label can describe different work or carry different financial terms. */
 function dedupeKey(item: ConsistencyItem): string {
-  const normalized = normalizeDescription(item?.description)
-  const quantity = typeof item?.quantity === 'number' ? item.quantity : String(item?.quantity)
-  const unitPrice = typeof item?.unit_price === 'number' ? item.unit_price : String(item?.unit_price)
-  return `${normalized} ${quantity} ${unitPrice}`
+  return JSON.stringify([
+    normalizeDescription(item.description), item.quantity, item.unit_price,
+    normalizeDescription(item.unit), normalizeDescription(item.basis),
+    item.taxable ?? true, item.tax_category ?? null, item.discount ?? 0,
+    item.cost ?? null, item.markup_pct ?? null, item.optional ?? false,
+    item.minimum_price ?? null,
+  ])
 }
 
 /**
@@ -94,10 +90,10 @@ export function checkEstimateConsistency<T extends ConsistencyItem = Consistency
     const flags: ConsistencyFlag[] = []
     const safeSections = Array.isArray(sections) ? sections : []
 
-    // First pass: collapse duplicates, keeping the FIRST occurrence across the
-    // WHOLE estimate (not just within one section) — `seen` is scoped to this call.
-    const seen = new Map<string, { count: number; description: string }>()
+    // Scope duplicate detection to one section. Repeated work across rooms can
+    // carry identical descriptions, quantities and rates.
     const dedupedSections: ConsistencySection<T>[] = safeSections.map((section) => {
+      const seen = new Map<string, { count: number; description: string }>()
       const items = Array.isArray(section?.items) ? section.items : []
       const keptItems: T[] = []
       for (const item of items) {
@@ -115,14 +111,11 @@ export function checkEstimateConsistency<T extends ConsistencyItem = Consistency
           keptItems.push(item)
         }
       }
+      for (const { count, description } of seen.values()) {
+        if (count > 1) flags.push({ kind: 'duplicate_collapsed', description, count })
+      }
       return { ...(section ?? {}), items: keptItems } as ConsistencySection<T>
     })
-
-    for (const { count, description } of seen.values()) {
-      if (count > 1) {
-        flags.push({ kind: 'duplicate_collapsed', description, count })
-      }
-    }
 
     // qty-0-with-price: FLAG only, never mutate the line. Evaluated on the deduped
     // (surviving) items so a collapsed duplicate is never double-flagged.

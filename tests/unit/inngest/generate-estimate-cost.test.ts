@@ -110,6 +110,10 @@ const state: {
 function makeSvc() {
   return {
     from: (table: string) => {
+      if (table === 'photos') {
+        const chain = { select: () => chain, eq: () => chain, order: () => chain, is: async () => ({ count: 0, data: [] }) }
+        return chain
+      }
       if (table === 'companies') {
         return {
           select: () => ({

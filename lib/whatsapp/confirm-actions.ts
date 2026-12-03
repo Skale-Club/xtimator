@@ -245,6 +245,7 @@ type ItemEdit =
 
 type ItemSnapshot = Required<Pick<RawItemRow, 'description' | 'quantity' | 'unit_price' | 'sort_order'>> & {
   id: string
+  minimum_price?: number | null
   discount?: number | null
   taxable?: boolean | null
   tax_category?: 'labor' | 'materials' | 'other' | null
@@ -276,7 +277,7 @@ async function mutateItem(
       const estimateId = session.draft_estimate_id!
       const [estimateResult, companyResult] = await Promise.all([
         supabase.from('estimates')
-          .select('updated_at, discount_type, discount_value, tax_rate, deposit_type, deposit_value, currency_code, sections:estimate_sections(id, title, sort_order, items:estimate_items(id, description, sort_order, quantity, unit_price, discount, taxable, tax_category, cost, markup_pct))')
+          .select('updated_at, discount_type, discount_value, tax_rate, deposit_type, deposit_value, currency_code, sections:estimate_sections(id, title, sort_order, items:estimate_items(id, description, sort_order, quantity, unit_price, minimum_price, discount, taxable, tax_category, cost, markup_pct))')
           .eq('id', estimateId).eq('company_id', companyId).eq('project_id', session.draft_project_id!).single(),
         supabase.from('companies').select('tax_config').eq('id', companyId).single(),
       ])
@@ -327,6 +328,7 @@ async function mutateItem(
           }
           if (price !== undefined) {
             item.unit_price = price
+            item.minimum_price = null
             // At zero the engine would otherwise derive a price from markup.
             if (price === 0) item.markup_pct = null
           }
@@ -342,6 +344,7 @@ async function mutateItem(
           id: item.id,
           quantity: Number(item.quantity),
           unit_price: Number(item.unit_price),
+          minimum_price: item.minimum_price,
           discount: item.discount ?? 0,
           taxable: item.taxable ?? true,
           tax_category: item.tax_category ?? null,

@@ -7,6 +7,7 @@ export interface OwnerEstimateReview {
   needsReview: boolean
   lowConfidenceLines: number
   unpricedLines: number
+  photosSkipped?: number
 }
 
 interface ReviewItem {
@@ -28,6 +29,9 @@ export function buildOwnerEstimateReview(input: {
   sections?: readonly { items?: readonly ReviewItem[] }[]
 }): OwnerEstimateReview | null {
   const meta = parseAiMeta(input.ai_meta)
+  const result = (input.ai_meta as { generationResult?: { photosSkipped?: unknown } } | null)?.generationResult
+  const photosSkipped = typeof result?.photosSkipped === 'number' && Number.isSafeInteger(result.photosSkipped)
+    ? Math.max(0, result.photosSkipped) : 0
   // The owner sees few questions, and only ones that move the price: a
   // low-impact question is noise (owner rule 2026-11-20, "not pesky").
   const questions = (meta?.open_questions ?? [])
@@ -55,6 +59,6 @@ export function buildOwnerEstimateReview(input: {
     meta?.quality?.band === 'review' || meta?.quality?.band === 'refine' ||
     lowConfidenceLines > 0 || unpricedLines > 0
 
-  if (!needsReview && assumptions.length === 0) return null
-  return { questions, assumptions, needsReview, lowConfidenceLines, unpricedLines }
+  if (!needsReview && assumptions.length === 0 && !photosSkipped) return null
+  return { questions, assumptions, needsReview, lowConfidenceLines, unpricedLines, ...(photosSkipped ? { photosSkipped } : {}) }
 }

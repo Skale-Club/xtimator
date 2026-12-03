@@ -57,12 +57,13 @@ const PRICE_BOOK_MAX_PAGES = 100
 
 export async function getPriceBookItems(
   supabase: SupabaseClient,
-  companyId: string
+  companyId: string,
+  options?: { requireComplete?: boolean }
 ): Promise<PriceBookItem[]> {
   const rows: any[] = []
   for (let page = 0; page < PRICE_BOOK_MAX_PAGES; page++) {
     const from = page * PRICE_BOOK_PAGE_SIZE
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('company_price_book')
       .select(`
       id, company_id, currency_code, folder_id, name, unit, unit_price, notes, created_at, image_url, image_position,
@@ -74,9 +75,15 @@ export async function getPriceBookItems(
       .order('name')
       .order('id')
       .range(from, from + PRICE_BOOK_PAGE_SIZE - 1)
+    if (error && options?.requireComplete) {
+      throw new Error('Could not read the complete price book', { cause: error })
+    }
     const batch = (data ?? []) as any[]
     rows.push(...batch)
     if (batch.length < PRICE_BOOK_PAGE_SIZE) break
+    if (options?.requireComplete && page === PRICE_BOOK_MAX_PAGES - 1) {
+      throw new Error('Price book exceeds the generation page limit')
+    }
   }
   return rows.map((row) => ({
     ...row,

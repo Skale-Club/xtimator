@@ -77,7 +77,7 @@ describe('checkEstimateConsistency', () => {
     expect(result.flags.filter((f) => f.kind === 'duplicate_collapsed')).toEqual([])
   })
 
-  it('Test 5 — duplicates spanning TWO different sections still collapse (whole-estimate scope, not per-section)', () => {
+  it('Test 5 — identical work in separate rooms is preserved', () => {
     const sections = [
       { title: 'Labor', items: [{ description: 'Haul debris', quantity: 1, unit_price: 200 }] },
       { title: 'Cleanup', items: [{ description: 'Haul debris', quantity: 1, unit_price: 200 }] },
@@ -86,12 +86,16 @@ describe('checkEstimateConsistency', () => {
     const result = checkEstimateConsistency(sections, 400, { totalCeiling: 2_000_000 })
 
     expect(result.sections[0].items).toHaveLength(1)
-    expect(result.sections[1].items).toHaveLength(0)
-    expect(result.flags).toContainEqual({
-      kind: 'duplicate_collapsed',
-      description: 'Haul debris',
-      count: 2,
-    })
+    expect(result.sections[1].items).toHaveLength(1)
+    expect(result.flags).toEqual([])
+  })
+
+  it('preserves rows with different tax treatment or decimal measurements in the same section', () => {
+    const row = { description: 'Install 1.5 inch trim', quantity: 1, unit_price: 25, taxable: false }
+    const items = [row, { ...row, taxable: true }, { ...row, description: 'Install 15 inch trim' }]
+    const result = checkEstimateConsistency([{ title: 'Room', items }], 75, { totalCeiling: 200 })
+    expect(result.sections[0].items).toEqual(items)
+    expect(result.flags).toEqual([])
   })
 
   it('Test 6 — three identical lines collapse to one, count reflects all 3 occurrences', () => {

@@ -130,6 +130,10 @@ function storedRows(rows: () => FixtureRow[]) {
 function makeSvc() {
   return {
     from: (table: string) => {
+      if (table === 'photos') {
+        const chain = { select: () => chain, eq: () => chain, is: async () => ({ count: 0 }) }
+        return chain
+      }
       if (table === 'companies') {
         return { select: () => ({ eq: () => ({ single: async () => ({ data: { user_id: 'owner-1', tier: 'free' } }) }) }) }
       }

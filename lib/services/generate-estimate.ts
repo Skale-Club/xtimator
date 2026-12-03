@@ -180,8 +180,8 @@ export async function generateEstimateForProject(
       )
       .eq('id', projectId)
       .single(),
-    getProjectRecordings(supabase, projectId),
-    getProjectPhotos(supabase, projectId),
+    getProjectRecordings(supabase, projectId, companyId),
+    getProjectPhotos(supabase, projectId, companyId),
     supabase
       .from('companies')
       .select(
@@ -225,7 +225,7 @@ export async function generateEstimateForProject(
     company.document_blocks,
     documentBlocksContext(company, true),
   )
-  const priceBookItems = (await getPriceBookItems(supabase, companyId)).filter(
+  const priceBookItems = (await getPriceBookItems(supabase, companyId, { requireComplete: true })).filter(
     (item) => normalizeCurrencyCode(item.currency_code) === currencyCode
   )
 

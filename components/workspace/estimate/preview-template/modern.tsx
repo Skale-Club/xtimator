@@ -13,6 +13,7 @@
 // Modern is fill-free by design (ESTIMATE_DESIGN_TOKENS.modern
 // .solidHeaderFill === false): brandOnFill / cardTintFill are intentionally
 // never read here.
+import { minimumChargeLabel } from '@/lib/estimate/document/minimum-charge'
 import Image from 'next/image'
 import type { CSSProperties } from 'react'
 import { formatPhoneForDisplay } from '@/lib/phone/format'
@@ -420,6 +421,7 @@ export const modernTemplate: PreviewTemplate = {
             </div>
           )}
           <EditableDescription ctx={ctx} sectionId={sectionId} item={item} />
+          {minimumChargeLabel(item, ctx.lang) && <small className="block">{minimumChargeLabel(item, ctx.lang)}</small>}
         </td>
         <td className="px-0 text-center" style={cell}>
           <EditableNumber

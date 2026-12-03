@@ -53,6 +53,7 @@ export interface SignedContentSnapshotItem {
   quantity: number
   unit: string | null
   unit_price: number
+  minimum_price?: number | null
   total: number
   sort_order: number
   taxable: boolean | null
@@ -146,6 +147,7 @@ export interface SnapshotSourceItem {
   quantity: number
   unit: string | null
   unit_price: number
+  minimum_price?: number | null
   total: number
   sort_order: number
   taxable?: boolean | null
@@ -228,6 +230,7 @@ export function buildSignedContentSnapshot(
             quantity: item.quantity,
             unit: item.unit ?? null,
             unit_price: item.unit_price,
+            ...(item.minimum_price != null ? { minimum_price: item.minimum_price } : {}),
             total: item.total,
             sort_order: item.sort_order,
             taxable: item.taxable ?? null,

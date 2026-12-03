@@ -7,6 +7,9 @@ import type { DocumentSignature } from '@/lib/estimate/document/model'
 import { DEFAULT_CURRENCY_CODE } from '@/lib/money/currency'
 import type { PresentationSettings } from '@/lib/estimate/presentation-settings'
 import { mergeRefinement } from '@/lib/estimate/refine-merge'
+import { lineGrossAmount } from '@/lib/estimate/compute-totals'
+import { catalogLinePrice, catalogPricingUnit, type AnchorBookRow } from '@/lib/ai/price-anchoring'
+import { unitKey } from '@/lib/ai/units'
 import type { OwnerEstimateReview } from '@/lib/estimate/owner-review'
 
 // ---------------------------------------------------------------------------
@@ -19,6 +22,7 @@ export interface EditorItem {
   quantity: number
   unit: string | null
   unit_price: number
+  minimum_price?: number | null
   total: number
   sort_order: number
   price_source: 'price_book' | 'ai_estimate' | 'researched' | 'company_history' | null
@@ -132,7 +136,7 @@ export type EstimateAction =
   | { type: 'UPDATE_FIELD'; field: 'summary' | 'notes' | 'timeline' | 'payment_terms' | 'warranty_terms' | 'estimate_date' | 'estimate_number'; value: string | null }
   | { type: 'UPDATE_SECTION_TITLE'; sectionId: string; title: string }
   | { type: 'UPDATE_ITEM'; sectionId: string; itemId: string; field: 'description' | 'quantity' | 'unit' | 'unit_price' | 'discount' | 'taxable'; value: string | number | boolean | null }
-  | { type: 'APPLY_PRICE_BOOK_ITEM'; sectionId: string; itemId: string; item: { name: string; unit: string | null; unit_price: number } }
+  | { type: 'APPLY_PRICE_BOOK_ITEM'; sectionId: string; itemId: string; item: AnchorBookRow & { unit: string | null } }
   // The owner confirms an AI-suggested price as it is: the line stops being the
   // AI's (isManuallyEdited, confidence cleared) without touching the price.
   // Saving then stores price_source = null, so the review mark stays gone.
@@ -223,6 +227,7 @@ export interface RefinementPayload {
       quantity: number
       unit?: string
       unit_price: number
+      minimum_price?: number | null
       price_source: 'price_book' | 'ai_estimate' | 'researched' | 'company_history'
       // v4.11 advanced pricing — optional; present when the AI preserved/set them
       // (the refine route now feeds these into the "Current Estimate" context it
@@ -283,7 +288,7 @@ function recalculate(state: EstimateEditorState): EstimateEditorState {
       // lineNet has no taxable term either — lib/estimate/compute-totals.ts)
       // — it only gates which lines count toward the taxable TAX BASE below
       // (SAVE-07).
-      total: Math.round(i.quantity * i.unit_price * 100) / 100 - (i.discount ?? 0),
+      total: Math.max(0, lineGrossAmount(i.quantity, i.unit_price, i.minimum_price) - (i.discount ?? 0)),
     }))
     return {
       ...s,
@@ -423,6 +428,7 @@ function initState(estimate: EstimateWithSections | null): EstimateEditorState {
           quantity: i.quantity,
           unit: i.unit,
           unit_price: i.unit_price,
+          minimum_price: i.minimum_price,
           total: i.total,
           sort_order: i.sort_order,
           price_source: i.price_source ?? null,
@@ -517,6 +523,12 @@ function estimateReducer(state: EstimateEditorState, action: EstimateAction): Es
               // Only unit_price is a price-source override; discount/taxable are not.
               if (action.field === 'unit_price') {
                 updated.isManuallyEdited = true
+                updated.minimum_price = null
+                if (value === 0) updated.markup_pct = null
+              }
+              if (action.field === 'unit' && unitKey(typeof value === 'string' ? value : null) !== unitKey(i.unit)) {
+                updated.minimum_price = null
+                updated.price_source = null
               }
               // SEED-057 G: the AI's confidence described the AI's line; once the owner changes
               // what the line is or how much of it there is, there is no AI confidence to show.
@@ -850,6 +862,9 @@ function estimateReducer(state: EstimateEditorState, action: EstimateAction): Es
     }
 
     case 'APPLY_PRICE_BOOK_ITEM': {
+      const price = catalogLinePrice(action.item, true)
+      if (!price) return state
+      const unit = catalogPricingUnit(action.item)
       const updated = {
         ...state,
         sections: state.sections.map((s) => {
@@ -858,12 +873,18 @@ function estimateReducer(state: EstimateEditorState, action: EstimateAction): Es
             ...s,
             items: s.items.map((i) => {
               if (i.id !== action.itemId) return i
+              const keepQuantity = unitKey(i.unit) === unitKey(unit)
               return {
                 ...i,
                 description: action.item.name,
-                unit: action.item.unit,
-                unit_price: action.item.unit_price,
+                unit,
+                quantity: keepQuantity ? i.quantity : action.item.pricing_type === 'area_based' ? 0 : 1,
+                ...price,
+                minimum_price: price.minimum_price ?? null,
+                cost: null,
+                markup_pct: null,
                 price_source: 'price_book' as const,
+                confidence: action.item.pricing_type === 'area_based' && !keepQuantity ? 'low' as const : null,
                 isManuallyEdited: false,
               }
             }),

@@ -590,48 +590,16 @@ export async function bulkAdjustPriceBookFolder(
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
 
-  // Fetch all items in the folder for this company (full row for upsert).
-  // folderId === null means the "Uncategorized" bucket — items with NULL folder_id.
-  let query = supabase
-    .from('company_price_book')
-    .select('id, company_id, currency_code, folder_id, name, unit, unit_price, notes')
-    .eq('company_id', company.id)
-
-  query = folderId === null
-    ? query.is('folder_id', null)
-    : query.eq('folder_id', folderId)
-
-  const { data: items, error: fetchErr } = await query
-
-  if (fetchErr || !items || items.length === 0) {
-    return { error: 'No items found in that folder.' }
-  }
-
-  // D-04: Round to 2 decimal places (NUMERIC(12,2) in Postgres)
-  const adjustedItems = (items as {
-    id: string; company_id: string; currency_code: string; folder_id: string | null;
-    name: string; unit: string | null; unit_price: number; notes: string | null
-  }[]).map((item) => ({
-    id: item.id,
-    company_id: item.company_id,
-    currency_code: item.currency_code,
-    folder_id: item.folder_id,
-    name: item.name,
-    unit: item.unit,
-    unit_price: Math.round(item.unit_price * (1 + adjustmentPercent / 100) * 100) / 100,
-    notes: item.notes,
-  }))
-
-  // D-03: Single upsert — each row has its OWN computed unit_price (not a shared value)
-  // This is atomic: PostgREST wraps upsert in a single transaction
-  const { error: upsertErr } = await supabase
-    .from('company_price_book')
-    .upsert(adjustedItems)
-
-  if (upsertErr) return { error: 'Failed to apply price adjustment.' }
+  const { data: updated, error } = await supabase.rpc('adjust_price_book_folder', {
+    p_company_id: company.id,
+    p_folder_id: folderId,
+    p_percent: adjustmentPercent,
+  })
+  if (error) return { error: 'Failed to apply price adjustment.' }
+  if (!updated) return { error: 'No items found in that folder.' }
 
   revalidatePath('/price-book')
-  return { data: { updated: adjustedItems.length } }
+  return { data: { updated: Number(updated) } }
 }
 
 // ── Phase 76: chunked import + undo ────────────────────────────────────────

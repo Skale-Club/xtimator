@@ -3,6 +3,7 @@
 import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { skippedPhotosLine } from '@/lib/estimate/photos/skipped-photos-line'
 import type { UiTranslate } from '@/lib/i18n/translator'
 import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useClientReady } from '@/hooks/use-client-ready'
@@ -166,6 +167,9 @@ export function useDedicatedGeneration({ companyId, projectId, inputType, router
       if (signal.aborted) return
       switch (outcome.state) {
         case 'completed':
+          if (outcome.photosSkipped) {
+            toast.info(skippedPhotosLine(t, outcome.photosSkipped), { duration: 15_000 })
+          }
           router.push(`/projects/${projectId}?tab=estimate&estimate=${outcome.estimateId}`)
           redirecting = true
           writeStorage(key, null)

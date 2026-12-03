@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { createBlankEstimate } from '@/lib/actions/estimate'
 import { showBillingBlockToast } from '@/lib/billing/block-toast'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import { skippedPhotosLine } from '@/lib/estimate/photos/skipped-photos-line'
 import type { EstimateWithSections, Estimate } from '@/lib/queries/estimate'
 import type { InvoiceRow } from '@/lib/queries/invoice'
 import type { Recording } from '@/lib/queries/recording'
@@ -352,8 +353,14 @@ export function EstimateTab({
   }
 
   if (currentEstimate) {
+    const skippedPhotos = currentEstimate.owner_review?.photosSkipped ?? 0
     return (
       <>
+        {skippedPhotos > 0 && (
+          <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+            {skippedPhotosLine(t, skippedPhotos)}
+          </p>
+        )}
         <EstimateEditor
           estimate={currentEstimate}
           versions={allVersions}

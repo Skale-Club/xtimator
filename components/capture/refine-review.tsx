@@ -96,6 +96,25 @@ export function RefineReview({ diff, currencyCode, totals, applying = false, onA
                               {t('Quantity')}: {c.oldQty} {'→'} {c.newQty}
                             </span>
                           )}
+                          {c.oldUnit !== c.newUnit && (
+                            <span>{' · '}{t('Unit')} {c.oldUnit ?? '—'} {'→'} {c.newUnit ?? '—'}</span>
+                          )}
+                          {c.oldTotal !== undefined && c.newTotal !== undefined && c.oldTotal !== c.newTotal && (
+                            <span>{' · '}{t('Total')} {money(c.oldTotal)} {'→'} {money(c.newTotal)}</span>
+                          )}
+                          {c.oldMinimum !== c.newMinimum && (
+                            <span>{' · '}{t('Minimum Price')} {c.oldMinimum == null ? '—' : money(c.oldMinimum)} {'→'}{' '}
+                              {c.newMinimum == null ? '—' : money(c.newMinimum)}</span>
+                          )}
+                          {c.oldDiscount !== c.newDiscount && (
+                            <span>{' · '}{t('Discount')} {money(c.oldDiscount ?? 0)} {'→'} {money(c.newDiscount ?? 0)}</span>
+                          )}
+                          {(c.oldTaxable !== c.newTaxable || c.oldTaxCategory !== c.newTaxCategory) && (
+                            <span>{' · '}{t('Tax')}{' '}
+                              {c.oldTaxable === false ? '—' : c.oldTaxCategory ?? t('Yes')} {'→'}{' '}
+                              {c.newTaxable === false ? '—' : c.newTaxCategory ?? t('Yes')}
+                            </span>
+                          )}
                         </small>
                       </div>
                       {priceChanged && (

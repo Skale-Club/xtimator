@@ -105,7 +105,7 @@ describe('resolveLinePrices precedence', () => {
         line({ description: 'Paint walls', unit_price: 9, price_source: 'price_book' }),
         line({ description: 'Hauling', unit_price: 50, price_source: 'researched' })
       ),
-      { ...baseOpts, priceBookItems: [{ name: 'Paint walls', unit_price: 2 }] }
+      { ...baseOpts, priceBookItems: [{ name: 'Paint walls', unit: 'sq ft', unit_price: 2 }] }
     )
     const [walls, hauling] = out.sections[0].items
     expect(walls).toMatchObject({ unit_price: 2, price_source: 'price_book' })
@@ -127,7 +127,7 @@ describe('resolveLinePrices precedence', () => {
 
     const book = await resolveLinePrices(secs(line({ description: 'Paint walls' })), {
       ...baseOpts,
-      priceBookItems: [{ name: 'Paint walls', unit_price: 1.75 }],
+      priceBookItems: [{ name: 'Paint walls', unit: 'sq ft', unit_price: 1.75 }],
     })
     expect(book.sections[0].items[0]).toMatchObject({ unit_price: 1.75, price_source: 'price_book' })
     expect(book.historyAppliedCount).toBe(0)
@@ -180,7 +180,7 @@ describe('resolveLinePrices precedence', () => {
 describe('resolveLinePrices never throws', () => {
   it('a research failure degrades to the pre-research sections', async () => {
     mockResearch.mockRejectedValue(new Error('provider down'))
-    const out = await resolveLinePrices(secs(line({})), { ...baseOpts, priceBookItems: [{ name: 'Paint walls', unit_price: 2 }] })
+    const out = await resolveLinePrices(secs(line({})), { ...baseOpts, priceBookItems: [{ name: 'Paint walls', unit: 'sq ft', unit_price: 2 }] })
     expect(out.sections[0].items[0]).toMatchObject({ unit_price: 2, price_source: 'price_book' })
     expect(out.researchTelemetry).toBeUndefined()
     expect(out.flaggedUnpriced).toBe(0)

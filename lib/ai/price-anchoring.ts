@@ -43,7 +43,7 @@
  * that guarantee — an acceptable trade given the cost asymmetry above.
  */
 
-import type { EstimateSectionOutput } from './types'
+import type { EstimateSectionOutput, LineItemOutput } from './types'
 import { unitKey } from './units'
 import { usdToCurrencyApprox } from '@/lib/estimate/pricing/price-bands'
 
@@ -55,16 +55,13 @@ import { usdToCurrencyApprox } from '@/lib/estimate/pricing/price-bands'
 export const UNIT_PRICE_CEILING = 1_000_000
 
 /**
- * Normalize a name for price-book matching. EXACT body reused from
- * `normalizeClientNameForMatch` (lib/services/generate-estimate.ts) so AI item
- * descriptions and price-book entry names match on the same case/punctuation/space
- * rules already battle-tested for client auto-link.
+ * Ignore presentation punctuation while retaining numeric separators in sizes.
  */
 export function normalizeNameForMatch(name: string): string {
   return name
     .toLowerCase()
     .trim()
-    .replace(/[.,]/g, '')
+    .replace(/(?<!\d)[.,]|[.,](?!\d)/g, '')
     .replace(/\s+/g, ' ')
 }
 
@@ -128,20 +125,16 @@ export function isReorderedOrExtendedMatch(a: string, b: string): boolean {
 export interface AnchorBookRow {
   name: string
   unit_price: number
-  /** The row's unit ('sq ft', 'each'...). Compared with the line's unit only when `compareUnits` is on. */
+  /** Unit in which the catalog rate was recorded. */
   unit?: string | null
   /** area_based / base_plus_addons rows keep unit_price 0 and price through the fields below. */
   pricing_type?: 'fixed' | 'area_based' | 'base_plus_addons' | string | null
   price_per_unit?: number | null
   minimum_price?: number | null
+  base_price?: number | null
 }
 
 export interface AnchorOptions {
-  /**
-   * ESTIMATOR_PRICE_BANDS: when both the line and the book row carry a unit and the canonical
-   * units differ, the row does not anchor the line ("per sq ft" must not take a "per job" price).
-   */
-  compareUnits?: boolean
   /**
    * ESTIMATOR_PRICE_BANDS: the estimate's currency. The $1M per-unit clamp is a USD figure; with
    * this set it is converted with the approximate static table. Absent = the raw USD number.
@@ -157,21 +150,41 @@ export function unitPriceCeilingFor(currencyCode: string | null | undefined): nu
 /**
  * The price a book row anchors with, or null when it must not anchor.
  *
- * A fixed row (or one with no pricing_type, today's shape) anchors with unit_price exactly as
- * before, $0 included. area_based / base_plus_addons rows store unit_price 0 on purpose: anchoring
- * them would turn a priced line into a $0 line. They fall through to price_per_unit, then
- * minimum_price, and do not anchor when neither is a positive number.
+ * Fixed rows carry a unit rate. Measured rows carry their own rate and floor.
+ * An add-on configuration needs an explicit selection in the editor.
  */
 export function effectiveBookPrice(row: AnchorBookRow): number | null {
-  const type = row.pricing_type
-  if ((type === 'area_based' || type === 'base_plus_addons') && !(Number(row.unit_price) > 0)) {
-    const perUnit = Number(row.price_per_unit)
-    if (Number.isFinite(perUnit) && perUnit > 0) return perUnit
-    const minimum = Number(row.minimum_price)
-    if (Number.isFinite(minimum) && minimum > 0) return minimum
-    return null
+  if (row.pricing_type === 'area_based') {
+    return typeof row.price_per_unit === 'number' && row.price_per_unit > 0 ? row.price_per_unit : null
   }
+  if (row.pricing_type === 'base_plus_addons') return null
   return Number.isFinite(row.unit_price) ? row.unit_price : null
+}
+
+export function catalogLinePrice(row: AnchorBookRow, includeBaseOnly = false) {
+  const unit_price = includeBaseOnly && row.pricing_type === 'base_plus_addons'
+    ? row.base_price ?? row.unit_price
+    : effectiveBookPrice(row)
+  if (unit_price === null) return null
+  return {
+    unit_price,
+    ...(row.pricing_type === 'area_based' && row.minimum_price ? { minimum_price: row.minimum_price } : {}),
+  }
+}
+
+export function catalogPricingUnit(row: Pick<AnchorBookRow, 'unit' | 'pricing_type'>): string | null {
+  if (row.pricing_type !== 'area_based') return row.unit ?? null
+  const key = unitKey(row.unit)
+  // The catalog's area form uses square feet. Explicit metric rates from older
+  // data retain their unit and never match a square-foot quantity.
+  return /^(m2|m²|sq m)$/.test(key) ? row.unit ?? 'sq ft' : 'sq ft'
+}
+
+function compatibleUnit(row: AnchorBookRow, item: LineItemOutput): boolean {
+  const bookUnit = unitKey(catalogPricingUnit(row))
+  const lineUnit = unitKey(item.unit)
+  if (bookUnit) return lineUnit === bookUnit
+  return row.pricing_type !== 'area_based' && (!lineUnit || lineUnit === 'each' || lineUnit === 'job')
 }
 
 export interface AnchorResult {
@@ -197,17 +210,17 @@ export function anchorAndClampSections(
   // Three lookup structures over the SAME companyId-scoped book, cheapest tier
   // first. Each row read is guarded so a malformed entry is skipped, never throws.
   type BookEntry = AnchorBookRow
-  const bookByName = new Map<string, BookEntry>() // tier 1: exact normalized name
-  const bookByCompactName = new Map<string, BookEntry>() // tier 2: whitespace-insensitive
+  const bookByName = new Map<string, BookEntry[]>()
+  const bookByCompactName = new Map<string, BookEntry[]>()
   const bookForFuzzy: Array<{ normalized: string; entry: BookEntry }> = [] // tier 3: reordered/extended
 
   for (const p of priceBook) {
     try {
       if (!p || typeof p.name !== 'string') continue
       const normalized = normalizeNameForMatch(p.name)
-      if (!bookByName.has(normalized)) bookByName.set(normalized, p)
+      bookByName.set(normalized, [...(bookByName.get(normalized) ?? []), p])
       const compact = normalizeCompact(p.name)
-      if (!bookByCompactName.has(compact)) bookByCompactName.set(compact, p)
+      bookByCompactName.set(compact, [...(bookByCompactName.get(compact) ?? []), p])
       bookForFuzzy.push({ normalized, entry: p })
     } catch {
       // Malformed row — skip it; anchoring must never break generation.
@@ -226,43 +239,35 @@ export function anchorAndClampSections(
     items: section.items.map((item) => {
       let hit: BookEntry | undefined
       let isFuzzyHit = false
+      let catalogNeedsReview = false
       try {
         const normalizedDescription = normalizeNameForMatch(item.description)
-        hit = bookByName.get(normalizedDescription)
-        if (!hit) {
-          hit = bookByCompactName.get(normalizeCompact(item.description))
-          if (hit) isFuzzyHit = true
-        }
-        if (!hit) {
-          // Tier 3: require EXACTLY ONE candidate — two-or-more matching book
-          // entries is ambiguous (which one?) and must not guess.
-          const candidates = bookForFuzzy.filter((b) =>
-            isReorderedOrExtendedMatch(normalizedDescription, b.normalized)
-          )
-          if (candidates.length === 1) {
-            hit = candidates[0].entry
-            isFuzzyHit = true
-          }
-        }
+        const compatible = (rows: BookEntry[]) =>
+          rows.filter((row) => effectiveBookPrice(row) !== null && compatibleUnit(row, item))
+        const exact = bookByName.get(normalizedDescription)
+        const compact = bookByCompactName.get(normalizeCompact(item.description))
+        const rows = compact ?? bookForFuzzy
+          .filter((entry) => isReorderedOrExtendedMatch(normalizedDescription, entry.normalized))
+          .map(({ entry }) => entry)
+        const exactCandidates = compatible(exact ?? [])
+        const candidates = exactCandidates.length ? exactCandidates : compatible(rows)
+        if (candidates.length === 1) hit = candidates[0]
+        isFuzzyHit = !!hit && !exact?.includes(hit)
+        catalogNeedsReview = !hit && rows.length > 0
       } catch {
         hit = undefined
       }
 
-      // Units (flagged): a book row in a different unit than the line is not the same price.
-      if (hit && opts.compareUnits) {
-        const lineUnit = unitKey(item.unit)
-        const bookUnit = unitKey(hit.unit)
-        if (lineUnit && bookUnit && lineUnit !== bookUnit) hit = undefined
-      }
-      const anchorPrice = hit ? effectiveBookPrice(hit) : null
+      const price = hit && catalogLinePrice(hit)
 
       // ANCHOR (takes precedence over clamp).
-      if (hit && anchorPrice !== null) {
+      if (price) {
         anchoredCount++
         if (isFuzzyHit) fuzzyAnchoredCount++
         return {
           ...item,
-          unit_price: anchorPrice,
+          ...price,
+          ...(price.unit_price === 0 ? { markup_pct: undefined } : {}),
           price_source: 'price_book' as const,
         }
       }
@@ -270,10 +275,10 @@ export function anchorAndClampSections(
       // CLAMP — unmatched item beyond the sane ceiling. Zero/in-bounds kept as-is.
       if (item.unit_price > ceiling) {
         clampedCount++
-        return { ...item, unit_price: ceiling }
+        return { ...item, unit_price: ceiling, ...(catalogNeedsReview ? { confidence: 'low' as const } : {}) }
       }
 
-      return item
+      return catalogNeedsReview ? { ...item, confidence: 'low' as const } : item
     }),
   }))
 

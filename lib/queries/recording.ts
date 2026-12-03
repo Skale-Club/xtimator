@@ -12,13 +12,17 @@ export interface Recording {
 
 export async function getProjectRecordings(
   supabase: SupabaseClient,
-  projectId: string
+  projectId: string,
+  companyId?: string
 ): Promise<Recording[]> {
-  const { data } = await supabase
+  let query = supabase
     .from('recordings')
     .select('*')
     .eq('project_id', projectId)
     .order('created_at', { ascending: true })
 
+  if (companyId) query = query.eq('company_id', companyId)
+  const { data, error } = await query
+  if (companyId && error) throw new Error('Could not read estimate recordings', { cause: error })
   return (data ?? []) as Recording[]
 }

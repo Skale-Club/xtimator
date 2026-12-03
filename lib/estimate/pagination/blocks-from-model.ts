@@ -21,6 +21,7 @@
 // layout constants of each PDF template's own StyleSheet) and are hand-cited
 // here to the exact source: components/pdf/estimate-pdf.tsx (classic) /
 // components/pdf/estimate-pdf-modern.tsx (modern).
+import { documentLineDescription } from '@/lib/estimate/document/minimum-charge'
 import type { DocumentSection, DocumentSignature } from '@/lib/estimate/document/model'
 import type { DepositDisplay } from '@/lib/estimate/deposit-display'
 import type { DocumentLabels } from '@/lib/estimate/document/labels'
@@ -606,7 +607,7 @@ export function blocksFromModel(input: BlocksFromModelInput): PageBlock[] {
           id: rowIds[itemIndex],
           baseHeightPt: lit.itemRowBaseHeightPt,
           measurement: {
-            text: item.description,
+            text: documentLineDescription(item, input.infoGrid.language),
             styleKey: design.fontFamily,
             fontSizePt: geometry.tableCellFontSizePt,
             lineHeightMultiplier: LINE_HEIGHT[design.fontFamily],

@@ -535,7 +535,7 @@ export function PaginatedPreview({
               type: 'APPLY_PRICE_BOOK_ITEM',
               sectionId,
               itemId,
-              item: { name: pb.name, unit: pb.unit, unit_price: pb.unit_price },
+              item: pb,
             })
           }
           setNewItemSection(null)

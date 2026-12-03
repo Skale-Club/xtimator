@@ -47,6 +47,7 @@ export interface TaxConfig {
 
 export interface ComputeTotalsItem {
   quantity: number
+  minimum_price?: number | null
   unit_price?: number        // MARK-01 — optional: absent when the AI supplies cost + markup_pct
                              // instead and the server derives the price (see :105-:109)
   discount?: number | null   // line discount (dormant — defaults to 0)
@@ -111,6 +112,13 @@ function isTaxConfig(value: unknown): value is TaxConfig {
  * present, tax is computed PER-CATEGORY: taxAmount = Σ(taxable_base_per_category × rate_category)
  * with non-taxable items contributing zero base (TAX-03).
  */
+export function lineGrossAmount(quantity: number, rate: number, minimum?: number | null): number {
+  const gross = Math.round(quantity * rate * 100) / 100
+  return quantity > 0 && minimum != null && Number.isFinite(minimum)
+    ? Math.max(gross, minimum)
+    : gross
+}
+
 export function computeEstimateTotals(
   sections: ComputeTotalsSection[],
   {
@@ -143,7 +151,7 @@ export function computeEstimateTotals(
         hasMarkup && !hasExplicitPrice
           ? Math.round((item.cost as number) * (1 + (item.markup_pct as number) / 100) * 100) / 100
           : item.unit_price ?? 0
-      const lineGross = Math.round(item.quantity * effectiveUnitPrice * 100) / 100
+      const lineGross = lineGrossAmount(item.quantity, effectiveUnitPrice, item.minimum_price)
       const requestedLineDiscount = item.discount ?? 0
       const lineDiscount = Math.min(Math.max(0, lineGross), Math.max(0,
         Number.isFinite(requestedLineDiscount) ? Math.round(requestedLineDiscount * 100) / 100 : 0))

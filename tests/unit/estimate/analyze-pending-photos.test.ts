@@ -157,9 +157,9 @@ describe('analyzePendingPhotos', () => {
     ])
   })
 
-  it('never throws when the photo query itself fails', async () => {
+  it('reports enumeration failures so the worker can retry', async () => {
     state.throwOnPhotos = true
-    await expect(run()).resolves.toEqual({ pending: 0, analyzed: 0, failed: 0 })
+    await expect(run()).rejects.toThrow()
     expect(mockAnalyzePhotoById).not.toHaveBeenCalled()
   })
 })
@@ -174,12 +174,6 @@ describe('generate-estimate wiring', () => {
     expect(start).toBeGreaterThanOrEqual(0)
     expect(pending).toBeGreaterThan(start)
     expect(graph).toBeGreaterThan(pending)
-  })
-
-  it('wraps the step in try/catch so it can never fail generation', () => {
-    const body = src.slice(src.indexOf("step.run('analyze-pending-photos'"), src.indexOf("step.run('orchestrate-estimate'"))
-    expect(body).toMatch(/try\s*\{/)
-    expect(body).toMatch(/catch\s*\(/)
   })
 
   it('the estimate debit read-back stays limited to estimate ops (vision excluded)', () => {

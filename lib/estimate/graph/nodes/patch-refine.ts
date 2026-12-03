@@ -51,6 +51,7 @@ type LoadedDraft = {
   estimate: PatchableEstimate
   industry: string | null
   projectType: string | null
+  currency?: string
 }
 
 type Svc = ReturnType<typeof requireServiceClient>
@@ -59,12 +60,13 @@ async function loadDraft(svc: Svc, estimateId: string, companyId: string, projec
   const { data } = await svc
     .from('estimates')
     .select(
-      'summary, notes, timeline, payment_terms, warranty_terms, sections:estimate_sections(title, sort_order, items:estimate_items(description, quantity, unit, unit_price, price_source, taxable, tax_category, discount, cost, markup_pct, confidence, basis, optional, sort_order))'
+      'currency_code, summary, notes, timeline, payment_terms, warranty_terms, sections:estimate_sections(title, sort_order, items:estimate_items(description, quantity, unit, unit_price, minimum_price, price_source, taxable, tax_category, discount, cost, markup_pct, confidence, basis, optional, sort_order))'
     )
     .eq('id', estimateId)
     .eq('company_id', companyId)
     .maybeSingle()
   const row = data as {
+    currency_code?: string | null
     summary: string | null
     notes: string | null
     timeline: string | null
@@ -92,6 +94,7 @@ async function loadDraft(svc: Svc, estimateId: string, companyId: string, projec
             price_source: (i.price_source as EstimateSectionOutput['items'][number]['price_source']) ?? 'ai_estimate',
           }
           if (i.unit) item.unit = String(i.unit)
+          if (i.minimum_price != null) item.minimum_price = Number(i.minimum_price)
           if (i.taxable === false) item.taxable = false
           if (i.tax_category) item.tax_category = i.tax_category as 'labor' | 'materials' | 'other'
           if (Number(i.discount) > 0) item.discount = Number(i.discount)
@@ -132,6 +135,7 @@ async function loadDraft(svc: Svc, estimateId: string, companyId: string, projec
     },
     industry,
     projectType,
+    currency: row.currency_code ?? undefined,
   }
 }
 
@@ -173,6 +177,7 @@ export const makePatchRefineNode =
       const refineResult = await makeRefineNode(runner)({
         ...state,
         existingEstimate,
+        estimateCurrency: draft.currency,
         instruction: buildPatchInstruction(state.structureHints ?? []),
       })
       const refined = refineResult.refined

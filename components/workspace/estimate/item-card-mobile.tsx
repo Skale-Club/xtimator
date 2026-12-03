@@ -5,6 +5,7 @@ import { DEFAULT_CURRENCY_CODE, formatMoney } from '@/lib/money/currency'
 import type { DocumentItem } from '@/lib/estimate/document/model'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
+import { minimumChargeLabel } from '@/lib/estimate/document/minimum-charge'
 import { displayUnit } from '@/lib/estimate/document/units'
 import { isUnpriced, needsPriceCheck } from '@/lib/estimate/review-state'
 import { AiPriceMark, RowReviewBar, UnpricedSlot } from './row-review-marks'
@@ -83,6 +84,7 @@ export function ItemSummaryRow({
   const hasDiscount = (item.discount ?? 0) !== 0
   const notTaxed = showTaxState && item.taxable === false
   const description = item.description.trim()
+  const minimumLabel = minimumChargeLabel(item, lang)
 
   // Review marks (owner's editor only, opt in with reviewMarks): an amber bar
   // and a "+ Price" slot for a line with no price; a sparkle before the total
@@ -108,6 +110,7 @@ export function ItemSummaryRow({
   const metaEl = (
     <span className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
       <span>{formatItemQuantityLine(item, currencyCode, lang)}</span>
+      {minimumLabel && <span>{minimumLabel}</span>}
       {notTaxed && (
         <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground">
           {t('No tax')}

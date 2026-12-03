@@ -30,6 +30,7 @@ export function createQaFixture(baseURL: string, {
   brandedShare = false,
   expiredShare = false,
   taxExemptLine = false,
+  measuredMinimum = false,
 } = {}) {
   const { localApp, supabaseOrigin, serviceKey } = requireQaDevelopment(baseURL)
   const campaignId = process.env.GITHUB_RUN_ID
@@ -80,7 +81,7 @@ export function createQaFixture(baseURL: string, {
   const industryEntryIndustryId = 'painting'
   const adminAttemptSearchText = `qa-error-${runId}`
   const adminAttemptError = `Synthetic transcription timeout ${adminAttemptSearchText}`
-  const initialLineTotal = 1000
+  const initialLineTotal = measuredMinimum ? 150 : 1000
   const exemptLineTotal = 33.33
   const total = taxExemptLine ? 1033.33 : initialLineTotal
   let seedWork: Promise<void> | undefined
@@ -158,6 +159,7 @@ export function createQaFixture(baseURL: string, {
     check('insert the estimate line', (await db.from('estimate_items').insert({
       id: itemId, section_id: sectionId, company_id: companyId, description: lineDescription,
       quantity: 2, unit: 'ea', unit_price: initialLineTotal / 2, total: initialLineTotal, taxable: false,
+      ...(measuredMinimum && { quantity: 31, unit: 'sq ft', unit_price: 2, minimum_price: 150, price_source: 'price_book' }),
     })).error)
     if (taxExemptLine) {
       check('insert the exempt estimate line', (await db.from('estimate_items').insert({

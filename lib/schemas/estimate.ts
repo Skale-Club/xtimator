@@ -50,6 +50,7 @@ const saveItemSchema = z.object({
   quantity: z.number().finite().min(0),
   unit: z.string().max(MAX_SHORT_TEXT).nullable(),
   unit_price: z.number().finite().min(0),
+  minimum_price: z.number().finite().min(0).nullable().optional(),
   sort_order: z.number().int(),
   price_source: priceSourceSchema,
   isManuallyEdited: z.boolean().optional(),

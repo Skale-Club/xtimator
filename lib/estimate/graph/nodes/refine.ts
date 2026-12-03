@@ -54,7 +54,7 @@ export const makeRefineNode =
         // must NOT sink the refine pass — fall back to neutral defaults (USD, no
         // industry, default language). The existingEstimate + instruction are the
         // load-bearing inputs; this only sharpens prompt context.
-        let currencyCode = normalizeCurrencyCode(undefined)
+        let currencyCode = normalizeCurrencyCode(state.estimateCurrency)
         let industry: string | null = null
         let language: 'en' | 'pt' | 'es' | undefined
         let companyRegion: { city: string | null; state: string | null } | undefined
@@ -64,7 +64,7 @@ export const makeRefineNode =
             .select('industry, currency_code, default_estimate_language, city, state')
             .eq('id', state.companyId)
             .single()
-          currencyCode = normalizeCurrencyCode(company?.currency_code)
+          currencyCode = normalizeCurrencyCode(state.estimateCurrency ?? company?.currency_code)
           industry = (company?.industry as string | null) ?? null
           language =
             (company?.default_estimate_language as 'en' | 'pt' | 'es' | null) ?? undefined
@@ -88,9 +88,10 @@ export const makeRefineNode =
           pricing_type?: string | null
           price_per_unit?: number | null
           minimum_price?: number | null
+          base_price?: number | null
         }> = []
         try {
-          priceBookItems = (await getPriceBookItems(svc, state.companyId))
+          priceBookItems = (await getPriceBookItems(svc, state.companyId, { requireComplete: true }))
             .filter((i) => normalizeCurrencyCode(i.currency_code) === currencyCode)
             .map((i) => ({
               folder_name: i.folder_name,
@@ -103,6 +104,7 @@ export const makeRefineNode =
               pricing_type: i.pricing_type,
               price_per_unit: i.price_per_unit,
               minimum_price: i.minimum_price,
+              base_price: i.base_price,
             }))
         } catch {
           // no price book = no injection (same as generate's empty-array path)
@@ -190,28 +192,41 @@ async function applyRefineGuardrails(args: {
 }): Promise<EstimateOutput> {
   try {
     const { existing, refined } = args
-    const existingByTitle = new Map<string, EstimateSectionOutput>()
+    const existingByTitle = new Map<string, EstimateSectionOutput[]>()
     for (const sec of existing.sections) {
       const key = normalizeText(sec.title)
-      if (!existingByTitle.has(key)) existingByTitle.set(key, sec)
+      existingByTitle.set(key, [...(existingByTitle.get(key) ?? []), sec])
     }
 
     // Split: per section, which refined lines are unchanged (keep as-is, restoring
     // the current source) and which go through the pipeline.
     const keep: Array<Array<EstimateSectionOutput['items'][number] | null>> = []
     const toResolve: EstimateSectionOutput[] = refined.sections.map((sec, si) => {
-      const current = existingByTitle.get(normalizeText(sec.title))
-      const matches = current ? matchUnchangedLines(current.items, sec.items) : sec.items.map(() => -1)
+      const current = existingByTitle.get(normalizeText(sec.title))?.shift()
+      const matches = current ? matchUnchangedLines(current.items, sec.items, false) : sec.items.map(() => -1)
       keep[si] = sec.items.map((item, ii) => {
         const ci = matches[ii]
         if (ci < 0 || !current) return null
         const cur = current.items[ci]
-        return { ...item, unit_price: cur.unit_price, price_source: cur.price_source }
+        return {
+          ...cur, ...item,
+          unit: item.unit ?? cur.unit,
+          unit_price: cur.unit_price,
+          minimum_price: (cur as EstimateSectionOutput['items'][number]).minimum_price,
+          price_source: cur.price_source,
+        }
       })
       return { ...sec, items: sec.items.filter((_, ii) => keep[si][ii] === null) }
     })
 
-    if (toResolve.every((s) => s.items.length === 0)) return refined
+    if (toResolve.every((s) => s.items.length === 0)) {
+      return {
+        ...refined,
+        sections: refined.sections.map((section, index) => ({
+          ...section, items: keep[index].map((item, line) => item ?? section.items[line]),
+        })),
+      }
+    }
 
     // Region from the project's client (best-effort).
     let region: { city: string | null; state: string | null } = { city: null, state: null }

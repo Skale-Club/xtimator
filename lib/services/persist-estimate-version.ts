@@ -140,6 +140,7 @@ export async function persistEstimateVersion(
         quantity: item.quantity,
         unit: item.unit ?? null,
         unit_price: item.unit_price,
+        ...(item.minimum_price != null ? { minimum_price: item.minimum_price } : {}),
         total: item.total,
         sort_order: iIdx,
         price_source: item.price_source,

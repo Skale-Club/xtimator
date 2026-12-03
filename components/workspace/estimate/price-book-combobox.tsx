@@ -15,7 +15,8 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
-import { formatMoney } from '@/lib/money/currency'
+import { formatMoney, normalizeCurrencyCode } from '@/lib/money/currency'
+import { catalogLinePrice, catalogPricingUnit } from '@/lib/ai/price-anchoring'
 import type { PriceBookItem } from '@/lib/queries/price-book'
 
 interface PriceBookComboboxProps {
@@ -133,20 +134,24 @@ export function PriceBookCombobox({
 }: PriceBookComboboxProps) {
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
-  const hasItems = items.length > 0
+  const availableItems = useMemo(() => items.filter((item) =>
+    normalizeCurrencyCode(item.currency_code) === normalizeCurrencyCode(currencyCode) &&
+    catalogLinePrice(item, true) !== null
+  ), [items, currencyCode])
+  const hasItems = availableItems.length > 0
 
   const normalizedQuery = value.trim().toLowerCase()
   const filtered = useMemo(() => {
     if (!hasItems) return []
-    if (!normalizedQuery) return items.slice(0, 50)
-    return items
+    if (!normalizedQuery) return availableItems.slice(0, 50)
+    return availableItems
       .filter((it) => {
         const name = it.name.toLowerCase()
         const folder = (it.folder_name ?? '').toLowerCase()
         return name.includes(normalizedQuery) || folder.includes(normalizedQuery)
       })
       .slice(0, 50)
-  }, [items, hasItems, normalizedQuery])
+  }, [availableItems, hasItems, normalizedQuery])
 
   // Empty price book → render plain input, no dropdown.
   if (!hasItems) {
@@ -227,8 +232,9 @@ export function PriceBookCombobox({
                       )}
                     </div>
                     <span className="tabular-nums text-xs text-muted-foreground shrink-0">
-                      {formatMoney(it.unit_price, currencyCode)}
-                      {it.unit ? ` / ${it.unit}` : ''}
+                      {it.pricing_type === 'base_plus_addons' && <><T>Base Price</T>{' '}</>}
+                      {formatMoney(catalogLinePrice(it, true)?.unit_price ?? 0, currencyCode)}
+                      {catalogPricingUnit(it) ? ` / ${catalogPricingUnit(it)}` : ''}
                     </span>
                   </div>
                 </CommandItem>

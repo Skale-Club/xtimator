@@ -9,6 +9,10 @@ export type PriceBookEntry = {
   unit: string | null
   unit_price: number
   currency_code?: string | null
+  pricing_type?: string | null
+  price_per_unit?: number | null
+  minimum_price?: number | null
+  base_price?: number | null
 }
 
 export type LineItemOutput = {
@@ -33,6 +37,8 @@ export type LineItemOutput = {
   optional?: boolean
   /** Generic label of the priced work; keys price research/cache. In-memory only, never persisted. */
   price_key?: string
+  /** Server-derived floor for one measured catalog service. */
+  minimum_price?: number | null
 }
 
 export type EstimateSectionOutput = {

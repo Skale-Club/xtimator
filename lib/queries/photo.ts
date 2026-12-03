@@ -16,13 +16,17 @@ export interface Photo {
 
 export async function getProjectPhotos(
   supabase: SupabaseClient,
-  projectId: string
+  projectId: string,
+  companyId?: string
 ): Promise<Photo[]> {
-  const { data } = await supabase
+  let query = supabase
     .from('photos')
     .select('*')
     .eq('project_id', projectId)
     .order('sort_order', { ascending: true })
 
+  if (companyId) query = query.eq('company_id', companyId)
+  const { data, error } = await query
+  if (companyId && error) throw new Error('Could not read estimate photos', { cause: error })
   return (data ?? []) as Photo[]
 }

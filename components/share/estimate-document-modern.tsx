@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { documentLineDescription } from '@/lib/estimate/document/minimum-charge'
 import { formatMoney } from '@/lib/money/currency'
 import { formatPhoneForDisplay } from '@/lib/phone/format'
 import { CompanyContactLinks } from '@/components/estimate/company-contact-links'
@@ -331,7 +332,7 @@ export function EstimateDocumentModern({
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-3 border-b last:border-b-0"
                   style={{ borderBottomColor: RULE }}
                 >
-                  <p className={`break-words text-base font-medium leading-snug ${INK}`}>{item.description}</p>
+                  <p className={`break-words text-base font-medium leading-snug ${INK}`}>{documentLineDescription(item, lang)}</p>
                   <span className={`row-span-2 self-center text-right text-base font-semibold tabular-nums whitespace-nowrap ${INK}`}>
                     {formatMoney(item.total, data.currency_code)}
                   </span>
@@ -357,7 +358,7 @@ export function EstimateDocumentModern({
                 <tbody>
                   {section.items.map((item) => (
                     <tr key={item.id} data-track-section={`item:${item.id}`} className={`border-b last:border-0 ${INK}`} style={{ borderBottomColor: RULE }}>
-                      <td className="py-3 px-0 text-base">{item.description}</td>
+                      <td className="py-3 px-0 text-base">{documentLineDescription(item, lang)}</td>
                       <td className="py-3 px-2 text-base text-center tabular-nums">{item.quantity}</td>
                       <td className={`py-3 px-2 text-base text-center ${SECONDARY}`}>{displayUnit(item.unit, lang, item.quantity)}</td>
                       <td className="py-3 px-2 text-base text-right tabular-nums">

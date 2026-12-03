@@ -44,6 +44,7 @@ export const EstimateState = Annotation.Root({
   estimateId: Annotation<string | undefined>(),
   /** Output of the generate node; used by the adapter for reply copy language. */
   estimateLanguage: Annotation<string | undefined>(),
+  estimateCurrency: Annotation<string | undefined>(),
   /** Output of the assess node (deterministic vagueness gate). */
   isVague: Annotation<boolean | undefined>(),
   /**

@@ -206,14 +206,14 @@ describe('research prompt wording (ALWAYS ON)', () => {
 })
 
 describe('price book rows with unit_price 0 (ALWAYS ON)', () => {
-  const book = (over: Record<string, unknown>) => [{ name: 'Paint walls', unit_price: 0, ...over }]
+  const book = (over: Record<string, unknown>) => [{ name: 'Paint walls', unit_price: 0, unit: 'sq ft', ...over }]
 
-  it('effectiveBookPrice: fixed/untyped rows keep today (even $0); area_based fall through', () => {
+  it('effectiveBookPrice: fixed/untyped rows keep today (even $0); measured rates ignore legacy mirror prices', () => {
     expect(effectiveBookPrice({ name: 'a', unit_price: 0 })).toBe(0)
     expect(effectiveBookPrice({ name: 'a', unit_price: 0, pricing_type: 'fixed' })).toBe(0)
-    expect(effectiveBookPrice({ name: 'a', unit_price: 9, pricing_type: 'area_based', price_per_unit: 2 })).toBe(9)
+    expect(effectiveBookPrice({ name: 'a', unit_price: 9, pricing_type: 'area_based', price_per_unit: 2 })).toBe(2)
     expect(effectiveBookPrice({ name: 'a', unit_price: 0, pricing_type: 'area_based', price_per_unit: 2.5, minimum_price: 100 })).toBe(2.5)
-    expect(effectiveBookPrice({ name: 'a', unit_price: 0, pricing_type: 'base_plus_addons', minimum_price: 100 })).toBe(100)
+    expect(effectiveBookPrice({ name: 'a', unit_price: 0, pricing_type: 'base_plus_addons', minimum_price: 100 })).toBeNull()
     expect(effectiveBookPrice({ name: 'a', unit_price: 0, pricing_type: 'area_based' })).toBeNull()
     expect(effectiveBookPrice({ name: 'a', unit_price: 0, pricing_type: 'area_based', price_per_unit: null, minimum_price: 0 })).toBeNull()
   })
@@ -224,9 +224,9 @@ describe('price book rows with unit_price 0 (ALWAYS ON)', () => {
     expect(out.anchoredCount).toBe(1)
   })
 
-  it('falls back to minimum_price, then does NOT anchor (the line keeps its model price)', () => {
+  it('never substitutes a minimum or an unconfigured base for a rate', () => {
     const min = anchorAndClampSections(secs(line()), book({ pricing_type: 'base_plus_addons', minimum_price: 150 }))
-    expect(min.sections[0].items[0]).toMatchObject({ unit_price: 150, price_source: 'price_book' })
+    expect(min.anchoredCount).toBe(0)
     const none = anchorAndClampSections(secs(line({ unit_price: 2 })), book({ pricing_type: 'area_based' }))
     expect(none.sections[0].items[0]).toMatchObject({ unit_price: 2, price_source: 'ai_estimate' })
     expect(none.anchoredCount).toBe(0)
@@ -235,26 +235,27 @@ describe('price book rows with unit_price 0 (ALWAYS ON)', () => {
   it('a plain fixed row of $0 still anchors $0, exactly as before', () => {
     const out = anchorAndClampSections(secs(line()), book({ pricing_type: 'fixed' }))
     expect(out.sections[0].items[0]).toMatchObject({ unit_price: 0, price_source: 'price_book' })
-    const untyped = anchorAndClampSections(secs(line()), [{ name: 'Paint walls', unit_price: 0 }])
+    const untyped = anchorAndClampSections(secs(line()), [{ name: 'Paint walls', unit_price: 0, unit: 'sq ft' }])
     expect(untyped.sections[0].items[0]).toMatchObject({ unit_price: 0, price_source: 'price_book' })
   })
 })
 
-describe('unit-aware anchoring (FLAGGED)', () => {
-  const book = [{ name: 'Paint walls', unit_price: 500, unit: 'job' }]
+describe('unit-aware anchoring', () => {
+  const fixed = { name: 'Paint walls', unit_price: 500, unit: 'job' }
 
-  it('default (no option): a per-job row still anchors a per-sq-ft line, as today', () => {
-    const out = anchorAndClampSections(secs(line()), book)
-    expect(out.sections[0].items[0]).toMatchObject({ unit_price: 500, price_source: 'price_book' })
+  it('rejects incompatible and missing units, accepting explicit synonyms', () => {
+    expect(anchorAndClampSections(secs(line()), [fixed]).anchoredCount).toBe(0)
+    expect(anchorAndClampSections(secs(line({ unit: undefined })), [fixed]).anchoredCount).toBe(0)
+    expect(anchorAndClampSections(secs(line({ unit: 'lump sum' })), [fixed]).anchoredCount).toBe(1)
   })
 
-  it('compareUnits: a unit mismatch is skipped; a match, a synonym and a missing unit anchor', () => {
-    const opts = { compareUnits: true }
-    expect(anchorAndClampSections(secs(line()), book, opts).sections[0].items[0]).toMatchObject({ unit_price: 2, price_source: 'ai_estimate' })
-    expect(anchorAndClampSections(secs(line({ unit: 'job' })), book, opts).sections[0].items[0].price_source).toBe('price_book')
-    expect(anchorAndClampSections(secs(line({ unit: 'lump sum' })), book, opts).sections[0].items[0].price_source).toBe('price_book')
-    expect(anchorAndClampSections(secs(line({ unit: undefined })), book, opts).sections[0].items[0].price_source).toBe('price_book')
-    expect(anchorAndClampSections(secs(line()), [{ name: 'Paint walls', unit_price: 500 }], opts).sections[0].items[0].price_source).toBe('price_book')
+  it('selects a uniquely compatible candidate regardless of catalog order', () => {
+    const measured = { name: fixed.name, unit_price: 4, unit: 'square feet' }
+    for (const rows of [[fixed, measured], [measured, fixed]]) {
+      expect(anchorAndClampSections(secs(line()), rows).sections[0].items[0])
+        .toMatchObject({ unit_price: 4, price_source: 'price_book' })
+    }
+    expect(anchorAndClampSections(secs(line()), [measured, { ...measured, unit_price: 8 }]).anchoredCount).toBe(0)
   })
 })
 

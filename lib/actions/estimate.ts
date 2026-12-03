@@ -240,6 +240,7 @@ export async function saveEstimate(rawEstimateData: SaveEstimateInput) {
         quantity: item.quantity,
         unit: item.unit,
         unit_price: item.unit_price,
+        ...(item.minimum_price !== undefined ? { minimum_price: item.minimum_price } : {}),
         total: item.total,
         sort_order: item.sort_order,
         price_source: item.price_source,

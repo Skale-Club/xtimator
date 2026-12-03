@@ -21,6 +21,7 @@
 // its OWN root element's `key` (via the `sectionId` prop) rather than relying
 // on a single section-level key on an outer wrapper (which no longer exists).
 
+import { documentLineDescription } from '@/lib/estimate/document/minimum-charge'
 import { Fragment } from 'react'
 import { View, Text } from '@react-pdf/renderer'
 import type { Style } from '@react-pdf/types'
@@ -177,7 +178,7 @@ export function PdfSectionRows({ sectionId, items, startIndex, fmt, styles, lang
           style={[styles.tableRow, (idx + startIndex) % 2 === 1 ? styles.tableRowAlt : {}]}
         >
           <Text style={[styles.tableCellText, styles.colDescription]}>
-            {item.description}
+            {documentLineDescription(item, lang)}
           </Text>
           <Text style={[styles.tableCellText, styles.colQty]}>
             {item.quantity}

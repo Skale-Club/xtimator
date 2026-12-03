@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { buildOwnerEstimateReview } from '@/lib/estimate/owner-review'
 
+it('returns only the skipped-photo count from the saved generation result', () => {
+  expect(buildOwnerEstimateReview({
+    ai_meta: { generationResult: { photosSkipped: 2, estimateId: 'private-id' }, privateContext: 'hidden' },
+  })).toEqual({
+    questions: [], assumptions: [], needsReview: false, lowConfidenceLines: 0, unpricedLines: 0, photosSkipped: 2,
+  })
+})
+
 describe('buildOwnerEstimateReview', () => {
   // Owner rule 2026-11-20: at most 3 questions, never a low-impact one.
   it('orders valid questions by impact, drops low-impact ones, and limits questions (3), assumptions and text length', () => {

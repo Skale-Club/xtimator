@@ -10,6 +10,7 @@
 // carries its own page gutter: every band spans the content width like the
 // PDF's. Colours stay on the app's muted/border tokens (the preview's
 // light-pinned theme) rather than the PDF's hex literals.
+import { minimumChargeLabel } from '@/lib/estimate/document/minimum-charge'
 import Image from 'next/image'
 import { formatPhoneForDisplay } from '@/lib/phone/format'
 import { isPercentageDiscount } from '@/lib/estimate/discount-display'
@@ -445,6 +446,7 @@ export const classicTemplate: PreviewTemplate = {
           {ctx.edit && isUnpriced(item) && <RowReviewBar />}
           <ItemRowActions ctx={ctx} sectionId={sectionId} item={item} />
           <EditableDescription ctx={ctx} sectionId={sectionId} item={item} />
+          {minimumChargeLabel(item, ctx.lang) && <small className="block">{minimumChargeLabel(item, ctx.lang)}</small>}
         </td>
         <td className="px-0 text-center" style={cell}>
           <EditableNumber

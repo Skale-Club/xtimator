@@ -29,13 +29,23 @@
 // SECTION title is far rarer than rewording a line, and out of scope for v1).
 
 import type { EditorItem, EditorSection, RefinementPayload } from '@/components/workspace/estimate/use-estimate-reducer'
+import { unitKey } from '@/lib/ai/units'
+import { lineGrossAmount } from '@/lib/estimate/compute-totals'
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
 export interface RefineDiff {
-  changed: Array<{ description: string; oldPrice: number; newPrice: number; oldQty: number; newQty: number }>
+  changed: Array<{
+    description: string; oldPrice: number; newPrice: number; oldQty: number; newQty: number
+    oldUnit?: string | null; newUnit?: string | null
+    oldTotal?: number; newTotal?: number
+    oldMinimum?: number | null; newMinimum?: number | null
+    oldDiscount?: number; newDiscount?: number
+    oldTaxable?: boolean; newTaxable?: boolean
+    oldTaxCategory?: string | null; newTaxCategory?: string | null
+  }>
   added: Array<{ description: string; unit_price: number }>
   removed: Array<{ description: string }>
   // Warning 2: narrative-only refines change ZERO line items — without these a
@@ -123,26 +133,26 @@ const SIMILARITY_THRESHOLD = 0.25
  * edit survives); the merge below classifies with the very same normalization.
  */
 export function matchUnchangedLines(
-  currentItems: Array<{ description: string; quantity: number; unit_price: number }>,
-  refinedItems: Array<{ description: string; quantity: number; unit_price: number }>
+  currentItems: Array<{ description: string; quantity: number; unit_price: number; unit?: string | null }>,
+  refinedItems: Array<{ description: string; quantity: number; unit_price: number; unit?: string | null }>,
+  matchQuantity = true,
 ): number[] {
   const claimed = new Set<number>()
-  return refinedItems.map((r) => {
+  const match = (r: typeof refinedItems[number], quantityRequired: boolean): number => {
     const normDesc = normalizeText(r.description)
-    for (let ci = 0; ci < currentItems.length; ci++) {
-      if (claimed.has(ci)) continue
-      const c = currentItems[ci]
-      if (
-        normalizeText(c.description) === normDesc &&
-        c.quantity === r.quantity &&
-        priceEquals(c.unit_price, r.unit_price)
-      ) {
-        claimed.add(ci)
-        return ci
-      }
-    }
-    return -1
-  })
+    const candidates = currentItems.flatMap((c, index) =>
+      !claimed.has(index) &&
+      normalizeText(c.description) === normDesc &&
+      unitKey(c.unit) === unitKey(r.unit === undefined ? c.unit : r.unit) &&
+      (!quantityRequired || c.quantity === r.quantity) &&
+      priceEquals(c.unit_price, r.unit_price) ? [index] : [],
+    )
+    if (!candidates.length || (!quantityRequired && candidates.length !== 1)) return -1
+    claimed.add(candidates[0])
+    return candidates[0]
+  }
+  const exact = refinedItems.map((item) => match(item, true))
+  return matchQuantity ? exact : exact.map((index, row) => index >= 0 ? index : match(refinedItems[row], false))
 }
 
 // ---------------------------------------------------------------------------
@@ -166,26 +176,34 @@ function buildMergedItem(
   const optional = unchanged
     ? current?.optional
     : (r.optional ?? current?.optional)
+  const unit = r.unit === undefined ? current?.unit ?? null : r.unit
+  const discount = r.discount ?? current?.discount ?? 0
+  const minimum = r.minimum_price !== undefined ? r.minimum_price
+    : current && priceEquals(r.unit_price, current.unit_price) && unitKey(unit) === unitKey(current.unit)
+      ? current.minimum_price : null
   const item: CurrentItem = {
     id,
     description: r.description,
     quantity: r.quantity,
-    unit: r.unit ?? null,
+    unit,
     unit_price: r.unit_price,
-    total: Math.round(r.quantity * r.unit_price * 100) / 100 - (r.discount ?? 0),
+    minimum_price: minimum,
+    total: Math.max(0, lineGrossAmount(r.quantity, r.unit_price, minimum) - discount),
     sort_order: sortOrder,
     // An untouched line keeps its current price_source (null on an owner-edited
     // price): the route sends owner-edited rows to the model as 'ai_estimate', so
     // taking the refined value here would relabel the owner's own price.
-    price_source: unchanged && current ? current.price_source : r.price_source,
+    price_source: current && (unchanged ||
+      (current.price_source === null && priceEquals(r.unit_price, current.unit_price) && unitKey(unit) === unitKey(current.unit)))
+      ? current.price_source : r.price_source,
     isManuallyEdited,
     // v4.11 advanced pricing — same no-op-default cast pattern the pre-existing
     // APPLY_REFINEMENT used (refined value ?? default); preserved verbatim.
-    taxable: r.taxable ?? true,
-    tax_category: r.tax_category ?? null,
-    discount: r.discount ?? 0,
-    cost: r.cost ?? null,
-    markup_pct: r.markup_pct ?? null,
+    taxable: r.taxable ?? current?.taxable ?? true,
+    tax_category: r.tax_category === undefined ? current?.tax_category ?? null : r.tax_category,
+    discount,
+    cost: r.cost === undefined ? current?.cost ?? null : r.cost,
+    markup_pct: r.markup_pct === undefined ? current?.markup_pct ?? null : r.markup_pct,
     confidence: pick(r.confidence, current?.confidence),
     basis: pick(r.basis, current?.basis),
     ...(optional !== undefined ? { optional } : {}),
@@ -249,21 +267,36 @@ function mergeSectionItems(
       const priceChanged = !priceEquals(cur.unit_price, r.unit_price)
       const qtyChanged = cur.quantity !== r.quantity
       const descChanged = normalizeText(cur.description) !== normalizeText(r.description)
-      if (priceChanged || qtyChanged || descChanged) {
+      const unitChanged = unitKey(cur.unit) !== unitKey(r.unit === undefined ? cur.unit : r.unit)
+      const unchangedPrice = !priceChanged && !unitChanged
+      const isManuallyEdited = unchangedPrice && (cur.isManuallyEdited ?? false)
+      const next = buildMergedItem(cur.id, r, items.length, isManuallyEdited, cur,
+        unchangedPrice && !qtyChanged && !descChanged)
+      const prevTotal = Math.max(0, lineGrossAmount(cur.quantity, cur.unit_price, cur.minimum_price) - (cur.discount ?? 0))
+      const financialChanged = (cur.discount ?? 0) !== next.discount ||
+        (cur.minimum_price ?? null) !== (next.minimum_price ?? null) ||
+        (cur.taxable ?? true) !== next.taxable || (cur.tax_category ?? null) !== next.tax_category ||
+        (cur.cost ?? null) !== next.cost || (cur.markup_pct ?? null) !== next.markup_pct
+      if (priceChanged || qtyChanged || descChanged || unitChanged || financialChanged) {
         changed.push({
           description: r.description,
           oldPrice: cur.unit_price,
           newPrice: r.unit_price,
           oldQty: cur.quantity,
           newQty: r.quantity,
+          ...(unitChanged ? { oldUnit: cur.unit, newUnit: next.unit } : {}),
+          ...((cur.minimum_price ?? null) !== (next.minimum_price ?? null) ? {
+            oldMinimum: cur.minimum_price ?? null, newMinimum: next.minimum_price ?? null,
+          } : {}),
+          ...((cur.discount ?? 0) !== next.discount ? { oldDiscount: cur.discount ?? 0, newDiscount: next.discount } : {}),
+          ...(financialChanged ? {
+            oldTotal: prevTotal, newTotal: next.total,
+            oldTaxable: cur.taxable ?? true, newTaxable: next.taxable,
+            oldTaxCategory: cur.tax_category ?? null, newTaxCategory: next.tax_category,
+          } : {}),
         })
       }
-      // Info 6 (test j): the AI echoed the price back unchanged -> don't
-      // silently un-pin a manual price it didn't touch. Only a genuine price
-      // delta resets the manual-override flag.
-      const isManuallyEdited = priceChanged ? false : (cur.isManuallyEdited ?? false)
-      const unchanged = !(priceChanged || qtyChanged || descChanged)
-      items.push(buildMergedItem(cur.id, r, items.length, isManuallyEdited, cur, unchanged))
+      items.push(next)
     } else {
       added.push({ description: r.description, unit_price: r.unit_price })
       items.push(buildMergedItem('temp-' + crypto.randomUUID(), r, items.length, false))
@@ -290,11 +323,11 @@ function sectionSubtotal(items: EditorItem[]): number {
  * and a merged row are always measured the same way. Excludes global discount
  * and tax, which the refine flow has no data for.
  */
-export function sectionsSubtotal(sections: Array<{ items: Array<{ quantity: number; unit_price: number; discount?: number | null }> }>): number {
+export function sectionsSubtotal(sections: Array<{ items: Array<{ quantity: number; unit_price: number; minimum_price?: number | null; discount?: number | null }> }>): number {
   let cents = 0
   for (const section of sections) {
     for (const item of section.items) {
-      const line = Math.round(item.quantity * item.unit_price * 100) / 100 - (item.discount ?? 0)
+      const line = Math.max(0, lineGrossAmount(item.quantity, item.unit_price, item.minimum_price) - (item.discount ?? 0))
       cents += Math.round(line * 100)
     }
   }

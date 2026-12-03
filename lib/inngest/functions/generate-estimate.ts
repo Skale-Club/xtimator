@@ -307,19 +307,14 @@ export const generateEstimateJob = inngest.createFunction(
     // empty balance pauses here until a top-up (lib/inngest/credit-pause.ts),
     // instead of being charged for the steps so far and failing.
     const pendingPhotos = await step.run('count-pending-photos', async () => {
-      try {
-        const { count } = await requireServiceClient()
-          .from('photos')
-          .select('id', { count: 'exact', head: true })
-          .eq('project_id', projectId)
-          .eq('company_id', companyId)
-          .is('ai_description', null)
-        return count ?? 0
-      } catch {
-        // A failed count only skips the pause before photos; the one before
-        // generating still runs.
-        return 0
-      }
+      const { count, error } = await requireServiceClient()
+        .from('photos')
+        .select('id', { count: 'exact', head: true })
+        .eq('project_id', projectId)
+        .eq('company_id', companyId)
+        .is('ai_description', null)
+      if (error) throw new Error('Could not count pending estimate photos', { cause: error })
+      return count ?? 0
     })
     const pauseCtx = { companyId, projectId, attemptId, requestId, inputType, ownerUserId: ownerUserId ?? null }
     if (pendingPhotos > 0) {
@@ -328,18 +323,8 @@ export const generateEstimateJob = inngest.createFunction(
     }
 
     const photoAnalysis = await step.run('analyze-pending-photos', async () => {
-      try {
-        const { analyzePendingPhotos } = await import(
-          '@/lib/estimate/photos/analyze-pending-photos'
-        )
-        return await analyzePendingPhotos({ companyId, projectId, attemptId, requestId })
-      } catch (err) {
-        console.warn(
-          '[generate-estimate] analyze-pending-photos skipped:',
-          err instanceof Error ? err.message : String(err)
-        )
-        return { pending: 0, analyzed: 0, failed: 0 }
-      }
+      const { analyzePendingPhotos } = await import('@/lib/estimate/photos/analyze-pending-photos')
+      return analyzePendingPhotos({ companyId, projectId, attemptId, requestId })
     })
 
     // Photos that could not be read are part of the outcome: the count rides on

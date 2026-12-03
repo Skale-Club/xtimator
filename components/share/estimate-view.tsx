@@ -284,6 +284,7 @@ function EstimateViewInner({
         quantity: i.quantity,
         unit: i.unit,
         unit_price: i.unit_price,
+        minimum_price: i.minimum_price,
         total: i.total,
         price_source: i.price_source,
       })),
