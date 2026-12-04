@@ -31,8 +31,9 @@ async function settleAnimations(page: Page) {
       const moving = document.getAnimations().some(animation =>
         (animation.pending || animation.playState === 'running') &&
         animation.effect?.getComputedTiming().iterations !== Infinity)
-      const inlineStyles = Array.from(document.querySelectorAll<HTMLElement>('[style*="opacity"],[style*="transform"]'),
-        element => `${element.style.opacity}|${element.style.transform}`).join(',')
+      // A continuously scrolling ticker changes its transform every frame at full opacity.
+      const inlineStyles = Array.from(document.querySelectorAll<HTMLElement>('[style*="opacity"]'),
+        element => element.style.opacity).join(',')
       return { moving, inlineStyles }
     })
     const settled = !moving && previousInlineStyles === inlineStyles
