@@ -145,15 +145,8 @@ test('[QA:CLIENT-CRUD] client form edits persist and survive navigation and relo
 
 test('[QA:ESTIMATE-EDIT] line edits persist, preserve totals and render in editor and public document', async ({ page }, info) => {
   await owner(page)
-  const projectPath = `/projects/${fixture.projectId}`
-  await page.goto(projectPath)
+  await page.goto(`/projects/${fixture.projectId}`)
   const description = `${fixture.lineDescription} with stainless fasteners`
-  const saveResponse = page.waitForResponse((response) => {
-    const request = response.request()
-    return request.method() === 'POST' &&
-      new URL(request.url()).pathname === projectPath &&
-      request.postData()?.includes(description) === true
-  })
   if (info.project.name === 'chromium') {
     await page.getByPlaceholder('Item description', { exact: true }).fill(description)
     await page.getByPlaceholder('Item description', { exact: true }).press('Tab')
@@ -163,11 +156,8 @@ test('[QA:ESTIMATE-EDIT] line edits persist, preserve totals and render in edito
     await page.getByRole('textbox', { name: 'Description', exact: true }).press('Tab')
     await page.keyboard.press('Escape')
   }
-  // The database can show the write before the Server Action response finishes.
-  // Keep the page open until the browser receives the save acknowledgment.
-  const saved = await saveResponse
-  expect(saved.ok()).toBe(true)
-  expect(await saved.finished()).toBeNull()
+  // The database can show the write before the editor acknowledges the save.
+  await expect(page.getByText('Changes saved', { exact: true })).toBeVisible()
   await expect.poll(async () => (await fixture.readOwn('estimate_items', fixture.itemId))?.description).toBe(description)
   expect(Number((await fixture.readEstimate())?.total)).toBe(fixture.total)
   if (info.project.name === 'chromium') {
