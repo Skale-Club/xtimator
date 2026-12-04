@@ -95,9 +95,9 @@ describe('EstimateSettingsForm save order', () => {
 
   it('saves the selected IANA zone as part of the estimate defaults', async () => {
     const { container, getByRole } = render(<EstimateSettingsForm company={company} />)
-    const zone = getByRole<HTMLSelectElement>('combobox', {
+    const zone = getByRole('combobox', {
       name: 'Estimate time zone', description: 'New estimates expire at the end of the day in this time zone.',
-    })
+    }) as HTMLSelectElement
     expect(zone.value).toBe('America/New_York')
     fireEvent.change(zone, { target: { value: 'America/Los_Angeles' } })
     fireEvent.submit(container.querySelector('form')!)

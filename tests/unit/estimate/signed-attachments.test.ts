@@ -22,19 +22,23 @@ it('opens the frozen image and caption after the source disappears, and refuses 
   const photo = {
     id: 'door', storage_path: 'company/project/door.webp', caption: 'Original front door', sort_order: 2,
   } as Photo
-  const objects = new Map([[photo.storage_path, original]])
-  const storage = {
+  const objects = new Map<string, Buffer>([[photo.storage_path, original]])
+  const storage: StorageProvider = {
     download: async (_bucket: string, path: string) => {
       const bytes = objects.get(path)
       if (!bytes) throw new Error('missing fixture object')
       return new Blob([new Uint8Array(bytes)])
     },
-    upload: async (_bucket: string, path: string, bytes: Buffer) => {
+    upload: async (_bucket, path, bytes) => {
+      if (!Buffer.isBuffer(bytes)) throw new Error('expected a fixture buffer')
       objects.set(path, bytes)
       return { path }
     },
     getSignedUrl: async (_bucket: string, path: string) => `https://files.example.invalid/${path}`,
-  } as StorageProvider
+    getPublicUrl: () => { throw new Error('expected a private fixture object') },
+    delete: async (_bucket, path) => { objects.delete(path) },
+    list: async () => [],
+  }
   const insert = vi.fn().mockResolvedValue({ error: null })
   const supabase = { from: vi.fn(() => ({ insert })) } as unknown as SupabaseClient
   const reviewed = await readReviewedPhotos(storage, [photo])

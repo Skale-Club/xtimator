@@ -38,8 +38,10 @@ function developmentClient() {
   })
 }
 
-function verifyWrite(operation: string, error: { code?: string } | null) {
-  if (error) throw new Error(`${operation} failed (${error.code ?? 'unknown code'})`)
+function verifyWrite(operation: string, error: { message: string } | null) {
+  if (!error) return
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : 'unknown code'
+  throw new Error(`${operation} failed (${code})`)
 }
 
 export function createSignatureFixture() {
