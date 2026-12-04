@@ -37,7 +37,9 @@ export async function resolvePortalConfigurationId(
   try {
     const list = await stripe.billingPortal.configurations.list({ active: true, limit: 100 })
     const match = list.data.find(
-      (c) => c.active && c.metadata?.[XTIMATOR_PORTAL_METADATA_KEY] === XTIMATOR_PORTAL_METADATA_VALUE,
+      (c) => c.active &&
+        c.metadata?.[XTIMATOR_PORTAL_METADATA_KEY] === XTIMATOR_PORTAL_METADATA_VALUE &&
+        c.metadata?.scope !== 'management',
     )
     const id = match?.id ?? null
     if (!id) {
@@ -61,4 +63,29 @@ export async function portalConfigurationParam(
 ): Promise<{ configuration?: string }> {
   const id = await resolvePortalConfigurationId(stripe)
   return id ? { configuration: id } : {}
+}
+
+
+/** A tagged portal with cancellation, card updates and invoices, without plan changes. */
+export async function resolveManagementPortalConfigurationId(stripe: Stripe): Promise<string | undefined> {
+  try {
+    const configurations = await stripe.billingPortal.configurations.list({ active: true, limit: 100 })
+    const configuration = configurations.data.find((candidate) => (
+      candidate.active &&
+      candidate.metadata?.[XTIMATOR_PORTAL_METADATA_KEY] === XTIMATOR_PORTAL_METADATA_VALUE &&
+      candidate.metadata?.scope === 'management' &&
+      candidate.features?.subscription_update?.enabled === false &&
+      candidate.features.subscription_cancel?.enabled === true &&
+      candidate.features.subscription_cancel.proration_behavior === 'none' &&
+      candidate.features.payment_method_update?.enabled === true &&
+      candidate.features.invoice_history?.enabled === true
+    ))
+    if (!configuration) {
+      console.warn('[stripe-portal-config] no active Xtimator management portal with safe features')
+    }
+    return configuration?.id
+  } catch {
+    console.warn('[stripe-portal-config] Xtimator management portal lookup failed')
+    return undefined
+  }
 }

@@ -151,15 +151,17 @@ async function loadContract(
       .select('change_order_id, status')
       .eq('estimate_id', estimateId)
       .not('change_order_id', 'is', null)
-      .in('status', ['open', 'paid']),
+      .in('status', ['open', 'paid', 'uncollectible']),
   ])
   if (signatureError) throw new Error('Could not load the contract signature', { cause: signatureError })
   if (coError) throw new Error('Could not load the contract change orders', { cause: coError })
 
   const invoiceStatusByCo = new Map<string, ChangeOrderInvoiceStatus>()
-  for (const row of (invoiceData ?? []) as Array<{ change_order_id: string; status: string }>) {
+  for (const row of (invoiceData ?? []) as Array<{ change_order_id: string; status: ChangeOrderInvoiceStatus }>) {
     const prev = invoiceStatusByCo.get(row.change_order_id)
-    if (prev !== 'paid') invoiceStatusByCo.set(row.change_order_id, row.status === 'paid' ? 'paid' : 'open')
+    if (!prev || row.status === 'paid' || (prev === 'uncollectible' && row.status === 'open')) {
+      invoiceStatusByCo.set(row.change_order_id, row.status)
+    }
   }
 
   const signature = signatureData as { signed_total: number | string | null } | null

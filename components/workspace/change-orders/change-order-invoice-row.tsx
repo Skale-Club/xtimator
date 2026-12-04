@@ -32,7 +32,7 @@ export function ChangeOrderInvoiceRow({
           {t('Invoice')}: {formatMinorUnits(invoice.amount_cents, invoice.currency_code)}
           {' · '}
           <span className={cn('text-xs', paid ? 'font-medium text-[hsl(var(--success))]' : 'text-muted-foreground')}>
-            {paid ? t('Paid') : t('Open')}
+            {paid ? t('Paid') : invoice.status === 'uncollectible' ? t('Uncollectible') : t('Open')}
           </span>
           {paid && (invoice.refunded_cents ?? 0) > 0 && (
             <span data-testid="invoice-refund-label" className="text-xs font-medium text-amber-600 dark:text-amber-400">
@@ -56,7 +56,7 @@ export function ChangeOrderInvoiceRow({
           {t('View invoice')}
         </a>
       )}
-      {invoice.status === 'open' && <VoidInvoiceButton invoiceId={invoice.id} onVoid={voidInvoice} />}
+      {!paid && <VoidInvoiceButton invoiceId={invoice.id} onVoid={voidInvoice} />}
       </div>
     </div>
   )

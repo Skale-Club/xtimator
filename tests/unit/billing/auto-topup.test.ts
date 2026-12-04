@@ -35,6 +35,11 @@ let ledgerRpcApplied = true
 let ledgerRpcError: { message: string } | null = null
 const grantRpcParams: Array<Record<string, unknown>> = []
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn(),
+}))
+
 vi.mock('@/lib/supabase/service', () => ({
   requireServiceClient: () => ({
     rpc: async (fn: string, params?: Record<string, unknown>) => {
@@ -118,7 +123,10 @@ import { triggerAutoTopupIfNeeded } from '@/lib/billing/auto-topup'
 
 const COMPANY = 'company-trigger-test'
 
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+
 beforeEach(() => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'open', canPurchase: true })
   resetBillingOperationFixtures()
   companyRow = {
     auto_topup_enabled: true,
@@ -630,4 +638,12 @@ describe('paid automatic purchase with temporarily unavailable credit storage', 
     expect(updates.some(u => typeof u.payload.auto_topup_last_failed_at === 'string')).toBe(false)
     expect(mockNotify).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Auto top-up failed' }))
   })
+})
+
+
+it('skips new automatic purchases during restricted SaaS sales', async () => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'pilot', canPurchase: false })
+  await triggerAutoTopupIfNeeded({ companyId: COMPANY, newBalance: 0 })
+  expect(getSaasSalesAvailability).toHaveBeenCalledWith(COMPANY)
+  expect(paymentIntentsCreate).not.toHaveBeenCalled()
 })

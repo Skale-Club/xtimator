@@ -17,6 +17,7 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { useIsTwa } from '@/components/pwa/twa-provider'
 import { formatCredits } from '@/lib/billing/format-usd'
+import { SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales-shared'
 import { formatBillingAmount, type BillingCurrency } from '@/lib/billing/billing-currency'
 import { CAPTURE_PRIMARY_CLASS, CAPTURE_PRIMARY_STYLE } from '@/components/capture/capture-button-styles'
 
@@ -44,6 +45,11 @@ export type BuyCreditsRequest = {
 
 export type CreditsPurchasedDetail = { credits: number; balance: number }
 
+export function CheckCreditPurchaseButton() {
+  const { t } = useTranslation()
+  return <Button variant="outline" size="sm" onClick={() => openBuyCredits()}>{t('Check payment status')}</Button>
+}
+
 export function openBuyCredits(detail: BuyCreditsRequest = {}) {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<BuyCreditsRequest>(BUY_CREDITS_EVENT, { detail }))
@@ -62,6 +68,7 @@ type Offer =
   | { status: 'pending' }
   | { status: 'error'; message: string }
   | { status: 'owner_required' }
+  | { status: 'sales_closed' }
   | { status: 'subscribe'; balance: number }
   | {
       status: 'ready'
@@ -116,6 +123,7 @@ export function useBuyCreditsOffer(active: boolean) {
         setOffer({ status: 'pending' })
         return
       }
+      if (data.reason === 'sales_closed') return setOffer({ status: 'sales_closed' })
       if (!data.eligible) return setOffer({ status: 'subscribe', balance: Number(data.balance) || 0 })
       setOffer({ status: 'ready', ...data })
     } catch {
@@ -158,7 +166,9 @@ export function useBuyCreditsOffer(active: boolean) {
           // Only this definitive outcome permits abandoning a pending identity.
           pendingPurchase.current = null
           requestId.current = newRequestId()
-          toast.error(localizedNotice(t, 'This payment session has ended. Choose a pack to start again.'))
+          toast.error(localizedNotice(t, data.salesClosed
+            ? 'This payment session has ended.'
+            : 'This payment session has ended. Choose a pack to start again.'))
           void load()
           return false
         }
@@ -169,6 +179,7 @@ export function useBuyCreditsOffer(active: boolean) {
         }
         if (!res.ok) {
           pendingPurchase.current = null
+          if (data.code === 'sales_closed') setOffer({ status: 'sales_closed' })
           toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start top-up. Please try again.')))
           return false
         }
@@ -273,6 +284,10 @@ export function BuyCreditsPicker({
   if (offer.status === 'owner_required') {
     return <p className="py-6 text-center text-sm text-muted-foreground">{t('Only the company owner can buy credits.')}</p>
   }
+  if (offer.status === 'sales_closed') {
+    return <p role="status" className="py-4 text-center text-sm text-muted-foreground">{t(SAAS_SALES_CLOSED_MESSAGE)}</p>
+  }
+
   if (offer.status === 'subscribe') {
     return (
       <div className="space-y-3 py-4 text-center">

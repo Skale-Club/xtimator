@@ -44,6 +44,7 @@ vi.mock('@/lib/supabase/server', () => ({
 
 const svcUpdate = vi.fn()
 const svcUpdateEq = vi.fn()
+const svcUpdateIn = vi.fn()
 const svcDelete = vi.fn()
 const svcDeleteEq = vi.fn()
 const svcCompany = vi.fn()
@@ -98,7 +99,8 @@ beforeEach(() => {
   requireCompanyOwner.mockResolvedValue({ role: 'owner' })
   rateLimit.mockResolvedValue({ allowed: true })
   rlsInvoice.mockResolvedValue(row())
-  svcUpdateEq.mockResolvedValue({ error: null })
+  svcUpdateEq.mockReturnValue({ eq: svcUpdateEq, in: svcUpdateIn })
+  svcUpdateIn.mockResolvedValue({ error: null })
   svcDeleteEq.mockResolvedValue({ error: null })
   svcCompany.mockResolvedValue({ data: { stripe_account_id: 'acct_company_1' } })
   voidInvoiceStripe.mockResolvedValue({ id: 'in_123', status: 'void' })
@@ -175,8 +177,8 @@ describe('voidInvoice guards (no Stripe call on any refusal)', () => {
 })
 
 describe('voidInvoice behavior', () => {
-  it.each(['void', 'uncollectible'])('is idempotent for a %s invoice', async (status) => {
-    rlsInvoice.mockResolvedValue(row({ status }))
+  it('is idempotent for a void invoice', async () => {
+    rlsInvoice.mockResolvedValue(row({ status: 'void' }))
     expect(await run()).toEqual({ success: true })
     expect(getStripeClient).not.toHaveBeenCalled()
     expect(svcUpdate).not.toHaveBeenCalled()
@@ -191,6 +193,7 @@ describe('voidInvoice behavior', () => {
     expect(svcCompany).not.toHaveBeenCalled()
     expect(svcUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'void' }))
     expect(svcUpdateEq).toHaveBeenCalledWith('id', ID)
+    expect(svcUpdateIn).toHaveBeenCalledWith('status', ['draft', 'open', 'uncollectible'])
   })
 
   it('falls back to the company\'s current account when the row has none', async () => {
@@ -204,10 +207,12 @@ describe('voidInvoice behavior', () => {
     expect(await run()).toEqual({ success: true })
   })
 
-  it('treats a Stripe "already voided" error as success', async () => {
-    voidInvoiceStripe.mockRejectedValue(Object.assign(new Error('Invoice is already void'), { code: 'x' }))
-    expect(await run()).toEqual({ success: true })
-    expect(svcUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'void' }))
+  it('leaves an uncollectible invoice reserved after an unconfirmed void', async () => {
+    rlsInvoice.mockResolvedValue(row({ status: 'uncollectible' }))
+    voidInvoiceStripe.mockRejectedValueOnce(new Error('Invoice is already void'))
+    retrieveInvoice.mockResolvedValueOnce({ status: 'uncollectible' })
+    expect(await run()).toHaveProperty('error')
+    expect(svcUpdate).not.toHaveBeenCalled()
   })
 
   it('treats an error as success when Stripe reports the invoice void on re-read', async () => {

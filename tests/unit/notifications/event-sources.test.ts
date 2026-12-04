@@ -318,6 +318,7 @@ describe('payment.received instrumentation', () => {
     const fakeEvent = {
       id: 'evt_stripe_abc',
       type: 'checkout.session.completed',
+      created: 1796385600,
       data: {
         object: {
           id: 'cs_test_1',
@@ -343,7 +344,7 @@ describe('payment.received instrumentation', () => {
     expect(match).toBeDefined()
     const params = match![0] as Record<string, unknown>
     expect((params.metadata as { dedupe_key?: string } | undefined)?.dedupe_key).toBe('evt_stripe_abc')
-    expect((params.channels as { email?: boolean } | undefined)?.email).toBe(true)
+    expect(params.channels).toEqual({ inApp: true, email: false })
 
     // Phase 174 (TNT-01): copyContext wiring — verify the ctx passed to
     // buildNotificationCopy is also passed to notify()
@@ -408,6 +409,7 @@ describe('payment.received instrumentation', () => {
     const fakeEvent = {
       id: 'evt_stripe_invoice_abc',
       type: 'invoice.paid',
+      created: 1796385600,
       data: {
         object: {
           id: 'in_test_1',

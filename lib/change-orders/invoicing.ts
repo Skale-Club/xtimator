@@ -38,7 +38,7 @@ export interface InvoicingInput {
   depositCents: number
   /** Approved change orders of the accepted current estimate (empty otherwise). */
   approvedChangeOrders: InvoicingApprovedChangeOrder[]
-  /** Invoices that are not void / uncollectible. */
+  /** Invoices that are not void. */
   liveInvoices: InvoicingLiveInvoice[]
 }
 
@@ -87,7 +87,7 @@ export function summarizeInvoicing(input: InvoicingInput): InvoicingSummary {
   }
 }
 
-/** True when a deposit invoice is live (not void / uncollectible). */
+/** True when a deposit invoice is live (not void). */
 export function hasLiveDepositInvoice(input: Pick<InvoicingInput, 'liveInvoices'>): boolean {
   return input.liveInvoices.some((inv) => inv.kind === 'deposit')
 }

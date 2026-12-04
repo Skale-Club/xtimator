@@ -15,6 +15,7 @@ import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message
 import { formatCredits } from '@/lib/billing/format-usd'
 import { formatBillingAmount, type BillingCurrency } from '@/lib/billing/billing-currency'
 import { packViews } from '@/lib/billing/pack-display'
+import { SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales-shared'
 import { CAPTURE_PRIMARY_CLASS, CAPTURE_PRIMARY_STYLE } from '@/components/capture/capture-button-styles'
 
 /**
@@ -31,6 +32,7 @@ const DEFAULT_THRESHOLD = 300
 
 interface AutoTopupDialogLauncherProps {
   enabled: boolean
+  paused?: boolean
   packs: Array<{ priceCents: number; credits: number; priceCentsBrl?: number }>
   currentThresholdCredits: number | null
   currentPackIndex: number | null
@@ -45,6 +47,7 @@ interface AutoTopupDialogLauncherProps {
 
 export function AutoTopupDialogLauncher({
   enabled,
+  paused = false,
   packs,
   currentThresholdCredits,
   currentPackIndex,
@@ -71,6 +74,7 @@ export function AutoTopupDialogLauncher({
       if ('error' in result) {
         toast.error(localizedNotice(t, pickUiError(result.error, [
           "Auto top-up is not available right now.",
+          SAAS_SALES_CLOSED_MESSAGE,
           "Enter a valid threshold amount.",
           "Invalid top-up pack selected.",
           "Auto top-up is available on paid plans. Subscribe to a plan to turn it on.",
@@ -93,6 +97,14 @@ export function AutoTopupDialogLauncher({
       toast.success(localizedNotice(t, 'Auto top-up turned off.'))
       setOpen(false)
     })
+  }
+
+  if (paused) {
+    return enabled && isOwner ? (
+      <Button variant="outline" size="sm" disabled={isPending} onClick={handleTurnOff}>
+        {t('Turn off')}
+      </Button>
+    ) : null
   }
 
   const summary =

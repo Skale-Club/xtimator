@@ -39,6 +39,7 @@ export type AuditAction =
   | 'admin.remove'
   | 'price_research.set'
   | 'billing_config.save'
+  | 'saas_sales.save'
   | 'whatsapp.account.save'
   | 'whatsapp.welcome.reconcile'
   | 'whatsapp.sender.save'

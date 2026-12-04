@@ -141,26 +141,30 @@ function makeRequest(body = '{}') {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockSubscriptionsRetrieve.mockResolvedValue({ status: 'active', items: { data: [] } })
+  mockSubscriptionsRetrieve.mockImplementation(async () => {
+    const event = mockConstructEvent.mock.results.at(-1)?.value
+    return event?.type === 'customer.subscription.updated'
+      ? event.data.object
+      : { status: 'active', items: { data: [] } }
+  })
   // Default: dedup insert succeeds (no duplicate)
   mockInsert.mockResolvedValue({ error: null })
   // Default: update chain returns eq which resolves cleanly — and also
   // exposes .is() for the persistStripeCustomerId chain (see mockIs above).
-  mockIs.mockResolvedValue({ error: null })
-  mockEq.mockImplementation(() => {
-    const result: Promise<{ error: null }> & { is?: typeof mockIs } =
-      Promise.resolve({ error: null })
-    result.is = mockIs
-    return result
-  })
+  const guarded = { select: () => ({ maybeSingle: async () => ({ error: null, data: { id: 'updated' } }) }) }
+  mockIs.mockReturnValue(guarded)
+  mockEq.mockImplementation(() => Object.assign(Promise.resolve({ error: null }), guarded, {
+    is: mockIs,
+    eq: vi.fn(() => guarded),
+  }))
   mockUpdate.mockReturnValue({ eq: mockEq })
   // Default: select('id').eq(...).maybeSingle() resolves to no matching company
   // (the deleted-subscription pre-lookup); keeps the handler off the CRM path.
-  mockMaybeSingle.mockResolvedValue({ data: null })
+  mockMaybeSingle.mockResolvedValue({ data: { id: 'company-checkout' } })
   // Phase 180: the signed-event company guard performs a read-only mapping
   // with select('id') before idempotency or handler effects.
   mockResolutionMaybeSingle.mockResolvedValue({
-    data: { id: 'company-mapped' },
+    data: { id: 'company-invoice' },
     error: null,
   })
   mockSelect.mockImplementation((columns: string) => ({
@@ -328,6 +332,7 @@ describe('POST /api/webhooks/stripe — invoice.paid (STRIPE-02)', () => {
     // Fix 1: current_period_end lives on the PLAN subscription item, not the
     // Subscription itself (API version 2026-04-22.dahlia) — see readPeriodEnd.
     mockSubscriptionsRetrieve.mockResolvedValue({
+      status: 'active',
       items: { data: [{ current_period_end: periodEnd, price: { id: 'price_pro_test' }, metadata: {} }] },
     })
     // bySub (the primary stripe_subscription_id-mapping lookup) hits — this
@@ -419,7 +424,7 @@ describe('POST /api/webhooks/stripe — customer.subscription.deleted (STRIPE-02
 })
 
 describe('POST /api/webhooks/stripe — checkout.session.completed supersede (B)', () => {
-  it('cancels a DIFFERENT pre-existing subscription before overwriting the row', async () => {
+  it('retains the current binding when a delayed checkout identifies a different active subscription', async () => {
     // Pre-lookup returns an existing (different) subscription on the company.
     mockMaybeSingle.mockResolvedValueOnce({ data: { stripe_subscription_id: 'sub_old' } })
 
@@ -439,12 +444,10 @@ describe('POST /api/webhooks/stripe — checkout.session.completed supersede (B)
 
     const res = await POST(makeRequest())
 
-    expect(res.status).toBe(200)
-    expect(mockSubscriptionsCancel).toHaveBeenCalledWith('sub_old')
-    // Row still overwritten to the new subscription.
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ stripe_subscription_id: 'sub_new', tier: 'pro' })
-    )
+    expect(res.status).toBe(500)
+    expect(mockSubscriptionsCancel).not.toHaveBeenCalled()
+    expect(mockUpdate).not.toHaveBeenCalled()
+    expect(mockDedupDeleteEq).toHaveBeenCalledWith('event_id', 'evt_checkout_supersede')
   })
 
   it('does NOT cancel when the pre-existing subscription is the SAME id', async () => {
@@ -644,6 +647,7 @@ describe('POST /api/webhooks/stripe — event-ordering race fix (resolvePlatform
       .mockResolvedValueOnce({ data: null }) // bySub misses
       .mockResolvedValueOnce({ data: { id: 'company-race', tier: 'pro' } }) // byId (fallback) hits
     mockSubscriptionsRetrieve.mockResolvedValue({
+      status: 'active',
       items: { data: [{ current_period_end: 1800000000, price: {}, metadata: {} }] },
     })
 
@@ -671,13 +675,10 @@ describe('POST /api/webhooks/stripe — event-ordering race fix (resolvePlatform
     expect(res.status).toBe(200)
     // The fallback update targets the company BY ID (not by stripe_subscription_id,
     // which is exactly the column that's missing in this race).
-    expect(mockUpdate).toHaveBeenCalledWith({ tier_renews_at: expect.any(String) })
-    // Mapping backfill: stripe_subscription_id (WHERE-null guarded via .is()).
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_subscription_id: 'sub_race' })
-    // Mapping backfill: stripe_customer_id (WHERE-null guarded via .is()).
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_customer_id: 'cus_race' })
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      tier_renews_at: expect.any(String), stripe_subscription_id: 'sub_race', stripe_customer_id: 'cus_race',
+    }))
     expect(mockIs).toHaveBeenCalledWith('stripe_subscription_id', null)
-    expect(mockIs).toHaveBeenCalledWith('stripe_customer_id', null)
   })
 
   it('falls back to stripe.subscriptions.retrieve(...).metadata.companyId as a last resort when no metadata path and no DB row matches', async () => {
@@ -690,6 +691,7 @@ describe('POST /api/webhooks/stripe — event-ordering race fix (resolvePlatform
     mockSubscriptionsRetrieve
       .mockResolvedValueOnce({ metadata: { companyId: 'company-fallback' }, items: { data: [] } })
       .mockResolvedValueOnce({
+        status: 'active',
         items: { data: [{ current_period_end: 1800000000, price: {}, metadata: {} }] },
       })
 
@@ -705,11 +707,12 @@ describe('POST /api/webhooks/stripe — event-ordering race fix (resolvePlatform
 
     expect(res.status).toBe(200)
     expect(mockSubscriptionsRetrieve).toHaveBeenCalledWith('sub_race_2')
-    expect(mockUpdate).toHaveBeenCalledWith({ tier_renews_at: expect.any(String) })
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_subscription_id: 'sub_race_2' })
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      tier_renews_at: expect.any(String), stripe_subscription_id: 'sub_race_2',
+    }))
   })
 
-  it('notifies ops and returns 200 (never dropping silently) when the company truly cannot be resolved by any path', async () => {
+  it('retains the event for retry and notifies ops when the company truly cannot be resolved by any path', async () => {
     mockResolutionMaybeSingle.mockResolvedValue({ data: null, error: null })
     mockSubscriptionsRetrieve.mockResolvedValue({}) // no metadata.companyId anywhere
 
@@ -723,7 +726,7 @@ describe('POST /api/webhooks/stripe — event-ordering race fix (resolvePlatform
 
     const res = await POST(makeRequest())
 
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(500)
     expect(notifyOps).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'stripe_event_unresolved',
@@ -770,6 +773,7 @@ describe("POST /api/webhooks/stripe — Fix 3: DB errors on the event's purpose 
     // an earlier test happened to leave on this shared mock (vi.clearAllMocks()
     // clears call history, not the configured resolved value).
     mockSubscriptionsRetrieve.mockResolvedValue({
+      status: 'active',
       items: { data: [{ current_period_end: 1800000000, price: {}, metadata: {} }] },
     })
     mockEq.mockResolvedValueOnce({ error: { message: 'db down' } })
@@ -798,6 +802,7 @@ describe("POST /api/webhooks/stripe — Fix 3: DB errors on the event's purpose 
   it('invoice.paid: a companies.update DB error returns 500 and clears the dedup row', async () => {
     mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'company-invoice-dberr', tier: 'pro' } })
     mockSubscriptionsRetrieve.mockResolvedValue({
+      status: 'active',
       items: { data: [{ current_period_end: 1800000000, price: {}, metadata: {} }] },
     })
     mockEq.mockResolvedValueOnce({ error: { message: 'db down' } })

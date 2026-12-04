@@ -4,6 +4,7 @@ import { aggregateAiCostByOperation } from '@/lib/billing/calibration'
 import { getBillingConfig } from '@/lib/billing/billing-config'
 import { markupFor, markupForCostOp } from '@/lib/billing/markup-ops'
 import { BillingTable } from './billing-table'
+import { StripePaymentStatus } from './stripe-payment-status'
 import { Card } from '@/components/ui/card'
 import { T } from '@/components/i18n/t'
 
@@ -81,6 +82,8 @@ export default async function AdminBillingPage() {
           </p>
         </Card>
       </div>
+
+      <StripePaymentStatus db={svc} />
 
       <Card variant="glass" className="p-4 md:p-6">
         <BillingTable

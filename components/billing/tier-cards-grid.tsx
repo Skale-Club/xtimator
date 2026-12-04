@@ -10,6 +10,8 @@ import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message
 import { formatUsd } from '@/lib/billing/format-usd'
 import { filterPlanBullets } from '@/lib/billing/plan-bullets'
 import { SettingsCard } from '@/components/settings/settings-ui'
+import { CheckoutSwitch, showCheckoutFailure } from './checkout-switch'
+import type { OutstandingCheckout } from '@/lib/billing/subscription-checkout'
 
 // Tier ranking — used to distinguish an upgrade ("Upgrade to Pro") from a
 // lateral/downward switch ("Switch to Pro") relative to the user's current tier.
@@ -51,6 +53,7 @@ interface TierCardsGridProps {
   // otherwise 403 forever with no explanation. Defaults to true so existing
   // callers (which don't know about ownership) keep today's behavior.
   isOwner?: boolean
+  canPurchase?: boolean
   // True when the company's subscription is scheduled to cancel at period end
   // (tier_cancelled_at set). The current tier's card then offers an enabled
   // "Resume subscription" CTA (via the billing portal's cancel-reversal flow)
@@ -142,6 +145,7 @@ export function TierCardsGrid({
   featureBullets,
   currentInterval,
   isOwner = true,
+  canPurchase = true,
   pendingCancel = false,
   title,
   description,
@@ -151,19 +155,29 @@ export function TierCardsGrid({
   const { t } = useTranslation()
   const [loading, setLoading] = useState<Tier | null>(null)
   const [billingInterval, setBillingInterval] = useState<BillingInterval>('month')
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    tier: Tier
+    interval: BillingInterval
+    outstanding: OutstandingCheckout
+  } | null>(null)
 
-  async function handleSelect(tier: Tier) {
+  async function handleSelect(tier: Tier, replaceOperationId?: string) {
     if (tier === 'free') return
     setLoading(tier)
     try {
       const res = await fetch('/api/billing/create-checkout-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: tier, billingInterval }),
+        body: JSON.stringify({ plan: tier, billingInterval, replaceOperationId }),
       })
       const data = await res.json()
+      if (res.status === 409 && data.code === 'checkout_conflict' && data.outstanding) {
+        setPendingSwitch({ tier, interval: billingInterval, outstanding: data.outstanding })
+        return
+      }
+      setPendingSwitch(null)
       if (!res.ok || !data.url) {
-        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start checkout. Please try again.')))
+        showCheckoutFailure(t, data)
         return
       }
       window.location.href = data.url
@@ -205,9 +219,9 @@ export function TierCardsGrid({
     if (tier === 'free') return null
     const annualCents = annualPrices?.[tier as 'pro' | 'business']
     const monthlyCents = monthlyPricesCents?.[tier as 'pro' | 'business']
-    if (!annualCents || !monthlyCents) return null
+    if (!annualCents) return null
     const perMonthDollars = (annualCents / 100 / 12).toFixed(2)
-    const savePct = Math.round((1 - annualCents / (monthlyCents * 12)) * 100)
+    const savePct = monthlyCents ? Math.round((1 - annualCents / (monthlyCents * 12)) * 100) : 0
     return {
       annualPrice: formatUsd(annualCents),
       annualPerMonth: `$${perMonthDollars}`,
@@ -230,7 +244,11 @@ export function TierCardsGrid({
           key={interval}
           type="button"
           aria-pressed={billingInterval === interval}
-          onClick={() => setBillingInterval(interval)}
+          disabled={loading !== null}
+          onClick={() => {
+            setPendingSwitch(null)
+            setBillingInterval(interval)
+          }}
           className={cn(
             'rounded-[calc(var(--radius-md)-2px)] px-3 py-1.5 text-sm font-medium transition-colors',
             billingInterval === interval
@@ -253,6 +271,15 @@ export function TierCardsGrid({
       action={intervalToggle}
       bodyClassName="space-y-4"
     >
+      {pendingSwitch && pendingSwitch.interval === billingInterval && (
+        <CheckoutSwitch
+          outstanding={pendingSwitch.outstanding}
+          nextInterval={pendingSwitch.interval}
+          disabled={!canPurchase || !isOwner || loading !== null}
+          onConfirm={() => handleSelect(pendingSwitch.tier, pendingSwitch.outstanding.operationId)}
+          onDismiss={() => setPendingSwitch(null)}
+        />
+      )}
       {!isOwner && (
         <p className="text-sm text-muted-foreground">
           {t('Only the company owner can manage billing.')}
@@ -297,6 +324,9 @@ export function TierCardsGrid({
           const current = isCurrentTier && sameInterval && !isPendingCancelCurrent
 
           const plan = t(tierItem.name)
+          const selectedAmount = billingInterval === 'year'
+            ? annualDisplay?.annualPrice
+            : monthlyPricesCents?.[tierItem.tier as 'pro' | 'business'] != null ? monthlyPrice : undefined
           const ctaLabel =
             loading === tierItem.tier
               ? t('Redirecting…')
@@ -332,8 +362,11 @@ export function TierCardsGrid({
               annualPerMonth={annualDisplay?.annualPerMonth}
               savePct={annualDisplay?.savePct}
               ctaLabel={ctaLabel}
-              ctaNote={!isPaidUser && tierItem.tier !== 'free' ? 'Cancel anytime.' : undefined}
-              disabled={freeDisabledForPaid || !isOwner}
+              ctaNote={!isPaidUser && tierItem.tier !== 'free'
+                ? selectedAmount ? 'Due today before discounts and taxes: {amount}' : 'Cancel anytime.'
+                : undefined}
+              ctaNoteValues={selectedAmount ? { amount: selectedAmount } : undefined}
+              disabled={freeDisabledForPaid || !isOwner || !canPurchase || loading !== null}
               currentLabel="Current plan"
               popularLabel="Most popular"
               onSelect={() =>

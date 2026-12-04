@@ -34,6 +34,9 @@
 import { inngest } from '@/lib/inngest/client'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { notifyOps } from '@/lib/observability/ops-alert'
+import { getStripeClient } from '@/lib/billing/stripe-client'
+import { isLiveStripeEnvironment } from '@/lib/billing/stripe-environment'
+import { reconcileStripe } from '@/lib/billing/stripe-reconciliation'
 
 type ServiceClientLike = ReturnType<typeof requireServiceClient>
 
@@ -242,9 +245,24 @@ export const billingReconciliationJob = inngest.createFunction(
     triggers: [{ cron: '0 6 * * *' }],
   },
   async ({ step }) => {
-    return step.run('reconcile-billing', async () => {
+    const local = await step.run('reconcile-billing', async () => {
       const svc = requireServiceClient()
       return runBillingReconciliation(svc)
     })
+    const stripe = await step.run('reconcile-stripe', async () => {
+      try {
+        return await reconcileStripe(requireServiceClient(), await getStripeClient(), isLiveStripeEnvironment())
+      } catch (error) {
+        await notifyOps({
+          kind: 'stripe_reconciliation_incomplete',
+          severity: 'error',
+          title: 'Could not reconcile Stripe payments',
+          message: 'The provider reconciliation checkpoint did not advance. Review the Inngest run.',
+          dedupeKey: 'stripe_reconciliation_incomplete:' + dayKey(),
+        })
+        throw error
+      }
+    })
+    return { ...local, stripe }
   },
 )

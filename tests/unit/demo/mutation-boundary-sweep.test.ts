@@ -536,6 +536,13 @@ const MUTATION_BOUNDARY_MANIFEST: Coverage[] = [
     ADMIN_REASON,
     ['savePlatformEventToggle'],
   ),
+  ...excepted(
+    'app/admin/integrations/saas-sales-actions.ts',
+    'admin-only',
+    ADMIN_AUTHORITY,
+    ADMIN_REASON,
+    ['saveSaasSalesConfig'],
+  ),
   ...excepted('app/admin/knowledge/actions.ts', 'admin-only', ADMIN_AUTHORITY, ADMIN_REASON, [
     'bulkImportEntries',
     'createEntry',

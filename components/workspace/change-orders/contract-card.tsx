@@ -233,7 +233,7 @@ export function ContractCard({
                           : 'bg-primary/10 text-primary',
                       )}
                     >
-                      {row.invoice_status === 'paid' ? t('Paid') : t('Invoiced')}
+                      {row.invoice_status === 'paid' ? t('Paid') : row.invoice_status === 'uncollectible' ? t('Uncollectible') : t('Invoiced')}
                     </span>
                   )}
                   <span

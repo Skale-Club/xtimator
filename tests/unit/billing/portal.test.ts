@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn(),
+}))
+
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/lib/billing/stripe-client', () => ({ getStripeClient: vi.fn() }))
 vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: vi.fn() }))
@@ -48,7 +53,10 @@ function makeSupabaseMock(
   }
 }
 
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+
 beforeEach(() => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'open', canPurchase: true })
   vi.clearAllMocks()
   vi.mocked(getActiveCompanyId).mockResolvedValue('company-1')
   vi.mocked(requireCompanyOwner).mockResolvedValue({
@@ -131,5 +139,49 @@ describe('POST /api/billing/create-portal-session', () => {
     expect(res.headers.get('Retry-After')).toBe('30')
     expect(mockStripe.billingPortal.sessions.create).not.toHaveBeenCalled()
     expect(rateLimit).toHaveBeenCalledWith('billingSessionPerHour', 'company-1')
+  })
+})
+
+
+describe('management-only portal during sales restrictions', () => {
+  it.each([false, true])('uses safe management features without an account default fallback (%s)', async (safeConfigPresent) => {
+    vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'pilot', canPurchase: false })
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock(
+      { sub: 'user-1', email: 'u@test.com' },
+      { id: 'company-1', stripe_customer_id: 'cus_1' },
+    ) as never)
+    const create = vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/p/managed' })
+    const features = {
+      payment_method_update: { enabled: true },
+      invoice_history: { enabled: true },
+      subscription_cancel: { enabled: true, proration_behavior: 'none' },
+      subscription_update: { enabled: false },
+    }
+    const metadata = { app: 'xtimator', scope: 'management' }
+    vi.mocked(getStripeClient).mockResolvedValue({
+      billingPortal: {
+        sessions: { create },
+        configurations: {
+          list: vi.fn().mockResolvedValue({
+            data: [
+              { id: 'bpc_other', active: true, metadata: {}, features },
+              { id: 'bpc_update', active: true, metadata,
+                features: { ...features, subscription_update: { enabled: true } } },
+              ...(safeConfigPresent ? [{ id: 'bpc_manage', active: true, metadata, features }] : []),
+            ],
+          }),
+        },
+      },
+    } as never)
+
+    const response = await POST(makeRequest())
+    if (safeConfigPresent) {
+      expect(response.status).toBe(200)
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ configuration: 'bpc_manage' }))
+    } else {
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining('support@xtimator.com') })
+      expect(create).not.toHaveBeenCalled()
+    }
   })
 })

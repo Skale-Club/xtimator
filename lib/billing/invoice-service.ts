@@ -1,13 +1,41 @@
 import 'server-only'
+import type Stripe from 'stripe'
 import { getStripeClient } from '@/lib/billing/stripe-client'
+
+const IDEMPOTENCY_REPLAY_MS = 23 * 60 * 60 * 1000
+
+function canReplay(at: string): boolean {
+  return Date.now() - Date.parse(at) < IDEMPOTENCY_REPLAY_MS
+}
+
+type InvoiceProgress = { stripeInvoiceId: string; stripeCustomerId: string | null }
+
+function invoiceResult(invoice: Stripe.Invoice) {
+  return {
+    stripeInvoiceId: invoice.id,
+    stripeCustomerId: typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id ?? null,
+    hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+    invoicePdfUrl: invoice.invoice_pdf ?? null,
+    status: invoice.status ?? 'draft',
+    number: invoice.number ?? null,
+    paidAt: invoice.status_transitions?.paid_at
+      ? new Date(invoice.status_transitions.paid_at * 1000).toISOString()
+      : null,
+  }
+}
+
+export async function readConnectInvoice(stripeAccountId: string, stripeInvoiceId: string) {
+  const stripe = await getStripeClient()
+  return invoiceResult(await stripe.invoices.retrieve(stripeInvoiceId, {}, { stripeAccount: stripeAccountId }))
+}
 
 /**
  * Phase 94 (INVOICE-03) — Stripe Connect invoice creation.
  *
  * Issues a real Stripe Invoice on the company's CONNECTED account via Direct
  * Charges, mirroring the Phase 70 pay-route invariants:
- *   - every connected-account call passes `{ stripeAccount }` as the request
- *     option (the SECOND arg), never in the body
+ *   - every connected-account call passes `{ stripeAccount }` in the SDK
+ *     request options, outside the body
  *   - the InvoiceItem is amount-based (no `price_data` / Price object)
  *   - the Invoice uses `collection_method: 'send_invoice'` + `days_until_due`
  *     so the customer receives a hosted "guia de pagamento" (page + PDF + email
@@ -48,18 +76,13 @@ export async function createConnectInvoice(opts: {
   applicationFeeCents: number // FEE-01: platform fee in cents; 0 means omit (Stripe rejects $0)
   existingInvoiceId?: string | null
   createdAt?: string
-  onProgress?: (progress: { stripeInvoiceId: string; stripeCustomerId: string }) => Promise<void>
-}): Promise<{
-  stripeInvoiceId: string
-  stripeCustomerId: string
-  hostedInvoiceUrl: string | null
-  invoicePdfUrl: string | null
-  status: string
-  number: string | null
-}> {
+  sendRequestedAt?: string | null
+  onSendRequested?: (requestedAt: string) => Promise<string>
+  onProgress?: (progress: InvoiceProgress) => Promise<void>
+}) {
   const stripe = await getStripeClient()
   const reqOpt = { stripeAccount: opts.stripeAccountId } // Direct Charges (D-11)
-  const replaySafe = !opts.createdAt || Date.now() - Date.parse(opts.createdAt) < 23 * 60 * 60 * 1000
+  const replaySafe = !opts.createdAt || canReplay(opts.createdAt)
   if (!opts.existingInvoiceId && !replaySafe) {
     // Creation's idempotency window has elapsed. Search only; never create a
     // replacement while the first remote invoice's existence is uncertain.
@@ -71,10 +94,11 @@ export async function createConnectInvoice(opts: {
     ? await stripe.invoices.retrieve(opts.existingInvoiceId, {}, reqOpt)
     : null
 
-  // 1. Customer on the connected account — reuse when possible (D-14).
-  const customerId =
-    (previous ? (typeof previous.customer === 'string' ? previous.customer : previous.customer?.id) : null) ?? opts.existingCustomerId ??
-    (
+  // Retrieve the existing Stripe customer ID from the invoice itself during
+  // recovery. Only a brand new invoice can require a new Stripe customer.
+  const customerId = previous
+    ? invoiceResult(previous).stripeCustomerId
+    : opts.existingCustomerId ?? (
       await stripe.customers.create(
         { email: opts.customerEmail ?? undefined, name: opts.customerName ?? undefined },
         { ...reqOpt, idempotencyKey: `${opts.idempotencyBase}_cust` },
@@ -88,7 +112,7 @@ export async function createConnectInvoice(opts: {
   //    below is attached to it explicitly by id instead.
   const invoice = previous ?? await stripe.invoices.create(
     {
-      customer: customerId,
+      customer: customerId ?? undefined,
       collection_method: 'send_invoice',
       days_until_due: opts.daysUntilDue,
       pending_invoice_items_behavior: 'exclude',
@@ -103,55 +127,58 @@ export async function createConnectInvoice(opts: {
   )
   await opts.onProgress?.({ stripeInvoiceId: invoice.id, stripeCustomerId: customerId })
 
-  const output = (current: typeof invoice) => ({
-    stripeInvoiceId: current.id, stripeCustomerId: customerId,
-    hostedInvoiceUrl: current.hosted_invoice_url ?? null, invoicePdfUrl: current.invoice_pdf ?? null,
-    status: current.status ?? 'open', number: current.number ?? null,
+  const output = (current: Stripe.Invoice) => ({
+    ...invoiceResult(current),
+    stripeCustomerId: customerId,
   })
-  if (invoice.status === 'paid' || invoice.status === 'open' || invoice.status === 'void' || invoice.status === 'uncollectible') return output(invoice)
+  if (invoice.status === 'paid' || invoice.status === 'void' || invoice.status === 'uncollectible') {
+    return output(invoice)
+  }
 
-  // 3. InvoiceItem (amount-based; no Price object), attached to the invoice
-  //    just created (Fix 2) — never any platform fee field.
-  let itemExists = false
-  if (!replaySafe) {
-    for await (const line of stripe.invoices.listLineItems(invoice.id, { limit: 100 }, reqOpt)) {
-      if (line.metadata?.invoice_row_id === opts.metadata.invoice_id) {
-        if (line.amount !== opts.amountCents) throw new Error('Invoice item amount needs verification')
+  if (invoice.status !== 'open') {
+    if (!customerId) throw new Error('The invoice customer needs support verification before retrying.')
+    // Attach the item only while the invoice is still a draft. On an older
+    // draft, inspect the actual lines before using the create key again.
+    let itemExists = false
+    if (!replaySafe) {
+      for await (const line of stripe.invoices.listLineItems(invoice.id, { limit: 100 }, reqOpt)) {
+        if (itemExists || line.metadata?.invoice_row_id !== opts.metadata.invoice_id || line.amount !== opts.amountCents) {
+          throw new Error('Invoice items need support verification before retrying.')
+        }
         itemExists = true
       }
     }
-  }
-  if (!itemExists) await stripe.invoiceItems.create(
-    {
-      customer: customerId,
-      invoice: invoice.id,
-      amount: opts.amountCents,
-      currency: opts.currencyCode.toLowerCase(),
-      description: opts.description,
-      metadata: { invoice_row_id: opts.metadata.invoice_id },
-    },
-    { ...reqOpt, idempotencyKey: `${opts.idempotencyBase}_item` },
-  )
+    if (!itemExists) await stripe.invoiceItems.create(
+      {
+        customer: customerId,
+        invoice: invoice.id,
+        amount: opts.amountCents,
+        currency: opts.currencyCode.toLowerCase(),
+        description: opts.description,
+        metadata: { invoice_row_id: opts.metadata.invoice_id },
+      },
+      { ...reqOpt, idempotencyKey: `${opts.idempotencyBase}_item` },
+    )
 
-  // 4. Explicitly finalize, then send the hosted invoice. The Stripe
-  //    SDK signature is sendInvoice(id, params?, options?) so the connected-account
-  //    request option ({ stripeAccount }) is the THIRD arg. Now also carries its
-  //    own idempotencyKey (Fix 2 — it previously had none).
-  await stripe.invoices.finalizeInvoice(invoice.id, { auto_advance: false }, {
-    ...reqOpt, idempotencyKey: `${opts.idempotencyBase}_finalize`,
-  })
+    const finalized = await stripe.invoices.finalizeInvoice(invoice.id, { auto_advance: false }, {
+      ...reqOpt, idempotencyKey: `${opts.idempotencyBase}_finalize`,
+    })
+    if (finalized.status !== 'open') return output(finalized)
+  }
+
+  // Stripe reports an invoice as open as soon as it is finalized. Persist
+  // when an email may first have been requested before calling sendInvoice.
+  // An older reservation with an open invoice and no marker might have sent
+  // with the old code, so use its creation time as a conservative bound.
+  const earliestRequest = opts.sendRequestedAt ??
+    (invoice.status === 'open' && opts.createdAt ? opts.createdAt : new Date().toISOString())
+  if (!canReplay(earliestRequest)) throw new Error('Invoice delivery needs support verification before retrying.')
+  const requestedAt = await opts.onSendRequested?.(earliestRequest) ?? earliestRequest
+  if (!canReplay(requestedAt)) throw new Error('Invoice delivery needs support verification before retrying.')
   const sent = await stripe.invoices.sendInvoice(invoice.id, {}, {
     ...reqOpt,
     idempotencyKey: `${opts.idempotencyBase}_send`,
   })
 
-  // 5. Read back the hosted URL + PDF (null on a draft; populated once finalized/sent).
-  return {
-    stripeInvoiceId: sent.id,
-    stripeCustomerId: customerId,
-    hostedInvoiceUrl: sent.hosted_invoice_url ?? null,
-    invoicePdfUrl: sent.invoice_pdf ?? null,
-    status: sent.status ?? 'open',
-    number: sent.number ?? null,
-  }
+  return output(sent)
 }

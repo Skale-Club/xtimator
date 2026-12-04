@@ -191,7 +191,7 @@ async function loadApprovedChangeOrders(
   }))
 }
 
-/** Unresolved reservations continue to count until Stripe proves them closed. */
+/** Invoices continue to reserve their amount until Stripe voids them. */
 
 async function loadLiveInvoices(
   supabase: RlsClient,
@@ -201,7 +201,7 @@ async function loadLiveInvoices(
     .from('invoices')
     .select('id, status, amount_cents, kind, change_order_id, stripe_invoice_id, created_at')
     .eq('estimate_id', estimateId)
-    .not('status', 'in', '(void,uncollectible)')
+    .neq('status', 'void')
   const rows = (data ?? []) as Array<{
     id?: string | null
     status?: string | null
@@ -314,15 +314,20 @@ async function issueInvoice(
   const stripeAccountId = company.stripe_account_id as string
 
   const pendingQuery = supabase.from('invoices')
-    .select('id, company_id, estimate_id, created_at, stripe_account_id, stripe_invoice_id, stripe_issue_request')
+    .select('id, company_id, estimate_id, created_at, stripe_account_id, stripe_invoice_id, stripe_issue_request, stripe_send_requested_at')
     .eq('estimate_id', estimateId).eq('company_id', companyId).eq('kind', kind).eq('status', 'draft')
   const { data: pending, error: pendingError } = await (request.kind === 'change_order'
     ? pendingQuery.eq('change_order_id', request.changeOrderId)
     : pendingQuery.is('change_order_id', null)).order('created_at').limit(1).maybeSingle()
   if (pendingError) return { error: 'Could not check pending invoices. Please try again.' }
   if (pending) {
-    try { return { data: await issueReservedInvoice(pending as InvoiceReservation) } }
-    catch { return { error: 'The original invoice is being recovered. Please retry; do not issue a replacement.' } }
+    try { return toIssueResult(await issueReservedInvoice(pending as InvoiceReservation)) }
+    catch (err) {
+      if (err instanceof Error && err.message === 'Invoice delivery needs support verification before retrying.') {
+        return { error: err.message }
+      }
+      return { error: 'The original invoice is being recovered. Please retry; do not issue a replacement.' }
+    }
   }
 
   // 5. Compute the snapshot amount in integer minor units.
@@ -446,7 +451,7 @@ async function issueInvoice(
     metadata: { invoice_id: invoiceRowId, company_id: companyId },
     daysUntilDue: 7, idempotencyBase: `inv_${invoiceRowId}`, applicationFeeCents,
   }
-  let issued: { hostedInvoiceUrl: string | null; invoicePdfUrl: string | null }
+  let issued: Awaited<ReturnType<typeof issueReservedInvoice>>
   try {
     const reserved = await reserveConnectInvoice({
       id: invoiceRowId, estimate_id: estimateId, company_id: companyId, kind,
@@ -474,6 +479,16 @@ async function issueInvoice(
     // No request store (e.g. unit test or background context) — ignore.
   }
 
+  return toIssueResult(issued)
+}
+
+function toIssueResult(issued: Awaited<ReturnType<typeof issueReservedInvoice>>): IssueInvoiceResult {
+  if (issued.status === 'uncollectible') {
+    return { error: 'The original invoice is uncollectible. Void it before issuing a replacement.' }
+  }
+  if (issued.status === 'void') {
+    return { error: 'The original invoice is void. Refresh before issuing a replacement.' }
+  }
   return {
     data: {
       hostedInvoiceUrl: issued.hostedInvoiceUrl,

@@ -10,6 +10,7 @@ import {
   BILLING_SETTINGS_PATH,
   isBillingWallCode,
 } from '@/lib/billing/block-codes'
+import { SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales-shared'
 import { TWA_OUT_OF_CREDITS_COPY, readTwaCookieClient } from '@/lib/pwa/twa-signal'
 
 /**
@@ -32,7 +33,7 @@ type PlanLimitBody = {
   upgradeUrl?: string
 }
 
-export function UpgradeModal() {
+export function UpgradeModal({ canPurchase = true }: { canPurchase?: boolean } = {}) {
   const router = useRouter()
   const { t } = useTranslation()
 
@@ -64,6 +65,19 @@ export function UpgradeModal() {
             }
             const isCredits = body.reason === 'credits' || isBillingWallCode(body.state)
             const target = body.upgradeUrl ?? BILLING_SETTINGS_PATH
+            if (!canPurchase && !readTwaCookieClient()) {
+              const creditState = body.state === 'out_of_credits' ? 'out_of_credits' : 'paywalled'
+              const title = !isCredits ? 'Plan limit reached' : creditState === 'out_of_credits'
+                ? "You're out of credits"
+                : 'Your free credits are used up'
+              toast.error(localizedNotice(t, title), {
+                id: 'billing-block',
+                description: localizedNotice(t, SAAS_SALES_CLOSED_MESSAGE),
+                duration: 9000,
+                action: { label: localizedNotice(t, 'View billing'), onClick: () => router.push(BILLING_SETTINGS_PATH) },
+              })
+              return
+            }
             if (isCredits) {
               const copy = billingBlockNoticeCopy(
                 body.state === 'out_of_credits' ? 'out_of_credits' : 'paywalled',
@@ -112,7 +126,7 @@ export function UpgradeModal() {
     return () => {
       window.fetch = originalFetch
     }
-  }, [router, t])
+  }, [canPurchase, router, t])
 
   return null
 }

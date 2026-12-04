@@ -23,10 +23,43 @@ import { completeCreditPurchase } from '@/lib/billing/operations'
 
 /** Only called after a verified webhook or authenticated Stripe Event retrieval. */
 export async function processVerifiedStripeEvent(event: Stripe.Event, stripe: Stripe): Promise<Response> {
+  const svc = requireServiceClient()
+  let resolvedCompanyId: string | null = null
+  let resolutionError: { cause: unknown } | undefined
+  const received = event
+  try {
+    event = await normalizeRefund(event, stripe)
+    resolvedCompanyId = event.account
+      ? await resolveConnectEventCompanyId(event, svc)
+      : await resolvePlatformEventCompanyId(event, svc, stripe)
+    if (await assertCompanyWritable(resolvedCompanyId)) return new Response('Demo company event ignored', { status: 200 })
+  } catch (cause) {
+    // A failed lookup is durable pending work, not permission to act.
+    resolutionError = { cause }
+  }
+
+  let claim: Awaited<ReturnType<typeof claimStripeEvent>>
+  try { claim = await claimStripeEvent(svc, received) } catch { return new Response('Internal error', { status: 500 }) }
+  if (claim.state === 'completed') return new Response('Already processed', { status: 200 })
+  if (claim.state === 'busy') return new Response('Event processing', { status: 503 })
+
+  try {
+    if (resolutionError) throw resolutionError.cause
+    await processClaimedEvent(event, stripe, svc, resolvedCompanyId)
+    await finishStripeEvent(svc, event.id, claim.token, true)
+  } catch (err) {
+    console.error('[Stripe] event processing failed:', event.id, err instanceof Error ? err.message : 'Unknown failure')
+    try { await finishStripeEvent(svc, event.id, claim.token, false) } catch { /* lease expiry permits recovery */ }
+    return new Response('Internal error', { status: 500 })
+  }
+  return new Response('OK', { status: 200 })
+}
+
+async function normalizeRefund(event: Stripe.Event, stripe: Stripe): Promise<Stripe.Event> {
   if (['refund.created', 'refund.updated', 'refund.failed'].includes(event.type)) {
     const refund = event.data.object as Stripe.Refund
     const chargeId = typeof refund.charge === 'string' ? refund.charge : refund.charge?.id
-    if (!chargeId) return new Response('Refund charge unavailable', { status: 503 })
+    if (!chargeId) throw new Error('Refund charge unavailable')
     const charge = await stripe.charges.retrieve(chargeId, {}, event.account ? { stripeAccount: event.account } : {})
     event = { ...event, type: 'charge.refunded', data: { ...event.data, object: charge } } as Stripe.Event
   }
@@ -39,60 +72,34 @@ export async function processVerifiedStripeEvent(event: Stripe.Event, stripe: St
       ? await successfulInvoiceRefundedCents(invoice, stripe, event.account) : undefined
     event = { ...event, data: { ...event.data, object: { ...charge, invoice, amount_refunded, invoice_refunded_total, successful_refund_ids: refundIds } } } as Stripe.Event
   }
-  // Step 3: read-only trusted-company resolution after signature verification.
-  const svc = requireServiceClient()
+  return event
+}
 
-  let resolvedCompanyId: string | null
-  try {
-    resolvedCompanyId = event.account
-      ? await resolveConnectEventCompanyId(event, svc)
-      : await resolvePlatformEventCompanyId(event, svc, stripe)
-  } catch (err) {
-    console.error('[Stripe] Failed to resolve webhook company:', err)
-    return new Response('Internal error', { status: 500 })
-  }
-
-  const denied = await assertCompanyWritable(resolvedCompanyId)
-  if (denied) {
-    // Acknowledge the signed delivery so Stripe does not retry an event that is
-    // intentionally ineligible for product effects.
-    return new Response('Demo company event ignored', { status: 200 })
-  }
-
+async function processClaimedEvent(
+  event: Stripe.Event,
+  stripe: Stripe,
+  svc: ReturnType<typeof requireServiceClient>,
+  resolvedCompanyId: string | null,
+): Promise<void> {
   if (!resolvedCompanyId && requiresCompanyResolution(event)) {
-    console.warn(
-      '[Stripe] Signed tenant event has no trusted company mapping; ignoring:',
-      event.type,
-      event.id,
-    )
-    // Best-effort ops visibility: an event that SHOULD map to a company but
-    // doesn't is silently dropped forever (Stripe won't redeliver a 200'd
-    // event). notifyOps never throws, so a Redis/Sentry/Telegram hiccup can
-    // never turn this into a 500 that makes Stripe retry pointlessly.
-    void notifyOps({
+    const object = event.data.object as { metadata?: Stripe.Metadata | null; mode?: string; subscription?: unknown; parent?: { type?: string } | null }
+    // Connected accounts can invoice outside Xtimator. The account authorization
+    // resolver rejects events that do not prove ownership of an app record.
+    if (event.account) return
+    const relevant = object.metadata?.companyId || object.metadata?.company_id ||
+      (event.type === 'invoice.paid' && (object.subscription || object.parent?.type === 'subscription_details')) ||
+      (event.type === 'checkout.session.completed' && object.mode === 'subscription' && object.subscription)
+    if (!relevant) return
+    await notifyOps({
       kind: 'stripe_event_unresolved',
       title: 'Stripe event could not be mapped to a company',
       message: `${event.type} ${event.id}`,
       severity: 'warning',
       dedupeKey: `stripe_event_unresolved:${event.id}`,
     })
-    return new Response('Company not resolved', { status: 200 })
+    throw new Error('Signed Xtimator event is awaiting company resolution')
   }
-
-  let claim: Awaited<ReturnType<typeof claimStripeEvent>>
-  try { claim = await claimStripeEvent(svc, event) } catch { return new Response('Internal error', { status: 500 }) }
-  if (claim.state === 'completed') return new Response('Already processed', { status: 200 })
-  // A duplicate in-flight delivery is not completion. Ask Stripe to retry.
-  if (claim.state === 'busy') return new Response('Event processing', { status: 503 })
-  try {
-    await handleStripeEvent(event, stripe, svc, resolvedCompanyId)
-    await finishStripeEvent(svc, event.id, claim.token, true)
-  } catch (err) {
-    console.error('[Stripe] event processing failed:', event.id, err instanceof Error ? err.message : 'Unknown failure')
-    try { await finishStripeEvent(svc, event.id, claim.token, false) } catch { /* lease expiry permits recovery */ }
-    return new Response('Internal error', { status: 500 })
-  }
-  return new Response('OK', { status: 200 })
+  await handleStripeEvent(event, stripe, svc, resolvedCompanyId)
 }
 
 // ------------------------------------------------------------------
@@ -221,18 +228,8 @@ async function resolvePlatformEventCompanyId(
   // subscription_data.metadata.companyId Checkout set at creation time, just
   // fetched live instead of relying on it being embedded in this event's payload.
   if (subscriptionId) {
-    try {
-      const subscription = await stripe.subscriptions.retrieve(subscriptionId)
-      const companyId = (subscription.metadata as Record<string, string> | undefined)
-        ?.companyId
-      if (companyId) return companyId
-    } catch (err) {
-      console.warn(
-        '[Stripe] resolvePlatformEventCompanyId: subscriptions.retrieve fallback failed:',
-        subscriptionId,
-        err instanceof Error ? err.message : err,
-      )
-    }
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    return subscription.metadata?.companyId ?? null
   }
 
   return null
@@ -290,29 +287,71 @@ async function persistStripeCustomerId(
   }
 }
 
-// ------------------------------------------------------------------
-// Backfill companies.stripe_subscription_id — used by the invoice.paid
-// event-ordering fallback (SHOULD-FIX 3): when invoice.paid resolves a
-// company via resolvedCompanyId (not the stripe_subscription_id mapping,
-// because that mapping is exactly what's missing), write the mapping now so
-// FUTURE events for this subscription hit the fast primary-lookup path
-// instead of repeating the fallback every time. WHERE stripe_subscription_id
-// IS NULL — never overwrite a mapping a concurrent checkout.session.completed
-// (or a genuinely different subscription) already wrote.
-// ------------------------------------------------------------------
-async function persistStripeSubscriptionId(
+type BillingCompany = {
+  id: string
+  tier?: string | null
+  stripe_subscription_id?: string | null
+  stripe_customer_id?: string | null
+}
+
+function stripeId(value: string | { id: string } | null | undefined): string | null {
+  return typeof value === 'string' ? value : value?.id ?? null
+}
+
+function canProvisionSubscription(status: Stripe.Subscription.Status): boolean {
+  return status === 'active' || status === 'trialing' || status === 'past_due'
+}
+
+function verifySubscriptionCustomer(
+  company: BillingCompany | null,
+  customerId: string | null,
+  subscription: Stripe.Subscription,
+) {
+  if ((company?.stripe_customer_id && company.stripe_customer_id !== customerId) ||
+      (subscription.customer && stripeId(subscription.customer) !== customerId)) {
+    throw new Error('Stripe customer does not match the subscription and company')
+  }
+}
+
+async function requireCompatibleSubscriptionMapping(
+  companyId: string,
+  currentId: string | null | undefined,
+  incomingId: string,
+) {
+  if (!currentId || currentId === incomingId) return
+  await notifyOps({
+    kind: 'stripe_subscription_conflict',
+    title: 'Stripe subscription needs manual reconciliation',
+    message: `Company ${companyId} has ${currentId} while processing ${incomingId}.`,
+    severity: 'error',
+    dedupeKey: `stripe_subscription_conflict:${companyId}:${incomingId}`,
+  })
+  throw new Error('Another subscription is already assigned to the company')
+}
+
+async function updateBoundSubscription(
   svc: ReturnType<typeof requireServiceClient>,
   companyId: string,
-  subscriptionId: string,
-): Promise<void> {
-  const { error } = await svc
-    .from('companies')
-    .update({ stripe_subscription_id: subscriptionId })
-    .eq('id', companyId)
-    .is('stripe_subscription_id', null)
-  if (error) {
-    throw new Error(`[Stripe] stripe_subscription_id backfill failed: ${error.message}`)
-  }
+  expectedId: string | null | undefined,
+  fields: Record<string, unknown>,
+) {
+  const row = svc.from('companies').update(fields).eq('id', companyId)
+  const guarded = expectedId ? row.eq('stripe_subscription_id', expectedId) : row.is('stripe_subscription_id', null)
+  const { data, error } = await guarded.select('id').maybeSingle()
+  if (error || !data) throw new Error('Could not update current subscription binding')
+}
+
+async function finishSubscriptionCheckout(
+  svc: ReturnType<typeof requireServiceClient>,
+  companyId: string,
+  sessionId: string | null,
+  operationId: string | undefined,
+) {
+  if (!operationId) return
+  const { error } = await svc.from('billing_operations')
+    .update({ status: 'completed', ...(sessionId ? { stripe_object_id: sessionId } : {}), updated_at: new Date().toISOString() })
+    .eq('id', operationId).eq('company_id', companyId).eq('kind', 'subscription_checkout').neq('status', 'failed')
+  if (error) throw new Error('Could not complete subscription checkout operation')
 }
 
 // ------------------------------------------------------------------
@@ -445,14 +484,16 @@ async function handlePlatformEvent(
   resolvedCompanyId: string | null,
 ): Promise<void> {
   switch (event.type) {
-    case 'checkout.session.completed': {
+    case 'checkout.session.completed':
+    case 'checkout.session.async_payment_succeeded': {
       const session = event.data.object as Stripe.Checkout.Session
 
       // TOPUP-02: one-time credit top-up (mode:'payment'). Handle BEFORE the
       // subscription-mode early-break below, or this arm never runs (Pitfall 3).
       // Shared with checkout.session.async_payment_succeeded via grantTopupCredits
       // (also persists stripe_customer_id — see that helper). Idempotent on event.id.
-      if (session.metadata?.type === 'credit_topup' && session.payment_status === 'paid') {
+      if (session.metadata?.type === 'credit_topup' &&
+          (session.payment_status === 'paid' || event.type === 'checkout.session.async_payment_succeeded')) {
         await grantTopupCredits(session, svc, `topup:${session.id}`)
         reportPurchase(session.metadata.companyId, `cs:${session.id}`, session.amount_total, session.currency)
         break
@@ -482,105 +523,42 @@ async function handlePlatformEvent(
       const companyId = session.metadata?.companyId
       if (!companyId || session.mode !== 'subscription') break
 
-      // tier resolved from metadata.plan — stored at checkout creation (RESEARCH Pitfall 3)
-      const tier = session.metadata?.plan === 'business' ? 'business' : 'pro'
+      const newSubId = stripeId(session.subscription)
+      const customerId = stripeId(session.customer)
+      if (!newSubId || !customerId) throw new Error('Subscription checkout is missing its Stripe binding')
 
-      // Safety net: if this company already has a DIFFERENT subscription on file,
-      // a fresh Checkout would leave the old one live and double-bill — it must be
-      // canceled. Read its id now, but do NOT cancel yet (Fix 4a): the cancel call
-      // is deferred until AFTER the new mapping is written below. If the process
-      // died between "cancel" and "write mapping" (the old order), the company was
-      // left with NO live subscription and NO new mapping — a genuine outage.
-      // Writing the mapping first means a crash between the two leaves the company
-      // on its NEW subscription with a stale-but-still-live OLD one (a Stripe
-      // billing cleanup, not a customer-facing outage).
-      const { data: existing, error: existingError } = await svc
-        .from('companies')
-        .select('stripe_subscription_id')
-        .eq('id', companyId)
-        .maybeSingle()
-
-      if (existingError) throw new Error('Cannot read existing subscription')
-      const oldSubId = (existing as { stripe_subscription_id?: string | null } | null)
-        ?.stripe_subscription_id
-      const newSubId = session.subscription as string
-
-      // Event-ordering race fix: retrieve the subscription now for its
-      // current_period_end AND status. invoice.paid also writes
-      // tier_renews_at, but for a brand-new customer invoice.paid can arrive
-      // BEFORE (or racing) this event, so seed it here too — best-effort. A
-      // retrieve failure must NOT wipe a value the OTHER event may already
-      // have written: tier_renews_at/stripe_subscription_status are added to
-      // the update payload ONLY when the retrieve actually produced a value,
-      // never unconditionally (a blind null/'active' would clobber a correct
-      // tier_renews_at invoice.paid already wrote, or a real 'past_due'
-      // status a later customer.subscription.updated already recorded).
-      let tierRenewsAt: string | null = null
-      let subscriptionStatus: string | null = null
-      try {
-        const newSub = await stripe.subscriptions.retrieve(newSubId)
-        tierRenewsAt = readPeriodEnd(newSub)
-        // Fresh Checkout completion — a subscription's status genuinely is
-        // 'active' at this point in the overwhelming common case, so default
-        // to that if Stripe's payload omits `status` for some reason. Only a
-        // FAILED retrieve (caught below) skips writing the field entirely.
-        subscriptionStatus = newSub.status ?? 'active'
-      } catch (err) {
-        console.warn(
-          '[Stripe] checkout.session.completed: subscriptions.retrieve for tier_renews_at/status failed:',
-          err instanceof Error ? err.message : err,
-        )
-        throw err
-      }
-
-      // This write is the PURPOSE of the event (tier/subscription mapping) —
-      // throw on failure so the route's catch clears the dedup row and
-      // returns 500, letting Stripe retry instead of silently losing a paid
-      // checkout's tier upgrade (Fix 3).
-      const { error } = await svc
-        .from('companies')
-        .update({
-          stripe_customer_id: session.customer as string,
-          stripe_subscription_id: session.subscription as string,
-          tier,
-          tier_trial_ends_at: null, // paid plan — clear trial
-          ...(tierRenewsAt ? { tier_renews_at: tierRenewsAt } : {}),
-          ...(subscriptionStatus ? { stripe_subscription_status: subscriptionStatus } : {}),
-          // metadata.billing_interval was stamped at checkout creation and, until
-          // now, never read back — so the billing UI could not tell a monthly
-          // subscriber from an annual one and the switch-interval CTA was
-          // unreachable. Persist it; 'year' only when explicitly stamped.
-          stripe_subscription_interval:
-            session.metadata?.billing_interval === 'year' ? 'year' : 'month',
-          // Clear any stale pending-cancel marker. A prior lapse
-          // (customer.subscription.deleted) sets tier_cancelled_at=now() with
-          // stripe_subscription_id=null; a fresh re-subscribe via Checkout skips
-          // the upgrade guard (null sub id) and would otherwise leave the stale
-          // timestamp, making page.tsx render "plan ends on <past date>" for a
-          // freshly-active paying customer. customer.subscription.updated is not
-          // guaranteed to fire on new-sub creation, so clear it here.
-          tier_cancelled_at: null,
-        })
-        .eq('id', companyId)
-
-      if (error) {
-        throw new Error(`[Stripe] checkout.session.completed update failed: ${error.message}`)
-      }
-
-      // Fix 4a: cancel the superseded subscription AFTER the new mapping is
-      // durably written (see the comment above `existing` for why the order
-      // flipped). Best-effort — it may already be canceled (e.g. the portal
-      // update flow migrated the same sub) — never blocks the response on a
-      // cleanup call that failed for a subscription that is, either way, no
-      // longer the company's subscription of record.
-      if (oldSubId && oldSubId !== newSubId) {
-        try {
-          await stripe.subscriptions.cancel(oldSubId)
-          console.warn('[Stripe] checkout.session.completed canceled superseded subscription:', oldSubId)
-        } catch (err) {
-          console.warn('[Stripe] checkout.session.completed could not cancel old subscription (may already be canceled):', oldSubId, err instanceof Error ? err.message : err)
+      const subscription = await stripe.subscriptions.retrieve(newSubId)
+      if (!canProvisionSubscription(subscription.status)) {
+        if (subscription.status === 'canceled' || subscription.status === 'incomplete_expired') {
+          await finishSubscriptionCheckout(svc, companyId, session.id, session.metadata?.operationId)
         }
+        break
       }
+
+      const { data: existing, error: existingError } = await svc
+        .from('companies').select('id, stripe_subscription_id, stripe_customer_id')
+        .eq('id', companyId).maybeSingle()
+      if (existingError || !existing) throw new Error('Cannot read checkout company')
+      const company = existing as BillingCompany
+      verifySubscriptionCustomer(company, customerId, subscription)
+      await requireCompatibleSubscriptionMapping(companyId, company.stripe_subscription_id, newSubId)
+
+      const plan = subscription.items?.data.find(item => item.metadata?.kind !== SEAT_ITEM_METADATA_KIND)
+      const tier = await resolveTierFromPriceId(plan?.price ?? null, stripe) ??
+        (session.metadata?.plan === 'business' ? 'business' : 'pro')
+      const tierRenewsAt = readPeriodEnd(subscription)
+      const subscriptionStatus = subscription.status
+      await updateBoundSubscription(svc, companyId, company.stripe_subscription_id, {
+        stripe_customer_id: customerId,
+        stripe_subscription_id: newSubId,
+        tier,
+        tier_trial_ends_at: null,
+        ...(tierRenewsAt ? { tier_renews_at: tierRenewsAt } : {}),
+        stripe_subscription_status: subscriptionStatus,
+        stripe_subscription_interval: plan?.price?.recurring?.interval ??
+          (session.metadata?.billing_interval === 'year' ? 'year' : 'month'),
+        tier_cancelled_at: resolvePendingCancelAt(subscription),
+      })
 
       // Mirror the subscription change into Xphere CRM (fire-and-forget).
       if (companyId) dispatchXphereSync(companyId, 'subscription.updated')
@@ -637,20 +615,7 @@ async function handlePlatformEvent(
           throw err
         }
       }
-      break
-    }
-
-    // Delayed-payment methods (e.g. ACH debits) don't settle synchronously —
-    // Checkout returns before payment succeeds, so the credit_topup grant in
-    // checkout.session.completed above never fires for these (payment_status
-    // is not yet 'paid' at completion time). This event fires once the async
-    // payment actually settles; reuses the exact same grant logic.
-    case 'checkout.session.async_payment_succeeded': {
-      const session = event.data.object as Stripe.Checkout.Session
-      if (session.metadata?.type === 'credit_topup') {
-        await grantTopupCredits(session, svc, `topup:${session.id}`)
-        reportPurchase(session.metadata.companyId, `cs:${session.id}`, session.amount_total, session.currency)
-      }
+      await finishSubscriptionCheckout(svc, companyId, session.id, session.metadata?.operationId)
       break
     }
 
@@ -662,110 +627,47 @@ async function handlePlatformEvent(
           : null)
       if (!subId) break
 
-      // Retrieve subscription to get current_period_end — lives on the PLAN
-      // subscription item in API version 2026-04-22.dahlia, not on the
-      // Subscription itself (see readPeriodEnd's doc comment). null when
-      // absent/malformed — never throws, never produces an Invalid Date.
       const subscription = await stripe.subscriptions.retrieve(subId)
+      if (!canProvisionSubscription(subscription.status)) break
       const renewsAt = readPeriodEnd(subscription)
 
-      // Resolve the company for this invoice — reading id, tier either way,
-      // used below for the tier_renews_at write, the credit grant, AND the
-      // commission accrual. Primary path: the stripe_subscription_id mapping
-      // written by checkout.session.completed. FALLBACK (SHOULD-FIX 3, the
-      // event-ordering race this whole fix is about): that mapping can still
-      // be missing here -- invoice.paid frequently arrives BEFORE
-      // checkout.session.completed lands, or that event can be lost entirely
-      // -- so fall back to the ALREADY-TRUSTED resolvedCompanyId (resolved via
-      // the signed event's own metadata / parent.subscription_details path,
-      // or the stripe.subscriptions.retrieve last resort -- see
-      // resolvePlatformEventCompanyId) rather than silently dropping
-      // tier_renews_at / the grant / the commission for this delivery. This
-      // arm only runs when resolvedCompanyId is non-null (invoice.paid is in
-      // requiresCompanyResolution's list -- the route already 200'd and
-      // returned before reaching here otherwise), and the event is already
-      // dedup'd at this point, so a missed grant here would never retry.
-      const { data: bySub, error: bySubError } = await svc
-        .from('companies')
-        .select('id, tier')
-        .eq('stripe_subscription_id', subId)
-        .maybeSingle()
+      const { data: bySub, error: bySubError } = await svc.from('companies')
+        .select('id, tier, stripe_subscription_id, stripe_customer_id')
+        .eq('stripe_subscription_id', subId).maybeSingle()
       if (bySubError) throw new Error('Cannot read subscription company')
-      let grantCompany = bySub as { id: string; tier?: string | null } | null
-      let mappedByFallback = false
-
-      if (!grantCompany?.id && resolvedCompanyId) {
-        const { data: byId, error: byIdError } = await svc
-          .from('companies')
-          .select('id, tier')
-          .eq('id', resolvedCompanyId)
-          .maybeSingle()
-        if (byIdError) throw new Error('Cannot read billing company')
-        grantCompany = byId as { id: string; tier?: string | null } | null
-        mappedByFallback = !!grantCompany?.id
+      let grantCompany = bySub as BillingCompany | null
+      if (grantCompany && resolvedCompanyId && grantCompany.id !== resolvedCompanyId) {
+        throw new Error('Invoice subscription belongs to a different company')
       }
 
-      if (grantCompany?.id) {
-        // invoice.paid can be the ONLY delivered event for a first purchase.
-        // Recover the paid tier from our subscription, rather than preserving
-        // Free forever and granting zero credits when Checkout was missed.
-        if (mappedByFallback && grantCompany.tier !== 'pro' && grantCompany.tier !== 'business') {
-          const plan = subscription.items?.data.find(item => item.metadata?.kind !== SEAT_ITEM_METADATA_KIND)
-          const paidTier = await resolveTierFromPriceId(plan?.price ?? null, stripe) ??
-            (subscription.metadata?.plan === 'pro' || subscription.metadata?.plan === 'business' ? subscription.metadata.plan : null)
-          if (!paidTier) throw new Error('Cannot resolve the paid subscription tier')
-          if (subscription.status === 'canceled' || subscription.status === 'unpaid') break
-          const { error } = await svc.from('companies').update({
-            tier: paidTier, stripe_subscription_status: subscription.status,
-            stripe_subscription_interval: plan?.price?.recurring?.interval === 'year' ? 'year' : 'month',
-          }).eq('id', grantCompany.id).is('stripe_subscription_id', null)
-          if (error) throw new Error('Could not recover the paid subscription tier')
-          grantCompany.tier = paidTier
-        }
-        // Never write null over an existing tier_renews_at — only include the
-        // field when the subscription retrieve actually produced a value
-        // (Fix 1: conditional spread, same contract as the other two arms).
-        // No value → skip the write entirely (an empty PATCH would be rejected
-        // by PostgREST and the throw below would then block the credit grant).
-        if (renewsAt) {
-          // Primary match found the row BY stripe_subscription_id, so updating
-          // by that same column is safe. A fallback match found the row by id
-          // instead -- precisely because stripe_subscription_id is NOT set yet
-          // -- so the update must target id, not the (missing) subscription id.
-          const { error } = mappedByFallback
-            ? await svc
-                .from('companies')
-                .update({ tier_renews_at: renewsAt })
-                .eq('id', grantCompany.id)
-            : await svc
-                .from('companies')
-                .update({ tier_renews_at: renewsAt })
-                .eq('stripe_subscription_id', subId)
-
-          // This write is the PURPOSE of the event (renewal's tier_renews_at) —
-          // throw so the route's catch clears the dedup row and returns 500,
-          // letting Stripe retry instead of silently losing the renewal date.
-          if (error) {
-            throw new Error(`[Stripe] invoice.paid update failed: ${error.message}`)
-          }
-        }
-
-        if (mappedByFallback) {
-          // Backfill the mapping itself (WHERE-null guarded in both helpers)
-          // so FUTURE events for this subscription hit the fast primary-lookup
-          // path instead of repeating this fallback every time.
-          await persistStripeSubscriptionId(svc, grantCompany.id, subId)
-          if (typeof invoice.customer === 'string') {
-            await persistStripeCustomerId(svc, grantCompany.id, invoice.customer)
-          }
-        }
-      } else {
-        // Should not happen (see the arm-only-runs-when-resolved note above)
-        // -- logged for visibility rather than silently doing nothing.
-        console.warn(
-          '[Stripe] invoice.paid: no company mapped by stripe_subscription_id or resolvedCompanyId fallback:',
-          subId,
-        )
+      if (!grantCompany && resolvedCompanyId) {
+        const { data: byId, error: byIdError } = await svc.from('companies')
+          .select('id, tier, stripe_subscription_id, stripe_customer_id')
+          .eq('id', resolvedCompanyId).maybeSingle()
+        if (byIdError || !byId) throw new Error('Cannot identify the company for a paid subscription invoice')
+        grantCompany = byId as BillingCompany
+        await requireCompatibleSubscriptionMapping(grantCompany.id, grantCompany.stripe_subscription_id, subId)
+        const plan = subscription.items?.data.find(item => item.metadata?.kind !== SEAT_ITEM_METADATA_KIND)
+        const paidTier = await resolveTierFromPriceId(plan?.price ?? null, stripe) ??
+          (subscription.metadata?.plan === 'pro' || subscription.metadata?.plan === 'business'
+            ? subscription.metadata.plan : grantCompany.tier)
+        if (paidTier !== 'pro' && paidTier !== 'business') throw new Error('Cannot resolve the paid subscription tier')
+        const customerId = stripeId(invoice.customer) ?? stripeId(subscription.customer)
+        verifySubscriptionCustomer(grantCompany, customerId, subscription)
+        await updateBoundSubscription(svc, grantCompany.id, grantCompany.stripe_subscription_id, {
+          ...(customerId ? { stripe_customer_id: customerId } : {}),
+          stripe_subscription_id: subId,
+          stripe_subscription_status: subscription.status,
+          stripe_subscription_interval: plan?.price?.recurring?.interval === 'year' ? 'year' : 'month',
+          tier: paidTier,
+          tier_trial_ends_at: null,
+          tier_cancelled_at: resolvePendingCancelAt(subscription),
+          ...(renewsAt ? { tier_renews_at: renewsAt } : {}),
+        })
+        grantCompany.tier = paidTier
+      } else if (grantCompany && renewsAt) {
+        verifySubscriptionCustomer(grantCompany, stripeId(invoice.customer) ?? stripeId(subscription.customer), subscription)
+        await updateBoundSubscription(svc, grantCompany.id, subId, { tier_renews_at: renewsAt })
       }
 
       // Phase 175 (PLAT-01) — subscription renewal payment received; platform
@@ -841,6 +743,9 @@ async function handlePlatformEvent(
         })
         reportPurchase(grantCompany.id, `in:${invoice.id ?? subId}`, invoice.amount_paid, invoice.currency)
       }
+      if (grantCompany?.id) await finishSubscriptionCheckout(
+        svc, grantCompany.id, null, subscription.metadata?.operationId,
+      )
       break
     }
 
@@ -894,7 +799,8 @@ async function handlePlatformEvent(
       // Required for the Customer Portal update flow (create-checkout-session's
       // upgrade path) to reflect in the DB — a plan change made in the portal
       // arrives here, not via checkout.session.completed.
-      const subscription = event.data.object as Stripe.Subscription
+      const { id: subscriptionId } = event.data.object as Stripe.Subscription
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId)
 
       // Map the PLAN item's price id to a tier (null when unknown — leave tier
       // as-is). Same plan-item selection as readPeriodEnd — skip our own

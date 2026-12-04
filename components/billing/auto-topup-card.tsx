@@ -26,8 +26,10 @@ export function AutoTopupCard({
   isOwner = true,
   currency = 'usd',
   packCredits = null,
+  paused = false,
 }: {
   enabled: boolean
+  paused?: boolean
   /** Credits plan 2026-11-20: credits of the pack the rule buys. */
   packCredits?: number | null
   packAmount: string | null
@@ -53,12 +55,14 @@ export function AutoTopupCard({
             <p className="flex items-center gap-2 text-sm font-medium">
               <T>Auto top-up</T>
               {enabled && (
-                <Badge variant="brand"><T>On</T></Badge>
+                <Badge variant={paused ? 'outline' : 'brand'}><T text={paused ? 'Paused' : 'On'} /></Badge>
               )}
             </p>
             <p className="text-sm text-muted-foreground">
               {/* Credits plan 2026-11-20: the whole rule in one sentence. */}
-              {enabled && packAmount && thresholdAmount ? (
+              {paused ? (
+                <T>Automatic credit purchases are paused.</T>
+              ) : enabled && packAmount && thresholdAmount ? (
                 packCredits ? (
                   <T
                     text={
@@ -88,6 +92,7 @@ export function AutoTopupCard({
         <div className="shrink-0">
           <AutoTopupDialogLauncher
             enabled={enabled}
+            paused={paused}
             packs={packs}
             currentThresholdCredits={currentThresholdCredits}
             currentPackIndex={currentPackIndex}
@@ -98,7 +103,7 @@ export function AutoTopupCard({
           />
         </div>
       </div>
-      {lastFailed && (
+      {lastFailed && !paused && (
         <Alert variant="destructive">
           <AlertTriangle />
           <AlertTitle className="line-clamp-none"><T>Auto-top-up failed &mdash; update your payment method to keep it active.</T></AlertTitle>

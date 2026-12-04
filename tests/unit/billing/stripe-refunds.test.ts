@@ -395,78 +395,20 @@ describe('POST /api/webhooks/stripe — charge.dispute.closed', () => {
   })
 })
 
-// ==================================================================
-// Fix 4a — checkout.session.completed: write the new mapping BEFORE
-// cancelling the superseded subscription (reordered from the prior
-// cancel-then-write sequence).
-// ==================================================================
-describe('POST /api/webhooks/stripe — checkout.session.completed supersede reorder (Fix 4a)', () => {
-  it('calls companies.update (the new mapping write) BEFORE stripe.subscriptions.cancel (the old subscription cleanup)', async () => {
-    // Pre-lookup returns an existing (different) subscription on the company.
-    mockMaybeSingle.mockResolvedValueOnce({ data: { stripe_subscription_id: 'sub_old' } })
-    mockSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ current_period_end: 1800000000, price: {}, metadata: {} }] },
-      status: 'active',
-    })
-
+describe('subscription checkout arriving after a replacement', () => {
+  it('ignores a canceled Stripe subscription and never cancels the current one', async () => {
+    mockSubscriptionsRetrieve.mockResolvedValue({ status: 'canceled', items: { data: [] } })
     mockConstructEvent.mockReturnValue({
-      id: 'evt_checkout_reorder',
-      type: 'checkout.session.completed',
-      data: {
-        object: {
-          id: 'cs_reorder',
-          mode: 'subscription',
-          customer: 'cus_reorder',
-          subscription: 'sub_new',
-          metadata: { companyId: 'company-reorder', plan: 'pro' },
-        },
-      },
+      id: 'evt_delayed_checkout', type: 'checkout.session.completed',
+      data: { object: {
+        id: 'cs_old', mode: 'subscription', customer: 'cus_company', subscription: 'sub_old',
+        metadata: { companyId: 'company-current', plan: 'pro' },
+      } },
     })
 
-    const res = await POST(makeRequest())
-
-    expect(res.status).toBe(200)
-    // Both happened...
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ stripe_subscription_id: 'sub_new', tier: 'pro' })
-    )
-    expect(mockSubscriptionsCancel).toHaveBeenCalledWith('sub_old')
-    // ...but the mapping write is issued (synchronously, before the update's
-    // own .eq() promise resolves) strictly BEFORE the cancel call, which only
-    // runs after that write has succeeded.
-    const updateOrder = mockUpdate.mock.invocationCallOrder[0]
-    const cancelOrder = mockSubscriptionsCancel.mock.invocationCallOrder[0]
-    expect(updateOrder).toBeLessThan(cancelOrder)
-  })
-
-  it('a cancel failure (old sub already gone) does not block the response — mapping already landed', async () => {
-    mockMaybeSingle.mockResolvedValueOnce({ data: { stripe_subscription_id: 'sub_old_gone' } })
-    mockSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ current_period_end: 1800000000, price: {}, metadata: {} }] },
-      status: 'active',
-    })
-    mockSubscriptionsCancel.mockRejectedValue(new Error('No such subscription'))
-
-    mockConstructEvent.mockReturnValue({
-      id: 'evt_checkout_cancel_fails',
-      type: 'checkout.session.completed',
-      data: {
-        object: {
-          id: 'cs_cancel_fails',
-          mode: 'subscription',
-          customer: 'cus_cancel_fails',
-          subscription: 'sub_new_2',
-          metadata: { companyId: 'company-cancel-fails', plan: 'pro' },
-        },
-      },
-    })
-
-    const res = await POST(makeRequest())
-
-    expect(res.status).toBe(200)
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ stripe_subscription_id: 'sub_new_2' })
-    )
+    expect((await POST(makeRequest())).status).toBe(200)
+    expect(mockUpdate).not.toHaveBeenCalled()
+    expect(mockSubscriptionsCancel).not.toHaveBeenCalled()
   })
 })
 

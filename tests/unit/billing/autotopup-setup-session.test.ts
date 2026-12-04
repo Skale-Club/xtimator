@@ -12,6 +12,12 @@ import { NextRequest } from 'next/server'
  * 'autotopup_setup') instead of the mode:'payment' inline-price shape.
  */
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn(),
+}))
+
+vi.mock('@/lib/billing/billing-config', () => ({ getBillingConfig: vi.fn().mockResolvedValue({ autoTopupEnabled: true }) }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/lib/billing/stripe-client', () => ({ getStripeClient: vi.fn() }))
 vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: vi.fn() }))
@@ -70,7 +76,10 @@ function makeSupabaseMock(
 
 const mockSessionCreate = vi.fn()
 
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+
 beforeEach(() => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'open', canPurchase: true })
   vi.clearAllMocks()
   vi.mocked(getActiveCompanyId).mockResolvedValue('co_1')
   mockSessionCreate.mockResolvedValue({ url: 'https://checkout.stripe.com/pay/autotopup-setup' })

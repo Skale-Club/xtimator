@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
-vi.mock('@/lib/billing/subscription-checkout', () => ({
-  createSubscriptionCheckout: async (stripe: any, companyId: string, params: unknown) =>
-    (await stripe.checkout.sessions.create(params, { idempotencyKey: `subscription-checkout:${companyId}` })).url,
+vi.mock('@/lib/billing/saas-sales', () => ({
+  getSaasSalesAvailability: vi.fn().mockResolvedValue({ mode: 'open', canPurchase: true }),
+  SAAS_SALES_CLOSED_MESSAGE: 'Purchases are closed.',
+}))
+vi.mock('@/lib/billing/subscription-checkout', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/subscription-checkout')>(),
+  createSubscriptionCheckout: vi.fn(async (stripe: any, companyId: string, params: unknown) =>
+    (await stripe.checkout.sessions.create(params, { idempotencyKey: `subscription-checkout:${companyId}` })).url),
 }))
 
 // Mock modules before importing the route
@@ -48,6 +53,8 @@ const { demoGuardResponse } = await import('@/lib/demo/guard')
 const { requireCompanyOwner } = await import('@/lib/auth/require-company-role')
 const { ensureStripeCustomer } = await import('@/lib/billing/stripe-customer')
 const { rateLimit } = await import('@/lib/ratelimit')
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+const { createSubscriptionCheckout, SubscriptionCheckoutError } = await import('@/lib/billing/subscription-checkout')
 const { POST } = await import('@/app/api/billing/create-checkout-session/route')
 
 function makeRequest(body: object) {
@@ -95,6 +102,36 @@ beforeEach(() => {
 })
 
 describe('POST /api/billing/create-checkout-session', () => {
+  it('fails closed without a Stripe or customer call when sales are paused', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock(
+      { sub: 'user-1', email: 'u@test.com' },
+      { id: 'company-1', stripe_customer_id: null, stripe_subscription_id: null },
+    ) as never)
+    vi.mocked(getSaasSalesAvailability).mockResolvedValueOnce({ mode: 'closed', canPurchase: false })
+    const res = await POST(makeRequest({ plan: 'pro' }))
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'sales_closed' })
+    expect(getStripeClient).not.toHaveBeenCalled()
+    expect(ensureStripeCustomer).not.toHaveBeenCalled()
+  })
+
+  it('serializes an open-offer conflict without a hosted URL', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock(
+      { sub: 'user-1', email: 'u@test.com' },
+      { id: 'company-1', stripe_customer_id: 'cus_1', stripe_subscription_id: null },
+    ) as never)
+    vi.mocked(getStripeClient).mockResolvedValue({} as never)
+    const outstanding = { operationId: 'original', amountDue: 12000, currency: 'usd', interval: 'year' as const }
+    vi.mocked(createSubscriptionCheckout).mockRejectedValueOnce(new SubscriptionCheckoutError(
+      'You already have an open checkout for another offer.', 'checkout_conflict', outstanding,
+    ))
+    const res = await POST(makeRequest({ plan: 'pro', billingInterval: 'month' }))
+    expect(res.status).toBe(409)
+    const body = await res.json()
+    expect(body).toMatchObject({ code: 'checkout_conflict', outstanding })
+    expect(body).not.toHaveProperty('url')
+  })
+
   it('returns { url } (checkout) for a NEW subscriber (no existing subscription)', async () => {
     const mockSupabase = makeSupabaseMock(
       { sub: 'user-1', email: 'u@test.com' },
@@ -175,6 +212,23 @@ describe('POST /api/billing/create-checkout-session', () => {
         flow_data: expect.objectContaining({ type: 'subscription_update_confirm' }),
       })
     )
+  })
+
+  it('routes stale checkout confirmation to billing status after the subscription becomes active', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock(
+      { sub: 'user-1', email: 'u@test.com' },
+      { id: 'company-1', stripe_customer_id: 'cus_1', stripe_subscription_id: 'sub_completed' },
+    ) as never)
+    const portalCreate = vi.fn()
+    vi.mocked(getStripeClient).mockResolvedValue({
+      subscriptions: { retrieve: vi.fn().mockResolvedValue({ status: 'active' }) },
+      billingPortal: { sessions: { create: portalCreate } },
+    } as never)
+    const res = await POST(makeRequest({ plan: 'pro', billingInterval: 'month', replaceOperationId: 'original' }))
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'subscription_exists' })
+    expect(createSubscriptionCheckout).not.toHaveBeenCalled()
+    expect(portalCreate).not.toHaveBeenCalled()
   })
 
   // WP-L extra fix (1) — seat billing adds a SECOND item to the subscription

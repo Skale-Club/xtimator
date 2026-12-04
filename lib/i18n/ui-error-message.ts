@@ -1,3 +1,5 @@
+import { SAAS_MANAGEMENT_PORTAL_UNAVAILABLE_MESSAGE, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales-shared'
+
 /** Choose an existing UI message; leave unexpected provider details in diagnostics. */
 export function pickUiError<const Known extends string, const Fallback extends string>(
   error: unknown,
@@ -14,10 +16,19 @@ export function pickUiError<const Known extends string, const Fallback extends s
 }
 
 export const BILLING_SESSION_ERRORS = [
+  SAAS_SALES_CLOSED_MESSAGE,
+  SAAS_MANAGEMENT_PORTAL_UNAVAILABLE_MESSAGE,
+  'Auto top-up is not available right now.',
   'Too many billing requests. Please try again shortly.',
   'Only the company owner can manage billing.',
   'Subscriptions are not available yet. Please try again later.',
   'Could not verify your current subscription. Please try again.',
+  'Your previous checkout needs verification. Please contact support.',
+  'Your subscription checkout is being prepared. Please try again.',
+  'Your subscription is being confirmed. Refresh billing before trying again.',
+  'A subscription already exists. Refresh Plan and billing to manage it.',
+  'The checkout expired. Please try again.',
+  'Could not prepare checkout. Please try again.',
   'Already on this plan',
   'Could not open the plan-change portal. Please try again or contact support.',
   'No active Stripe subscription found',
@@ -38,6 +49,9 @@ export const ISSUE_INVOICE_ERRORS = [
   'Could not check pending invoices. Please try again.',
   'The original invoice is being recovered. Please retry; do not issue a replacement.',
   'The original invoice is being recovered. Please try again.',
+  'The original invoice is uncollectible. Void it before issuing a replacement.',
+  'The original invoice is void. Refresh before issuing a replacement.',
+  'Invoice delivery needs support verification before retrying.',
   'Only an approved change order can be invoiced.',
   "A credit can't be invoiced on its own. It lowers the balance invoice instead.",
   'This change order already has an invoice. Void it before issuing another.',

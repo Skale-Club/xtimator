@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   client: vi.fn(), db: vi.fn(), process: vi.fn(), resume: vi.fn(), issue: vi.fn(), writable: vi.fn(), notify: vi.fn(),
   retrieveEvent: vi.fn(), sessions: vi.fn(), intents: vi.fn(), createIntent: vi.fn(), createSession: vi.fn(),
+  listEvents: vi.fn(), recoverSubscription: vi.fn(), claimOperation: vi.fn(), saveOperation: vi.fn(), releaseOperation: vi.fn(),
 }))
 vi.mock('@/lib/inngest/client', () => ({ inngest: { createFunction: vi.fn(() => ({})) } }))
 vi.mock('@/lib/supabase/service', () => ({ requireServiceClient: mocks.db }))
@@ -10,6 +11,11 @@ vi.mock('@/lib/billing/stripe-client', () => ({ getStripeClient: mocks.client })
 vi.mock('@/lib/billing/stripe-event-processing', () => ({ processVerifiedStripeEvent: mocks.process }))
 vi.mock('@/lib/billing/credit-purchase', () => ({ resumeCreditPurchase: mocks.resume }))
 vi.mock('@/lib/billing/invoice-reservation', () => ({ issueReservedInvoice: mocks.issue }))
+vi.mock('@/lib/billing/subscription-checkout', () => ({ recoverSubscriptionCheckout: mocks.recoverSubscription }))
+vi.mock('@/lib/billing/operations', () => ({
+  claimBillingOperation: mocks.claimOperation, saveBillingOperation: mocks.saveOperation,
+  releaseBillingOperation: mocks.releaseOperation,
+}))
 vi.mock('@/lib/demo/guard', () => ({ assertCompanyWritable: mocks.writable }))
 vi.mock('@/lib/observability/ops-alert', () => ({ notifyOps: mocks.notify }))
 
@@ -19,7 +25,7 @@ let rows: Record<string, Array<Record<string, unknown>>>
 let errors: Record<string, string>
 const writes: Array<{ table: string; payload: unknown; filters: unknown[][] }> = []
 const stripe = {
-  events: { retrieve: mocks.retrieveEvent },
+  events: { retrieve: mocks.retrieveEvent, list: mocks.listEvents },
   checkout: { sessions: { list: mocks.sessions, create: mocks.createSession } },
   paymentIntents: { list: mocks.intents, create: mocks.createIntent },
 }
@@ -36,7 +42,10 @@ function query(table: string) {
   chain.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
     if (payload !== undefined) writes.push({ table, payload, filters })
     return Promise.resolve({
-      data: payload === undefined ? rows[table] ?? [] : null,
+      data: payload === undefined
+        ? (rows[table] ?? []).filter(row => filters.every(([method, column, value]) =>
+          method !== 'eq' || column !== 'kind' || row.kind === value))
+        : null,
       error: errors[table] ? { message: errors[table] } : null,
     }).then(resolve, reject)
   }
@@ -56,7 +65,9 @@ beforeEach(() => {
   writes.length = 0
   mocks.db.mockReturnValue({ from: query })
   mocks.client.mockResolvedValue(stripe)
-  mocks.retrieveEvent.mockImplementation(async id => ({ id, type: 'unknown.event', data: { object: {} } }))
+  mocks.retrieveEvent.mockImplementation(async (id, _, options) => ({ id, account: options.stripeAccount, type: 'unknown.event', data: { object: {} } }))
+  mocks.listEvents.mockImplementation(() => (async function* () {})())
+  mocks.claimOperation.mockResolvedValue('lease')
   mocks.process.mockResolvedValue(new Response('OK', { status: 200 }))
   mocks.resume.mockResolvedValue({ mode: 'charged', granted: true })
   mocks.issue.mockResolvedValue(undefined)
@@ -67,6 +78,22 @@ beforeEach(() => {
 })
 
 describe('payment recovery job', () => {
+  it('recovers a completed subscription from its authenticated Stripe event without a new charge', async () => {
+    const op = purchase({ kind: 'subscription_checkout', stripe_object_id: 'cs_complete' })
+    rows.billing_operations = [op]
+    mocks.recoverSubscription.mockResolvedValue({
+      id: 'cs_complete', status: 'complete', payment_status: 'paid', created: Date.now() / 1000,
+    })
+    const event = { id: 'evt_checkout', livemode: false, data: { object: { id: 'cs_complete' } } }
+    mocks.listEvents.mockImplementation(() => (async function* () {
+      yield { id: 'evt_unrelated', livemode: false, data: { object: { id: 'cs_unrelated' } } }
+      yield event
+    })())
+    expect(await recoverPayments()).toEqual({ recovered: 1, failures: 0 })
+    expect(mocks.process).toHaveBeenCalledExactlyOnceWith(event, stripe)
+    expect(mocks.releaseOperation).toHaveBeenCalledExactlyOnceWith(op.id, 'lease')
+    expect(mocks.createSession).not.toHaveBeenCalled()
+  })
   it('retrieves inbox Events through Stripe with the originating connected account before processing', async () => {
     rows.processed_stripe_events = [
       { event_id: 'evt_platform', stripe_account_id: null },

@@ -42,9 +42,15 @@ const inv = (over: Partial<InvoiceRow>): InvoiceRow =>
   }) as InvoiceRow
 
 describe('IssuedInvoicesPanel void', () => {
-  it.each(['paid', 'void', 'uncollectible', 'draft'] as const)('shows no Void button for %s', (status) => {
+  it.each(['paid', 'void', 'draft'] as const)('shows no Void button for %s', (status) => {
     render(<IssuedInvoicesPanel invoices={[inv({ status })]} />)
     expect(screen.queryByTestId('void-invoice')).toBeNull()
+  })
+
+  it('lets the owner void an uncollectible estimate invoice', () => {
+    render(<IssuedInvoicesPanel invoices={[inv({ status: 'uncollectible' })]} />)
+    expect(screen.getByText('Uncollectible')).toBeTruthy()
+    expect(screen.getByTestId('void-invoice')).toBeTruthy()
   })
 
   it('shows a muted Void status for a void invoice', () => {
@@ -85,7 +91,7 @@ describe('IssuedInvoicesPanel void', () => {
 })
 
 describe('ChangeOrderInvoiceRow void', () => {
-  const co = (status: 'open' | 'paid') => ({
+  const co = (status: 'open' | 'paid' | 'uncollectible') => ({
     id: 'ci1',
     status,
     amount_cents: 5000,
@@ -94,11 +100,13 @@ describe('ChangeOrderInvoiceRow void', () => {
     paid_at: null,
   })
 
-  it('shows Void only for an open invoice', () => {
+  it('does not offer Void for a paid invoice', () => {
     render(<ChangeOrderInvoiceRow invoice={co('paid')} />)
     expect(screen.queryByTestId('void-invoice')).toBeNull()
-    cleanup()
-    render(<ChangeOrderInvoiceRow invoice={co('open')} />)
+  })
+
+  it.each(['open', 'uncollectible'] as const)('offers Void for a %s invoice', (status) => {
+    render(<ChangeOrderInvoiceRow invoice={co(status)} />)
     expect(screen.getByTestId('void-invoice')).toBeTruthy()
   })
 

@@ -79,6 +79,7 @@ function invoiceChain() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const chain: any = {
     eq: () => chain,
+    in: () => chain,
     select: () => ({
       single: () => Promise.resolve({ data: invoiceRow, error: null }),
       maybeSingle: () => Promise.resolve({ data: invoiceRow, error: null }),

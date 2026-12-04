@@ -130,3 +130,6 @@ describe('create-checkout-session plan lock and config errors', () => {
     vi.unstubAllEnvs()
   })
 })
+vi.mock('@/lib/billing/saas-sales', () => ({
+  getSaasSalesAvailability: vi.fn().mockResolvedValue({ mode: 'open', canPurchase: true }),
+}))

@@ -14,6 +14,8 @@ import { appendIndustryPriceBook } from '@/lib/price-book-seed'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { assertWritable } from '@/lib/demo/guard'
 import { billingEditDenied } from '@/lib/billing/access-guard'
+import { getStripeClient } from '@/lib/billing/stripe-client'
+import { hasLiveStripeSubscription, isLiveStripeSubscription } from '@/lib/billing/subscription-checkout'
 import { sendProfileUpdatedEmail, diffProfileFields } from '@/lib/email/account-emails'
 import { isEstimateTemplateId, DEFAULT_ESTIMATE_TEMPLATE_ID } from '@/lib/estimate/templates/registry'
 import { blockFlagForTextChange, mergeDocumentBlocks } from '@/lib/estimate/document-blocks-store'
@@ -571,15 +573,12 @@ export async function deleteAccount() {
   // below would otherwise cascade straight into public.estimates INSIDE
   // GoTrue's own transaction -- where this app never gets a chance to SET
   // LOCAL the signed-estimate-delete escape hatch -- and fail forever for any
-  // owner with a signed estimate. Erase every company this user owns FIRST,
-  // via the erase_company_for_compliance RPC (each call opts into the escape
-  // hatch tx-locally and deletes the company row in the SAME transaction), so
-  // GoTrue's cascade has nothing left under public.estimates to reach by the
-  // time deleteUser runs. See the two-step runbook in
-  // supabase/migrations/20260729000001_signature_evidence_retention.sql.
+  // owner with a signed estimate. Erase all owned companies in one guarded
+  // transaction before deleting the identity. The existing erasure RPC
+  // opts into the signed-estimate escape hatch inside that transaction.
   const { data: ownedCompanies, error: companiesError } = await serviceClient
     .from('companies')
-    .select('id, stripe_subscription_id, stripe_subscription_status')
+    .select('id, stripe_customer_id, stripe_subscription_id, stripe_subscription_status')
     .eq('user_id', claims.sub as string)
 
   if (companiesError) {
@@ -589,25 +588,57 @@ export async function deleteAccount() {
   // Erasing the company does not touch Stripe, so a live subscription would keep
   // billing a customer whose account no longer exists. Make the owner cancel it in
   // Billing first; only canceled/ended subscriptions may be erased with the account.
-  const hasLiveSubscription = (ownedCompanies ?? []).some(
+  const companies = ownedCompanies ?? []
+  const localSubscription = companies.some(
     (company) =>
       company.stripe_subscription_id &&
       !['canceled', 'incomplete_expired'].includes(company.stripe_subscription_status ?? ''),
   )
-  if (hasLiveSubscription) {
-    return {
-      error: 'Cancel your paid plan in Settings → Billing before deleting your account.',
+  const livePlanMessage = 'Cancel your paid plan in Settings → Billing before deleting your account.'
+  const pendingPaymentMessage = 'Resolve pending payments in Settings → Billing before deleting your account.'
+  if (localSubscription) {
+    return { error: livePlanMessage }
+  }
+
+  const companyIds = companies.map(company => company.id)
+  if (companyIds.length) {
+    try {
+      const { data: pending, error: pendingError } = await serviceClient
+        .from('billing_operations').select('id').in('company_id', companyIds)
+        .in('status', ['pending', 'checkout']).limit(1)
+      if (pendingError) throw pendingError
+      if (pending?.length) return { error: pendingPaymentMessage }
+
+      let stripe: Awaited<ReturnType<typeof getStripeClient>> | undefined
+      for (const company of companies) {
+        const customer = company.stripe_customer_id
+        if (!customer && !company.stripe_subscription_id) continue
+        stripe ??= await getStripeClient()
+        if (customer) {
+          for await (const session of stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 })) {
+            if (session.mode === 'subscription' || session.mode === 'payment') return { error: pendingPaymentMessage }
+          }
+          // Check subscriptions after open sessions so a checkout that just
+          // completed can still be detected before its webhook arrives.
+          if (await hasLiveStripeSubscription(stripe, customer)) return { error: livePlanMessage }
+        } else {
+          const subscription = await stripe.subscriptions.retrieve(company.stripe_subscription_id)
+          if (isLiveStripeSubscription(subscription.status)) return { error: livePlanMessage }
+        }
+      }
+    } catch (error) {
+      console.error('[delete-account] billing verification failed:', error)
+      return { error: 'Could not verify your payments. Please try again before deleting your account.' }
     }
   }
 
-  for (const company of ownedCompanies ?? []) {
-    const { error: eraseError } = await serviceClient.rpc('erase_company_for_compliance', {
-      p_company_id: company.id as string,
-    })
-    if (eraseError) {
-      return { error: 'Failed to delete account. Please try again.' }
-    }
-  }
+  const { error: eraseError } = await serviceClient.rpc('erase_owned_companies_after_billing_check', {
+    p_user_id: claims.sub as string,
+    p_checked_company_ids: companyIds,
+  })
+  if (eraseError?.code === 'P0041') return { error: pendingPaymentMessage }
+  if (eraseError?.code === 'P0042') return { error: livePlanMessage }
+  if (eraseError) return { error: 'Failed to delete account. Please try again.' }
 
   const { error } = await serviceClient.auth.admin.deleteUser(claims.sub as string)
 

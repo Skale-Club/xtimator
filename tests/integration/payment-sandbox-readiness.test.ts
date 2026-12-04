@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import type Stripe from 'stripe'
 import { NextRequest } from 'next/server'
@@ -24,7 +25,7 @@ vi.mock('@/lib/platform-config', async importOriginal => {
 
 import { getStripeClient } from '@/lib/billing/stripe-client'
 import { buyCreditPack, resumeCreditPurchase } from '@/lib/billing/credit-purchase'
-import { createSubscriptionCheckout } from '@/lib/billing/subscription-checkout'
+import { createSubscriptionCheckout, SubscriptionCheckoutError } from '@/lib/billing/subscription-checkout'
 import { processVerifiedStripeEvent } from '@/lib/billing/stripe-event-processing'
 import { POST as stripeWebhook } from '@/app/api/webhooks/stripe/route'
 import type { BillingOperation } from '@/lib/billing/operations'
@@ -49,6 +50,7 @@ let firstPi: string
 let chargeId: string
 let creditCheckoutSession: string | undefined
 let subscriptionSession: string
+let priorSubscriptionSession: string | undefined
 let subscriptionId: string | null = null
 const evidence = {
   companyId, runMarker, environment: 'development + Stripe test mode', checks: [] as string[],
@@ -268,6 +270,11 @@ async function cleanStripe() {
       // The app's 3DS Checkout creates its catalog inline without the test marker.
       evidence.unmarkedCreditCatalogRetained = true
     }
+    if (priorSubscriptionSession) {
+      const old = await assertOwnedCheckout(priorSubscriptionSession, true)
+      if (old.status === 'open') await stripe.checkout.sessions.expire(old.id)
+      await archiveSubscriptionCatalog(old.id)
+    }
     if (subscriptionSession) {
       const session = await assertOwnedCheckout(subscriptionSession, true)
       const linkedSubscription = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id
@@ -458,19 +465,46 @@ sandbox('payment launch against real Stripe sandbox and development PostgreSQL',
     checks.push('Real 3DS-required card: original intent canceled before Checkout; expiration closed without grant'); saveEvidence()
   }), 60_000)
 
-  it('reuses one real subscription Checkout despite a changed interval request', () => safe(async () => {
-    const params: Stripe.Checkout.SessionCreateParams = { mode: 'subscription', customer: customerId,
-      payment_method_types: ['card'],
-      line_items: [{ price_data: { currency: 'usd', unit_amount: 2900, recurring: { interval: 'month' }, product_data: { name: 'Xtimator Pro sandbox readiness', metadata } }, quantity: 1 }],
-      metadata: { ...metadata, plan: 'pro', billing_interval: 'month' }, subscription_data: { metadata: { ...metadata, plan: 'pro' } },
-      success_url: 'https://example.com/?xtimator_sandbox_complete=1', cancel_url: 'https://example.com/?xtimator_sandbox_cancelled=1' }
+  it('expires the original subscription Checkout before issuing the selected interval', () => safe(async () => {
+    const product = await stripe.products.create({ name: 'Xtimator Pro sandbox readiness', metadata })
+    const month = await stripe.prices.create({ product: product.id, currency: 'usd', unit_amount: 2900, recurring: { interval: 'month' }, metadata })
+    const year = await stripe.prices.create({ product: product.id, currency: 'usd', unit_amount: 29000, recurring: { interval: 'year' }, metadata })
+    const params: Stripe.Checkout.SessionCreateParams = {
+      mode: 'subscription', customer: customerId, payment_method_types: ['card'],
+      line_items: [{ price: month.id, quantity: 1 }],
+      metadata: { ...metadata, plan: 'pro', billing_interval: 'month' },
+      subscription_data: { metadata: { ...metadata, plan: 'pro' } },
+      success_url: 'https://example.com/?xtimator_sandbox_complete=1',
+      cancel_url: 'https://example.com/?xtimator_sandbox_cancelled=1',
+    }
     const url = await createSubscriptionCheckout(stripe, companyId, params)
-    const row = (await db.query("SELECT * FROM billing_operations WHERE company_id=$1 AND kind='subscription_checkout'", [companyId])).rows[0]
-    subscriptionSession = row.stripe_object_id
-    expect(await createSubscriptionCheckout(stripe, companyId, { ...params, metadata: { ...params.metadata, billing_interval: 'year' } })).toBe(url)
-    expect((await stripe.checkout.sessions.list({ customer: customerId, limit: 100 })).data.filter(s => s.mode === 'subscription').length).toBe(1)
+    const first = (await stripe.checkout.sessions.list({ customer: customerId, limit: 100 })).data
+      .find(session => session.mode === 'subscription' && session.status === 'open')
+    if (!first) throw new SandboxGuardError('The original subscription Checkout was not found')
+    priorSubscriptionSession = first.id
+    expect(await createSubscriptionCheckout(stripe, companyId, params)).toBe(url)
+    const annual: Stripe.Checkout.SessionCreateParams = {
+      ...params, line_items: [{ price: year.id, quantity: 1 }],
+      metadata: { ...params.metadata, billing_interval: 'year' },
+    }
+    let conflict: SubscriptionCheckoutError | undefined
+    try { await createSubscriptionCheckout(stripe, companyId, annual) }
+    catch (error) { if (error instanceof SubscriptionCheckoutError) conflict = error; else throw error }
+    expect(conflict?.code).toBe('checkout_conflict')
+    expect(conflict?.outstanding?.interval).toBe('month')
+    const approved = conflict?.outstanding?.operationId
+    if (!approved) throw new SandboxGuardError('Stripe switch did not return its operation reference')
+    await createSubscriptionCheckout(stripe, companyId, annual, approved)
+    const sessions = (await stripe.checkout.sessions.list({ customer: customerId, limit: 100 })).data
+      .filter(session => session.mode === 'subscription')
+    expect(sessions.filter(session => session.status === 'open')).toHaveLength(1)
+    expect(sessions.filter(session => session.status === 'expired')).toHaveLength(1)
+    subscriptionSession = sessions.find(session => session.status === 'open')!.id
+    const items = await stripe.checkout.sessions.listLineItems(subscriptionSession)
+    expect(items.data[0].price?.id).toBe(year.id)
     evidence.subscriptionSession = subscriptionSession
-    checks.push('Real subscription Checkout reused across interval changes'); saveEvidence()
+    checks.push('Real Stripe Checkout expires the previous monthly session before issuing the chosen annual session')
+    saveEvidence()
   }), 60_000)
 
   it.skipIf(process.env.RUN_PAYMENT_BROWSER !== '1')('fulfills the browser-completed test subscription from official Stripe events', () => safe(async () => {
@@ -503,4 +537,92 @@ sandbox('payment launch against real Stripe sandbox and development PostgreSQL',
     evidence.hostedCheckout = 'fulfilled'
     checks.push('Browser paid a test subscription; invoice-before-Checkout delivery repaired Free tier and granted monthly credits exactly once'); saveEvidence()
   }), 300_000)
+
+  it.skipIf(process.env.RUN_PAYMENT_STRIPE_FORWARD !== '1')(
+    'receives a Stripe test event over the authenticated CLI forwarder',
+    () => safe(async () => {
+      let listenerSecret: string | undefined
+      let outcome: { status: number; eventId: string } | undefined
+      const path = '/api/webhooks/stripe'
+      const server = createServer(async (request, response) => {
+        try {
+          if (request.method !== 'POST' || request.url !== path || !listenerSecret) {
+            response.writeHead(400).end()
+            return
+          }
+          let body = ''
+          for await (const piece of request) {
+            body += String(piece)
+            if (body.length > 128_000) {
+              response.writeHead(413).end()
+              return
+            }
+          }
+          const signature = String(request.headers['stripe-signature'] ?? '')
+          const providerEvent = stripe.webhooks.constructEvent(body, signature, listenerSecret)
+          if (providerEvent.livemode || providerEvent.type !== 'payment_intent.succeeded' ||
+              providerEvent.data.object.metadata.companyId !== companyId ||
+              providerEvent.data.object.customer !== customerId) {
+            response.writeHead(204).end()
+            return
+          }
+          eventIds.push(providerEvent.id)
+          vi.stubEnv('STRIPE_WEBHOOK_SECRET', listenerSecret)
+          const handled = await stripeWebhook(new NextRequest('http://127.0.0.1' + path, {
+            method: 'POST', headers: { 'stripe-signature': signature }, body,
+          }))
+          outcome = { status: handled.status, eventId: providerEvent.id }
+          response.writeHead(handled.status).end()
+        } catch {
+          response.writeHead(400).end()
+        }
+      })
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(0, '127.0.0.1', resolve)
+      })
+      const addr = server.address()
+      if (!addr || typeof addr === 'string') throw new SandboxGuardError('Could not bind the test callback')
+      const env = Object.create(null) as NodeJS.ProcessEnv
+      for (const key of ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'WINDIR', 'APPDATA', 'LOCALAPPDATA', 'TMPDIR', 'TEMP', 'TMP']) {
+        if (process.env[key]) env[key] = process.env[key]
+      }
+      env.STRIPE_API_KEY = process.env.QA_STRIPE_TEST_KEY
+      const child = spawn('stripe', [
+        'listen', '--events', 'payment_intent.succeeded', '--forward-to', `http://127.0.0.1:${addr.port}${path}`,
+      ], { env, windowsHide: true })
+      let listenerStatus: string | undefined
+      let stdout = ''
+      const capture = (chunk: Buffer) => {
+        stdout = (stdout + chunk.toString()).slice(-8192)
+        listenerSecret ??= stdout.match(/\bwhsec_[A-Za-z0-9]+\b/)?.[0]
+      }
+      child.stdout.on('data', capture)
+      child.stderr.on('data', capture)
+      child.once('error', error => { listenerStatus = error.name })
+      child.once('exit', code => { listenerStatus = 'exit ' + (code ?? 'signal') })
+      try {
+        const startDeadline = Date.now() + 25_000
+        while (!listenerSecret && !listenerStatus && Date.now() < startDeadline) await pause()
+        if (!listenerSecret) throw new SandboxGuardError('The Stripe CLI forwarder did not become ready')
+        const before = await balance()
+        const result = await buy('sandbox-real-forwarder')
+        expect(result.mode).toBe('charged')
+        const deliveryDeadline = Date.now() + 25_000
+        while (!outcome && Date.now() < deliveryDeadline) await pause()
+        expect(outcome?.status).toBe(200)
+        const inbox = (await db.query('SELECT status, stripe_livemode FROM processed_stripe_events WHERE event_id=$1',
+          [outcome?.eventId])).rows[0]
+        expect(inbox).toEqual({ status: 'completed', stripe_livemode: false })
+        expect(await balance()).toBe(before + 900)
+        checks.push('Stripe CLI forwarded an authentic sandbox event over HTTP; the app completed it with one credit grant')
+        saveEvidence()
+      } finally {
+        child.kill()
+        server.closeAllConnections()
+        await new Promise<void>(resolve => server.close(() => resolve()))
+        vi.stubEnv('STRIPE_WEBHOOK_SECRET', receiverSecret)
+      }
+    }), 75_000,
+  )
 })

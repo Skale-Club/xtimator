@@ -24,7 +24,7 @@ import { assertCompanyWritable } from '@/lib/demo/guard'
  *   - invoice.paid → mark invoices row paid by metadata.invoice_id + fire 2
  *     emails + payment.received notification (Phase 94, INVOICE-05)
  *   - invoice.voided / invoice.marked_uncollectible → mark invoices row
- *     void/uncollectible by metadata.invoice_id (best effort)
+ *     void/uncollectible while preserving any recorded payment
  *   - invoice.payment_failed → leave invoices.status open, touch updated_at
  *     and log a warn (no EventType in the notification catalog fits this
  *     event, so no tenant notification is sent)
@@ -140,6 +140,40 @@ const INVOICE_SCOPED_EVENT_TYPES: readonly string[] = [
   'invoice.payment_failed',
 ]
 
+function invoiceEventReference(invoice: Stripe.Invoice): { column: 'id' | 'stripe_invoice_id'; value: string } {
+  return invoice.metadata?.invoice_id
+    ? { column: 'id', value: invoice.metadata.invoice_id }
+    : { column: 'stripe_invoice_id', value: invoice.id }
+}
+
+async function resolveInvoiceEventCompanyId(event: Stripe.Event, svc: ServiceClient): Promise<string | null> {
+  const invoice = event.data.object as Stripe.Invoice
+  const claimedCompanyId = invoice.metadata?.company_id ?? invoice.metadata?.companyId
+  const ref = invoiceEventReference(invoice)
+  if (!ref.value) return null
+  const { data: row, error } = await svc.from('invoices')
+    .select('company_id, stripe_account_id, stripe_invoice_id')
+    .eq(ref.column, ref.value).maybeSingle()
+  if (error) throw new Error(`[stripe-webhook][connect] could not resolve invoice: ${error.message}`)
+
+  if (!row) {
+    if (ref.column !== 'id' || !event.account) return null
+    const linkedCompanyId = await readReferencedCompanyId(svc, 'companies', 'stripe_account_id', event.account)
+    if (linkedCompanyId && (!claimedCompanyId || claimedCompanyId === linkedCompanyId)) {
+      throw new Error(`[stripe-webhook][connect] invoice event ${event.id} is waiting for its app invoice row`)
+    }
+    return claimedCompanyId ? assertEventOwnsCompany(svc, claimedCompanyId, event) : null
+  }
+  if (row.stripe_invoice_id && row.stripe_invoice_id !== invoice.id) return null
+  if (claimedCompanyId && claimedCompanyId !== row.company_id) {
+    await assertEventOwnsCompany(svc, claimedCompanyId, event)
+    return null
+  }
+  if (row.stripe_account_id === event.account && event.account) return row.company_id
+  const verified = await assertEventOwnsCompany(svc, row.company_id, event)
+  return row.stripe_account_id ? null : verified
+}
+
 async function invoiceRowProvesAccount(
   svc: ServiceClient,
   companyId: string,
@@ -152,9 +186,9 @@ async function invoiceRowProvesAccount(
   let lookupColumn: 'id' | 'stripe_invoice_id'
   let lookupValue: string | undefined
   if (INVOICE_SCOPED_EVENT_TYPES.includes(event.type)) {
-    lookupColumn = 'id'
-    lookupValue = (event.data.object as { metadata?: Record<string, string> | null }).metadata
-      ?.invoice_id
+    const ref = invoiceEventReference(event.data.object as Stripe.Invoice)
+    lookupColumn = ref.column
+    lookupValue = ref.value
   } else if (event.type === 'charge.refunded') {
     const chargeInvoice = (event.data.object as { invoice?: string | Stripe.Invoice | null }).invoice
     lookupColumn = 'stripe_invoice_id'
@@ -193,6 +227,9 @@ export async function resolveConnectEventCompanyId(
   event: Stripe.Event,
   svc: ServiceClient,
 ): Promise<string | null> {
+  if (INVOICE_SCOPED_EVENT_TYPES.includes(event.type)) {
+    return resolveInvoiceEventCompanyId(event, svc)
+  }
   const companyId = await resolveConnectEventCompanyIdRaw(event, svc)
   if (!companyId) return null
   return assertEventOwnsCompany(svc, companyId, event)
@@ -221,21 +258,6 @@ async function resolveConnectEventCompanyIdRaw(
       'estimates',
       'id',
       object.metadata.estimate_id,
-    )
-  }
-
-  if (
-    (event.type === 'invoice.paid' ||
-      event.type === 'invoice.voided' ||
-      event.type === 'invoice.marked_uncollectible' ||
-      event.type === 'invoice.payment_failed') &&
-    object.metadata?.invoice_id
-  ) {
-    return readReferencedCompanyId(
-      svc,
-      'invoices',
-      'id',
-      object.metadata.invoice_id,
     )
   }
 
@@ -408,7 +430,7 @@ async function handleCheckoutSessionCompleted(
       payment_status: 'paid',
       stripe_checkout_session_id: session.id,
       stripe_payment_intent_id: session.payment_intent as string | null,
-      paid_at: new Date().toISOString(),
+      paid_at: new Date(event.created * 1000).toISOString(),
       payment_amount_cents: session.amount_total,
     })
     .eq('id', estimateId)
@@ -417,13 +439,7 @@ async function handleCheckoutSessionCompleted(
     .single()
 
   if (error || !updated) {
-    console.error(
-      '[stripe-webhook][connect] failed to mark estimate paid:',
-      error,
-      'estimateId=',
-      estimateId
-    )
-    return
+    throw new Error(`[stripe-webhook][connect] could not record Checkout payment for estimate ${estimateId}`)
   }
 
   // Look up company + project for the email payload.
@@ -440,6 +456,7 @@ async function handleCheckoutSessionCompleted(
       .single(),
   ])
 
+  if (companyRes.error || !companyRes.data) throw new Error('Could not load the payment receipt company')
   const company = companyRes.data as
     | {
         email: string | null
@@ -449,10 +466,10 @@ async function handleCheckoutSessionCompleted(
         slug: string | null
       }
     | null
+  if (projectRes.error) throw new Error('Could not load the payment receipt project')
   const project = projectRes.data as { name: string | null } | null
 
-  // Phase 77 NOTIF-04: payment.received in-app + email (force channels).
-  // Dedupe by Stripe event id so duplicate webhook deliveries collapse.
+  // Dedicated payment emails are delivered through the durable receipt ledger.
   try {
     const amountUSD =
       typeof session.amount_total === 'number'
@@ -473,7 +490,7 @@ async function handleCheckoutSessionCompleted(
       linkUrl: projectEstimateHref(updated.project_id, updated.id),
       resourceType: 'estimate',
       resourceId: updated.id,
-      channels: { inApp: true, email: true },
+      channels: { inApp: true, email: false },
       metadata: { dedupe_key: event.id },
     })
 
@@ -504,6 +521,8 @@ async function handleCheckoutSessionCompleted(
   )
 
   const ctx = {
+    companyId,
+    paymentKey: `${event.livemode ? 'live' : 'test'}/${event.account}/checkout/${session.id}`,
     amountCents: session.amount_total ?? 0,
     currencyCode: updated.currency_code,
     projectName: project?.name ?? 'Service estimate',
@@ -520,13 +539,7 @@ async function handleCheckoutSessionCompleted(
     customerName,
   }
 
-  // Fire both — allSettled so a Resend failure on one doesn't block the other,
-  // and so the surrounding `await` resolves without rethrowing (the helpers
-  // already swallow their own errors, but allSettled is belt-and-suspenders).
-  await Promise.allSettled([
-    sendPaymentReceivedEmail(ctx),
-    sendPaymentReceiptEmail(ctx),
-  ])
+  await settlePaymentReceipts(sendPaymentReceivedEmail(ctx), sendPaymentReceiptEmail(ctx))
 }
 
 // ------------------------------------------------------------------
@@ -548,13 +561,9 @@ async function handleInvoicePaid(
   companyId: string
 ): Promise<void> {
   const invoice = event.data.object as Stripe.Invoice
-  const invoiceRowId = invoice.metadata?.invoice_id
-  if (!invoiceRowId) {
-    console.warn(
-      '[stripe-webhook][connect] invoice.paid missing metadata.invoice_id'
-    )
-    return
-  }
+  const ref = invoiceEventReference(invoice)
+  const invoiceRowId = ref.value
+  if (!invoiceRowId) return
 
   // Mark the invoices row paid (service client bypasses RLS). Scoped to the
   // TRUSTED companyId (Fix 2) so a spoofed metadata.invoice_id can never write
@@ -563,9 +572,8 @@ async function handleInvoicePaid(
   // error throws (Fix 3) so the route clears the dedup row and Stripe retries,
   // rather than silently leaving a paid invoice marked unpaid forever.
   //
-  // maybeSingle: zero matching rows is NOT a database error. It is acknowledged
-  // (200) with an ops alert, because retrying cannot make the row appear and
-  // Stripe would retry for days. Setting stripe_invoice_id here covers an issue
+  // A missing row is recoverable when local persistence lags Stripe. Keep
+  // the event pending so the inbox can retry it. Storing stripe_invoice_id covers an issue
   // whose final row update failed (the row stayed a draft with no Stripe id);
   // it is the id of the very invoice this trusted event is about.
   const { data: updated, error } = await svc
@@ -573,12 +581,12 @@ async function handleInvoicePaid(
     .update({
       status: 'paid',
       stripe_invoice_id: invoice.id,
-      paid_at: new Date().toISOString(),
+      paid_at: new Date((invoice.status_transitions?.paid_at ?? event.created) * 1000).toISOString(),
       hosted_invoice_url: invoice.hosted_invoice_url ?? null,
       invoice_pdf_url: invoice.invoice_pdf ?? null,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', invoiceRowId)
+    .eq(ref.column, invoiceRowId)
     .eq('company_id', companyId)
     .select(
       'id, company_id, estimate_id, change_order_id, amount_cents, currency_code, project_name'
@@ -605,7 +613,7 @@ async function handleInvoicePaid(
       severity: 'error',
       dedupeKey: event.id,
     })
-    return
+    throw new Error(`[stripe-webhook][connect] invoice event ${event.id} is waiting for its app invoice row`)
   }
 
   // Look up company (for branding/email + notification user) and the estimate
@@ -623,6 +631,7 @@ async function handleInvoicePaid(
       .single(),
   ])
 
+  if (companyRes.error || !companyRes.data) throw new Error('Could not load the payment receipt company')
   const company = companyRes.data as
     | {
         email: string | null
@@ -632,6 +641,7 @@ async function handleInvoicePaid(
         slug: string | null
       }
     | null
+  if (estimateRes.error) throw new Error('Could not load the payment receipt estimate')
   const estimate = estimateRes.data as
     | { share_token: string | null; project_id: string | null; public_slug_token: string | null }
     | null
@@ -640,12 +650,13 @@ async function handleInvoicePaid(
   // order (owner editor and client page), not to the parent estimate.
   let changeOrderShareToken: string | null = null
   if (updated.change_order_id) {
-    const { data: coRow } = await svc
+    const { data: coRow, error: changeOrderError } = await svc
       .from('change_orders')
       .select('share_token')
       .eq('id', updated.change_order_id)
       .eq('company_id', updated.company_id)
       .maybeSingle()
+    if (changeOrderError) throw new Error('Could not load the payment receipt change order')
     changeOrderShareToken = (coRow as { share_token: string | null } | null)?.share_token ?? null
   }
 
@@ -682,8 +693,7 @@ async function handleInvoicePaid(
     })
   }
 
-  // Phase 77 NOTIF-04: payment.received in-app + email (force channels).
-  // Dedupe by Stripe event id so duplicate webhook deliveries collapse.
+  // Dedicated payment emails are delivered through the durable receipt ledger.
   // Amount comes from the INVOICE snapshot, corrected to Stripe's actual
   // amount_paid above when they diverge — never re-derived from the estimate.
   try {
@@ -710,7 +720,7 @@ async function handleInvoicePaid(
         : undefined,
       resourceType: 'invoice',
       resourceId: updated.id,
-      channels: { inApp: true, email: true },
+      channels: { inApp: true, email: false },
       metadata: { dedupe_key: event.id },
     })
 
@@ -741,6 +751,8 @@ async function handleInvoicePaid(
   )
 
   const ctx = {
+    companyId,
+    paymentKey: `${event.livemode ? 'live' : 'test'}/${event.account}/invoice/${invoice.id}`,
     amountCents: actualAmountCents,
     currencyCode: updated.currency_code,
     projectName: updated.project_name ?? 'Service estimate',
@@ -761,12 +773,7 @@ async function handleInvoicePaid(
     customerName,
   }
 
-  // allSettled so a Resend failure on one doesn't block the other (the helpers
-  // already swallow their own errors — belt-and-suspenders).
-  await Promise.allSettled([
-    sendPaymentReceivedEmail(ctx),
-    sendPaymentReceiptEmail(ctx),
-  ])
+  await settlePaymentReceipts(sendPaymentReceivedEmail(ctx), sendPaymentReceiptEmail(ctx))
 }
 
 // ------------------------------------------------------------------
@@ -774,6 +781,13 @@ async function handleInvoicePaid(
 // row resolution by metadata.invoice_id. No emails/notifications for these
 // terminal statuses (unlike invoice.paid) — best-effort, never throws.
 // ------------------------------------------------------------------
+async function settlePaymentReceipts(business: Promise<void>, customer: Promise<void>): Promise<void> {
+  const outcomes = await Promise.allSettled([business, customer])
+  if (outcomes.some((outcome) => outcome.status === 'rejected')) {
+    throw new Error('A payment receipt still needs delivery')
+  }
+}
+
 async function handleInvoiceStatusChange(
   event: Stripe.Event,
   svc: ServiceClient,
@@ -781,25 +795,22 @@ async function handleInvoiceStatusChange(
   companyId: string
 ): Promise<void> {
   const invoice = event.data.object as Stripe.Invoice
-  const invoiceRowId = invoice.metadata?.invoice_id
-  if (!invoiceRowId) {
-    console.warn(
-      `[stripe-webhook][connect] ${event.type} missing metadata.invoice_id`
-    )
-    return
-  }
+  const ref = invoiceEventReference(invoice)
+  const invoiceRowId = ref.value
+  if (!invoiceRowId) return
 
-  // Scoped to the TRUSTED companyId (Fix 2). This status transition IS the
-  // purpose of the event — throw on a DB error (Fix 3) so the route clears
-  // the dedup row and Stripe retries.
+  // Terminal events can arrive out of order. Paid is absorbing, and an
+  // older uncollectible event must never reopen a confirmed void.
   const { error } = await svc
     .from('invoices')
     .update({
       status,
+      stripe_invoice_id: invoice.id,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', invoiceRowId)
+    .eq(ref.column, invoiceRowId)
     .eq('company_id', companyId)
+    .in('status', status === 'void' ? ['draft', 'open', 'uncollectible'] : ['draft', 'open'])
 
   if (error) {
     throw new Error(
@@ -823,13 +834,9 @@ async function handleInvoicePaymentFailed(
   companyId: string
 ): Promise<void> {
   const invoice = event.data.object as Stripe.Invoice
-  const invoiceRowId = invoice.metadata?.invoice_id
-  if (!invoiceRowId) {
-    console.warn(
-      '[stripe-webhook][connect] invoice.payment_failed missing metadata.invoice_id'
-    )
-    return
-  }
+  const ref = invoiceEventReference(invoice)
+  const invoiceRowId = ref.value
+  if (!invoiceRowId) return
 
   console.warn(
     '[stripe-webhook][connect] invoice.payment_failed — leaving invoices.status open:',
@@ -845,7 +852,7 @@ async function handleInvoicePaymentFailed(
   const { error } = await svc
     .from('invoices')
     .update({ updated_at: new Date().toISOString() })
-    .eq('id', invoiceRowId)
+    .eq(ref.column, invoiceRowId)
     .eq('company_id', companyId)
 
   if (error) {

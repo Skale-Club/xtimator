@@ -29,13 +29,6 @@ import { rateLimit } from '@/lib/ratelimit'
 
 type VoidInvoiceResult = { error: string } | { success: true }
 
-/** Stripe's answer when the invoice is already void (or the call raced the webhook). */
-function looksAlreadyVoid(err: unknown): boolean {
-  const e = err as { message?: unknown; code?: unknown } | null
-  const text = `${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.message === 'string' ? e.message : ''}`
-  return /already[\s_-]*void/i.test(text)
-}
-
 export async function voidInvoice(invoiceId: string): Promise<VoidInvoiceResult> {
   // 1. Input.
   if (!z.string().uuid().safeParse(invoiceId).success) return { error: 'Invoice not found' }
@@ -75,11 +68,11 @@ export async function voidInvoice(invoiceId: string): Promise<VoidInvoiceResult>
   // 6. Status rules.
   const status = invoice.status as string
   if (status === 'paid') return { error: 'A paid invoice cannot be voided. Refund it in Stripe instead.' }
-  if (status === 'void' || status === 'uncollectible') return { success: true }
+  if (status === 'void') return { success: true }
   if (status === 'draft' && !invoice.stripe_invoice_id) {
     return { error: 'This invoice is still being verified with Stripe. Retry issuing it to recover its status before voiding it.' }
   }
-  if (status !== 'open' || !invoice.stripe_invoice_id) return { error: 'Could not void the invoice. Please try again.' }
+  if (!['draft', 'open', 'uncollectible'].includes(status) || !invoice.stripe_invoice_id) return { error: 'Could not void the invoice. Please try again.' }
 
   // 7. Rate limit.
   const limit = await rateLimit('invoiceVoidPerHour', companyId)
@@ -106,23 +99,18 @@ export async function voidInvoice(invoiceId: string): Promise<VoidInvoiceResult>
   const stripeInvoiceId = invoice.stripe_invoice_id as string
   try {
     const stripe = await getStripeClient()
-    await stripe.invoices.voidInvoice(stripeInvoiceId, {}, { stripeAccount, idempotencyKey: `void_${invoice.id}` })
+    let current
+    try {
+      current = await stripe.invoices.voidInvoice(stripeInvoiceId, {}, { stripeAccount, idempotencyKey: `void_${invoice.id}` })
+    } catch {
+      // A lost response or a dashboard void still requires Stripe confirmation.
+      current = await stripe.invoices.retrieve(stripeInvoiceId, {}, { stripeAccount })
+    }
+    if (current.status === 'paid') return { error: 'A paid invoice cannot be voided. Refund it in Stripe instead.' }
+    if (current.status !== 'void') return { error: 'Could not void the invoice. Please try again.' }
   } catch (err) {
-    let alreadyVoid = looksAlreadyVoid(err)
-    if (!alreadyVoid) {
-      // Second opinion: the invoice may have been voided elsewhere (Stripe dashboard).
-      try {
-        const stripe = await getStripeClient()
-        const current = await stripe.invoices.retrieve(stripeInvoiceId, {}, { stripeAccount })
-        alreadyVoid = current.status === 'void'
-      } catch {
-        alreadyVoid = false
-      }
-    }
-    if (!alreadyVoid) {
-      console.error('[voidInvoice] Stripe void failed', err)
-      return { error: 'Could not void the invoice. Please try again.' }
-    }
+    console.error('[voidInvoice] Stripe void failed', err)
+    return { error: 'Could not void the invoice. Please try again.' }
   }
 
   // 10. Record it. The invoice.voided webhook confirms the same state later.
@@ -130,6 +118,9 @@ export async function voidInvoice(invoiceId: string): Promise<VoidInvoiceResult>
     .from('invoices')
     .update({ status: 'void', updated_at: new Date().toISOString() })
     .eq('id', invoice.id as string)
+    .eq('company_id', companyId)
+    .eq('stripe_invoice_id', stripeInvoiceId)
+    .in('status', ['draft', 'open', 'uncollectible'])
   if (updateError) {
     console.error('[voidInvoice] Voided in Stripe but could not update the row', updateError)
   }
