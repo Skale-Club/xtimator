@@ -89,6 +89,7 @@ const SWITCHED_OFF_COMPANY = {
 
 const companySelects: string[] = []
 const invoiceUpdate = vi.fn()
+const invoiceFilter = vi.fn()
 const companyUpdate = vi.fn()
 let invoiceRow: Record<string, unknown>
 
@@ -112,7 +113,17 @@ vi.mock('@/lib/supabase/service', () => ({
         return {
           update: (v: unknown) => {
             invoiceUpdate(v)
-            return { eq: () => Promise.resolve({ error: null }) }
+            const filter = {
+              eq: (column: string, value: string) => {
+                invoiceFilter(column, value)
+                return filter
+              },
+              in: async (column: string, values: string[]) => {
+                invoiceFilter(column, values)
+                return { error: null }
+              },
+            }
+            return filter
           },
           delete: () => ({ eq: () => Promise.resolve({ error: null }) }),
         }
@@ -168,6 +179,8 @@ describe('voidInvoice with every switch off and the global stop closed', () => {
     expect(voidInvoiceStripe.mock.calls[0][0]).toBe('in_123')
     expect(voidInvoiceStripe.mock.calls[0][2]).toMatchObject({ stripeAccount: 'acct_company_1' })
     expect(invoiceUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'void' }))
+    expect(invoiceFilter).toHaveBeenCalledWith('stripe_invoice_id', 'in_123')
+    expect(invoiceFilter).toHaveBeenCalledWith('status', ['draft', 'open', 'uncollectible'])
   })
 
   it('never reads a switch, and asks the company row for the account id only', async () => {
