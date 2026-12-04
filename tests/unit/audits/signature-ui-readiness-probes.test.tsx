@@ -10,6 +10,8 @@ import { SignaturePad } from '@/components/share/signature-pad'
 
 vi.mock('@/app/change-order/[token]/actions', () => ({ declineChangeOrder: vi.fn() }))
 
+const SIGNED_TOTAL_LABELS = ['Contract before this change', 'Total after this change']
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -27,7 +29,7 @@ function openSignature() {
 
 function contractTotalsInView() {
   const totals = within(screen.getByTestId('change-order-totals'))
-  return ['Current contract', 'New total'].map((label) => totals.getByText(label).nextSibling?.textContent)
+  return SIGNED_TOTAL_LABELS.map((label) => totals.getByText(label).nextSibling?.textContent)
 }
 
 function contractTotalsInPdf(data: PublicChangeOrderData) {
@@ -35,7 +37,7 @@ function contractTotalsInPdf(data: PublicChangeOrderData) {
   collectTextNodes(ChangeOrderPDF({ data }), text)
   expect(text).toContain('Approved and signed by')
   expect(text).toContain(SIGNED.signer_name)
-  return ['Current contract', 'New total'].map((label) => {
+  return SIGNED_TOTAL_LABELS.map((label) => {
     expect(text).toContain(label)
     return text[text.indexOf(label) + 1]
   })
@@ -133,13 +135,15 @@ describe('Signature UI readiness regressions', () => {
     render(publicView(data))
     expect(screen.getByTestId('approved-signature')).toBeTruthy()
     const totals = within(screen.getByTestId('change-order-totals'))
-    expect(totals.queryByText('Current contract')).toBeNull()
-    expect(totals.queryByText('New total')).toBeNull()
+    for (const label of [...SIGNED_TOTAL_LABELS, 'Current contract', 'Contract total if approved']) {
+      expect(totals.queryByText(label)).toBeNull()
+    }
     const text: string[] = []
     collectTextNodes(ChangeOrderPDF({ data }), text)
     expect(text).toContain(SIGNED.signer_name)
-    expect(text).not.toContain('Current contract')
-    expect(text).not.toContain('New total')
+    for (const label of [...SIGNED_TOTAL_LABELS, 'Current contract', 'Contract total if approved']) {
+      expect(text).not.toContain(label)
+    }
   })
 
   it('exports both segments of an active stroke across a resize', () => {

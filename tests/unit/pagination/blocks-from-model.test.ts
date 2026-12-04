@@ -487,12 +487,13 @@ describe('blocksFromModel — Classic card box (inner padding) vs Modern (box-le
     expect(cards[1].baseHeightPt).toBeCloseTo(8 * LINE_HEIGHT[ESTIMATE_DESIGN_TOKENS.modern.fontFamilyBold] + 7 + 14, 9)
   })
 
-  it('signature card: marginTop 16 + title line + title marginBottom + image 40 + signer marginTop 4 + 2 text lines; Classic additionally the card box (2x10 padding + 8 marginBottom), Modern does not', () => {
+  it('reserves the full-width signature image in Classic and the 40pt image in Modern', () => {
     const signature = { signerName: 'Jane', signedAt: '2026-01-01T00:00:00Z', signatureDataUrl: 'data:image/png;base64,x' }
     const sig = (templateId: 'classic' | 'modern') =>
       blocksFromModel(baseInput({ signature, templateId })).find((b) => b.kind === 'signature')!
     const modern = 16 + 8 * LINE_HEIGHT[ESTIMATE_DESIGN_TOKENS.modern.fontFamilyBold] + 7 + 40 + 4 + 2 * 9 * LINE_HEIGHT[ESTIMATE_DESIGN_TOKENS.modern.fontFamily]
-    const classic = 16 + 8 * LINE_HEIGHT['Inter-Bold'] + 6 + 40 + 4 + 2 * 9 * LINE_HEIGHT.Inter
+    const classicSignatureHeight = (ESTIMATE_PAGE_GEOMETRY.classic.contentWidthPt - 20) * (160 / 600)
+    const classic = 16 + 8 * LINE_HEIGHT['Inter-Bold'] + 6 + classicSignatureHeight + 4 + 2 * 9 * LINE_HEIGHT.Inter
     expect(sig('modern').baseHeightPt).toBeCloseTo(modern, 9)
     expect(sig('classic').baseHeightPt).toBeCloseTo(classic + 2 * 10 + 8, 9)
   })
