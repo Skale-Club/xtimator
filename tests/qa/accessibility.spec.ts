@@ -25,21 +25,20 @@ async function withTenant(page: Page, baseURL: string, run: (fixture: Tenant) =>
  * so contrast is judged on what the user sees once the screen settles.
  */
 async function settleAnimations(page: Page) {
-  await page.waitForFunction(async () => {
-    // A class-driven CSS transition starts on the next frame; let two frames pass before sampling.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    const running = document.getAnimations().filter(animation => {
-      const timing = animation.effect?.getComputedTiming()
-      return animation.playState === 'running' && timing?.iterations !== Infinity
+  let previousInlineStyles: string | undefined
+  await expect.poll(async () => {
+    const { moving, inlineStyles } = await page.evaluate(() => {
+      const moving = document.getAnimations().some(animation =>
+        (animation.pending || animation.playState === 'running') &&
+        animation.effect?.getComputedTiming().iterations !== Infinity)
+      const inlineStyles = Array.from(document.querySelectorAll<HTMLElement>('[style*="opacity"],[style*="transform"]'),
+        element => `${element.style.opacity}|${element.style.transform}`).join(',')
+      return { moving, inlineStyles }
     })
-    if (running.length) return false
-    const sample = () => Array.from(document.querySelectorAll<HTMLElement>('[style*="opacity"],[style*="transform"]'),
-      element => `${element.style.opacity}|${element.style.transform}`).join(',')
-    const before = sample()
-    await new Promise(resolve => setTimeout(resolve, 150))
-    return sample() === before && !document.getAnimations().some(animation => animation.playState === 'running'
-      && animation.effect?.getComputedTiming().iterations !== Infinity)
-  }, undefined, { timeout: 15_000, polling: 250 })
+    const settled = !moving && previousInlineStyles === inlineStyles
+    previousInlineStyles = moving ? undefined : inlineStyles
+    return settled
+  }, { timeout: 15_000, intervals: [150] }).toBe(true)
 }
 
 async function audit(page: Page, info: TestInfo, surface: string) {
