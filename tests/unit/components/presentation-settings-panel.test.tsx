@@ -62,6 +62,7 @@ interface RenderOpts {
   hasCompanyTerms?: boolean
   hasValidUntil?: boolean
   readOnly?: boolean
+  onOpenStatus?: () => void
 }
 
 async function renderPanel(opts: RenderOpts = {}) {
@@ -80,6 +81,7 @@ async function renderPanel(opts: RenderOpts = {}) {
       hasCompanyTerms={opts.hasCompanyTerms}
       hasValidUntil={opts.hasValidUntil}
       readOnly={opts.readOnly}
+      onOpenStatus={opts.onOpenStatus}
     />,
   )
   return { ...result, onChange, onOpenChange }
@@ -88,6 +90,14 @@ async function renderPanel(opts: RenderOpts = {}) {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+it.each([false, true])('opens estimate status from Options even when editing is blocked (desktop %s)', async (isDesktop) => {
+  mockMatchMedia(isDesktop)
+  const onOpenStatus = vi.fn()
+  await renderPanel({ readOnly: true, onOpenStatus })
+  fireEvent.click(screen.getByRole('button', { name: 'Estimate status' }))
+  expect(onOpenStatus).toHaveBeenCalledOnce()
+})
 
 // The Link-Client affordance moved out of the floating action pill (which was
 // wide enough to overflow the preview horizontally) and into this panel.

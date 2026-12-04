@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, type ReactNode, type JSX, type RefObject } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { BarChart3, ChevronRight } from 'lucide-react'
 import {
   Popover,
   PopoverAnchor,
@@ -102,6 +102,7 @@ export interface PresentationSettingsPanelProps {
    * control off and a Subscribe notice instead of accepting changes it drops.
    */
   readOnly?: boolean
+  onOpenStatus?: () => void
 }
 
 export type EstimateLanguageOption = 'en' | 'pt' | 'es'
@@ -207,6 +208,7 @@ function PanelBody({
   onLanguageChange,
   languageDisabled,
   readOnly,
+  onOpenStatus,
 }: PresentationSettingsPanelProps): JSX.Element {
   const { t } = useTranslation()
   // The language the owner picked and is asked to confirm (translation costs credits).
@@ -244,6 +246,12 @@ function PanelBody({
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-2 pb-5">
+      {onOpenStatus && (
+        <Button variant="outline" type="button" onClick={onOpenStatus} className="h-11 justify-start">
+          <BarChart3 aria-hidden />
+          {t('Estimate status')}
+        </Button>
+      )}
       {estimateSentOrViewed && (
         <p className="px-1 text-[13px] text-muted-foreground" data-testid="presentation-seen-note">
           {t('The client has already seen this. Changes show on their next view.')}

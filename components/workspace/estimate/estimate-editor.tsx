@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { History, Info, Plus, RotateCcw } from 'lucide-react'
+import { BarChart3, History, Info, Plus, RotateCcw } from 'lucide-react'
 import {
   saveEstimate,
   savePresentationSettings,
@@ -1589,6 +1589,13 @@ export function EstimateEditor({
         />
       )}
 
+      {frame === 'v2' && !isCurrent && state.client_response !== 'accepted' && (
+        <Button variant="outline" type="button" onClick={openStatus}>
+          <BarChart3 aria-hidden />
+          {t('Estimate status')}
+        </Button>
+      )}
+
       {/* Phase 94 — issued-invoice display (D-19) + generate-invoice action (D-18).
           PAYGATE-02: IssuedInvoicesPanel is a historical RECORD (it returns null
           when there are no invoices), so it stays ungated — a never-connected
@@ -1615,8 +1622,8 @@ export function EstimateEditor({
           preview horizontally and made the whole document rock side to side. */}
       {frame !== 'v2' && viewMode !== 'page' && floatingActions()}
 
-      {/* Editor frame v2: the same actions, docked. The pill's "Client response"
-          control moved into the status sheet (opened from the top bar's chip). */}
+      {/* Editor frame v2: the same actions, docked. Client responses live in
+          the status sheet, reachable from the accepted chip or Options. */}
       {frame === 'v2' && isCurrent && dockEl &&
         createPortal(
           <EditorDock
@@ -1726,6 +1733,10 @@ export function EstimateEditor({
           onLanguageChange={handleLanguageChange}
           languageDisabled={isContentReadOnly}
           readOnly={billingReadOnly || state.hasSignature}
+          onOpenStatus={frame === 'v2' ? () => {
+            setSettingsOpen(false)
+            openStatus()
+          } : undefined}
         />
       )}
     </div>

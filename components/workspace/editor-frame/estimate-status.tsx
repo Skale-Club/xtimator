@@ -82,7 +82,7 @@ export function EstimateStatusChip({
 
   const tone = TONE[status]
   const className = cn(
-    'relative inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-medium',
+    'relative inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1.5 text-left text-[13px] font-medium md:gap-1.5 md:px-2.5 md:py-1 md:text-[12.5px]',
     tone.pill,
   )
   const content = (
@@ -92,7 +92,7 @@ export function EstimateStatusChip({
       ) : (
         <span aria-hidden className={cn('size-[7px] shrink-0 rounded-full', tone.dot)} />
       )}
-      {label}
+      <span className="min-w-0 leading-tight">{label}</span>
       {/* Clickable chip: the chart icon says it opens the status and analytics panel. */}
       {onClick && <BarChart3 aria-hidden className="size-3.5 shrink-0 opacity-80" data-testid="estimate-status-analytics-icon" />}
     </>
@@ -104,7 +104,7 @@ export function EstimateStatusChip({
         type="button"
         onClick={onClick}
         aria-label={`${t('Estimate status')}: ${label}`}
-        className={cn(className, "after:absolute after:-inset-2 after:content-['']")}
+        className={cn(className, "min-h-11 focus-visible:outline-2 focus-visible:outline-ring md:min-h-7 md:after:absolute md:after:-inset-y-2 md:after:inset-x-0 md:after:content-['']")}
       >
         {content}
       </button>

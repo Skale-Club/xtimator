@@ -54,7 +54,6 @@ function SaveState({ slot }: { slot: VersionSlot }) {
   )
 }
 
-/** Always shown: one click opens the status and analytics panel. Locked content shows a lock (the panel's status block says why). */
 function StatusChip({ slot }: { slot: VersionSlot }) {
   return (
     <EstimateStatusChip
@@ -99,10 +98,6 @@ function GenerationLine({ status }: { status: GenerationStatus }) {
  * save state. Drop-in replacement for ProjectHeader. `slot` is null while no
  * estimate is on screen (loading skeleton, client tab): then only back + name
  * + client render.
- *
- * Every row uses the workspace content gutter so title, client line and chip
- * share one left edge with the document below. On phones the back link is a
- * text row above the title; on desktop the global breadcrumb replaces it.
  */
 export function EditorTopBar({ project, canRename }: { project: ProjectDetail; canRename?: boolean }) {
   const { slot } = useEstimateVersionSlot()
@@ -129,79 +124,73 @@ export function EditorTopBar({ project, canRename }: { project: ProjectDetail; c
   const hasTotal = typeof slot?.total === 'number'
 
   const generation = useGenerationStatus()
-  // Notices review stage 1, part 2: state lives in chips here, never in strips
-  // stacked under the bar (the old "Shared with the client" and lock banners).
-  const chips = (
-    <>
-      {pausedChip}
-      {generation && <GenerationIndicator status={generation} />}
-      {slot && <SaveState slot={slot} />}
-      {slot?.superseded && <SupersededChip />}
-      {slot && <StatusChip slot={slot} />}
-    </>
-  )
-  const hasChips = !!(slot || pausedChip || generation)
+  const accepted = slot?.clientResponse === 'accepted'
+  const saveFeedback = slot && !slot.isReadOnly && (slot.saveStatus === 'saving' || slot.saveStatus === 'error')
+  const hasChips = accepted || pausedChip || generation || saveFeedback || slot?.superseded
 
   return (
     <header
       data-testid="editor-top-bar"
       className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm [-webkit-backdrop-filter:blur(4px)] pt-[env(safe-area-inset-top,0px)] md:pt-0"
     >
-      {/* Row A (phones): back link, save state, status chip */}
-      <div className={cn('flex min-h-[34px] items-center justify-between md:hidden', GUTTER)}>
-        <Link
-          href="/projects"
-          prefetch={false}
-          aria-label={t('Back to projects')}
-          className="-ml-[5px] inline-flex min-h-[34px] items-center pr-3 text-[13.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ChevronLeft size={18} aria-hidden />
-          {t('Projects')}
-        </Link>
-        {hasChips && (
-          <div data-testid="editor-top-bar-row-a" className="flex items-center gap-2">
-            {chips}
+      <div className={cn(
+        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-5',
+        accepted && 'py-1.5 md:py-2',
+        GUTTER,
+      )}>
+        <div className={cn(
+          'col-start-1 row-start-1 flex min-w-0 items-center gap-2',
+          accepted && 'col-span-full md:col-span-1',
+        )}>
+          <Link
+            href="/projects"
+            prefetch={false}
+            aria-label={tApp('Back to projects')}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring md:hidden"
+          >
+            <ChevronLeft size={20} aria-hidden />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <ProjectTitle
+              size="compact"
+              projectId={project.id}
+              initialName={project.name}
+              onRenameSuccess={slot?.onProjectRenamed}
+              canRename={canRename}
+            />
+            {subtitle && <p className="truncate text-[12.5px] leading-4 text-muted-foreground">{subtitle}</p>}
           </div>
-        )}
-      </div>
-
-      {/* Row B: title, (desktop) save state + chip, total */}
-      <div className={cn('flex items-center justify-between gap-3 pb-0.5 pt-1 md:py-2.5', GUTTER)}>
-        <div className="min-w-0 flex-1">
-          <ProjectTitle
-            size="compact"
-            projectId={project.id}
-            initialName={project.name}
-            onRenameSuccess={slot?.onProjectRenamed}
-            canRename={canRename}
-          />
         </div>
+
         {hasChips && (
-          <div data-testid="editor-top-bar-inline" className="ml-auto mr-4 hidden shrink-0 items-center gap-2.5 md:flex">
-            {chips}
+          <div
+            data-testid="editor-top-bar-status"
+            className={cn(
+              'col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-2 md:row-start-1',
+              accepted ? 'md:col-start-2' : 'col-span-full md:col-span-1 md:col-start-2',
+            )}
+          >
+            {accepted && slot && <StatusChip slot={slot} />}
+            {pausedChip}
+            {generation && <GenerationIndicator status={generation} />}
+            {saveFeedback && <SaveState slot={slot} />}
+            {slot?.superseded && <SupersededChip />}
           </div>
         )}
         {hasTotal && slot && (
-          <span
-            data-testid="editor-top-bar-total"
-            className="shrink-0 text-[17px] font-bold leading-tight tracking-tight tabular-nums md:text-xl"
-          >
-            {formatCurrency(slot.total as number, slot.currencyCode)}
-          </span>
+          <div className={cn(
+            'col-start-2 row-start-1 text-right md:col-start-3',
+            accepted && 'row-start-2 md:row-start-1',
+          )}>
+            <div data-testid="editor-top-bar-total" className="text-[17px] font-bold leading-tight tracking-tight tabular-nums md:text-xl md:leading-tight">
+              {formatCurrency(slot.total as number, slot.currencyCode)}
+            </div>
+            <div className="text-[10.5px] font-medium uppercase leading-3 tracking-[0.06em] text-muted-foreground">
+              {t('Total')}
+            </div>
+          </div>
         )}
       </div>
-
-      {/* Row C: client and number, total label */}
-      {(subtitle || hasTotal) && (
-        <div className={cn('mt-0.5 flex justify-between gap-3 pb-2', GUTTER)}>
-          <p className="min-w-0 truncate text-[12.5px] text-muted-foreground">{subtitle}</p>
-          {hasTotal && (
-            <span className="whitespace-nowrap text-[10.5px] font-medium uppercase leading-[1.6] tracking-[0.06em] text-muted-foreground">
-              {t('Total')}
-            </span>
-          )}
-        </div>
-      )}
 
       {generation && <GenerationLine status={generation} />}
     </header>
