@@ -615,6 +615,7 @@
   --color-field-border-hover:  hsl(var(--field-border-hover));
   --color-field-placeholder:   hsl(var(--field-placeholder));
   --color-ring:                hsl(var(--ring));
+  --shadow-floating-action: 0 0 3px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 14%);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-lora), ui-serif, Georgia, serif;
 }

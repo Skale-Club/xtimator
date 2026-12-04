@@ -595,14 +595,14 @@ export function ChatBubble({ chatEnabled, logoUrl }: { chatEnabled: boolean; log
             'fixed z-40 [--bubble-edge:1.5rem] lg:[--bubble-edge:2rem]',
             '[--bubble-bottom:6rem] lg:[--bubble-bottom:2rem] bottom-[var(--bubble-bottom)] right-[var(--bubble-edge)]',
             'flex h-12 w-12 items-center justify-center rounded-full',
-            'bg-primary text-primary-foreground shadow-lg',
+            'bg-primary text-primary-foreground',
             // touch-none: a finger on the bubble drags it instead of scrolling the page.
             'touch-none select-none [-webkit-touch-callout:none]',
             dragAt
               ? 'scale-110 cursor-grabbing shadow-2xl'
               // Only scale/shadow animate: animating position would slide the bubble
               // from the default corner to its saved spot on every page load.
-              : 'cursor-grab transition-[transform,box-shadow] hover:scale-105 active:scale-95 motion-reduce:transition-none',
+              : 'cursor-grab shadow-floating-action transition-[transform,box-shadow] hover:scale-105 active:scale-95 motion-reduce:transition-none',
           )}
         >
           <MessageSquare className="pointer-events-none h-5 w-5" aria-hidden="true" />
