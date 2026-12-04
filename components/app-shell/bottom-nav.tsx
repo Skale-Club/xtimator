@@ -79,7 +79,7 @@ export function BottomNav({ isDemo }: { isDemo?: boolean }) {
         // content above the bar. A plain, larger "+" replaces the folder icon.
         const iconEl = item.primary ? (
           <span className="relative h-5 w-5">
-            <span className="absolute bottom-0 left-1/2 flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-[var(--radius-full)] bg-[image:var(--gradient-brand)] text-primary-foreground shadow-md">
+            <span className="absolute bottom-0 left-1/2 flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-[var(--radius-full)] bg-[image:var(--gradient-brand)] text-primary-foreground shadow-floating-action">
               <Plus className="h-6 w-6" strokeWidth={2.5} />
             </span>
           </span>
