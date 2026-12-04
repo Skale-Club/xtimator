@@ -92,4 +92,18 @@ describe('EstimateSettingsForm save order', () => {
       expect.objectContaining({ timeline: true, payment_terms: false, warranty_terms: false })
     )
   })
+
+  it('saves the selected IANA zone as part of the estimate defaults', async () => {
+    const { container, getByRole } = render(<EstimateSettingsForm company={company} />)
+    const zone = getByRole<HTMLSelectElement>('combobox', {
+      name: 'Estimate time zone', description: 'New estimates expire at the end of the day in this time zone.',
+    })
+    expect(zone.value).toBe('America/New_York')
+    fireEvent.change(zone, { target: { value: 'America/Los_Angeles' } })
+    fireEvent.submit(container.querySelector('form')!)
+    await waitFor(() => expect(updateDefaults).toHaveBeenCalledWith(expect.objectContaining({
+      defaultOfferTimeZone: 'America/Los_Angeles',
+    })))
+    await waitFor(() => expect(calls).toContain('blocks:end'))
+  })
 })

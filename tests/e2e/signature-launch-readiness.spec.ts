@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { createSignatureFixture, hasSignatureTestCredentials } from './fixtures/signature-launch'
+import { createQaFixture } from '../qa/fixtures/tenant'
 
 const SIGNER = 'Signature Smoke Signer'
 
@@ -144,9 +145,10 @@ async function openChangeOrderSheet(page: Page) {
   return page.getByRole('dialog')
 }
 
-test('commits public signature evidence and preserves the signed documents', async ({ page, context }, testInfo) => {
+test('commits public signature evidence and preserves the signed documents', async ({ page, context, browser, baseURL }, testInfo) => {
   const fixture = createSignatureFixture()
   const mobile = testInfo.project.name !== 'chromium'
+  const owner = !mobile && process.env.XTIMATOR_QA_DEV === '1' ? createQaFixture(baseURL!) : null
   const estimatePath = `/estimate/${fixture.token}`
   const estimateSignPath = `/api/estimates/${fixture.estimateId}/sign`
   const estimatePdf = page.getByRole('link', { name: 'Download PDF', exact: true })
@@ -155,14 +157,23 @@ test('commits public signature evidence and preserves the signed documents', asy
   const estimateOpen = mobile
     ? page.getByTestId('mobile-accept-bar').getByRole('button', { name: 'Accept Estimate', exact: true })
     : page.getByTestId('proposal-bar').getByRole('button', { name: 'Accept', exact: true })
+  let acceptedRequest: Record<string, unknown>
 
   try {
     const firstEstimatePdf = await test.step('Review the estimate, discard a drawing and sign the reviewed document', async () => {
-      await fixture.seedEstimate()
+      await owner?.seed()
+      await fixture.seedEstimate(owner?.userId)
+      if (!mobile) await fixture.seedPhotos()
       expect((await page.goto(estimatePath))?.status()).toBe(200)
       await expect(page.getByText(fixture.scope, { exact: true }).first()).toBeVisible()
       await expect(page.getByText(fixture.projectName, { exact: true }).first()).toBeVisible()
       await expect(estimatePdf).toHaveCount(0)
+      if (!mobile) {
+        for (const caption of fixture.photoCaptions) {
+          const photo = page.getByRole('img', { name: caption, exact: true })
+          await expect.poll(() => photo.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(96)
+        }
+      }
       if (mobile) await expectNoHorizontalOverflow(page)
       await estimateOpen.click()
       await dialog.getByLabel('Your full name').fill(SIGNER)
@@ -179,11 +190,15 @@ test('commits public signature evidence and preserves the signed documents', asy
 
       const signed = await submitSignature(page, estimateSubmit, estimateSignPath)
       expect(signed.status()).toBe(200)
+      acceptedRequest = signed.request().postDataJSON()
       const result = await signed.json()
       const evidence = await fixture.signature('estimate', fixture.estimateId)
       expect(result.signature?.signerName).toBe(SIGNER)
       expect(result.signature?.signedAt).toBe(evidence.signed_at)
       expect(evidence.signer_name).toBe(SIGNER)
+      expect(evidence.signed_content.version).toBe(4)
+      expect(evidence.signed_content.attachments.map((photo: { caption: string }) => photo.caption))
+        .toEqual(mobile ? [] : fixture.photoCaptions)
       expect(evidence.signature_data.startsWith('data:image/png;base64,')).toBe(true)
       expect(result.signature?.signatureDataUrl === evidence.signature_data).toBe(true)
       const signature = page.locator('[data-track-section="signature"]')
@@ -198,7 +213,11 @@ test('commits public signature evidence and preserves the signed documents', asy
         verifyPdf(await readFile(await download.path()))
       }
       const signedPdf = pdfEvidence(pdf)
-      expect(signedPdf.pageCount).toBe(2)
+      expect(signedPdf.pageCount).toBe(mobile ? 2 : 3)
+      if (!mobile) {
+        for (const caption of fixture.photoCaptions) expect(signedPdf.text).toContain(caption)
+        expect(signedPdf.images.filter((image) => image.width === 72 && image.height === 72)).toHaveLength(2)
+      }
       return signedPdf
     })
 
@@ -206,10 +225,16 @@ test('commits public signature evidence and preserves the signed documents', asy
 
     await test.step('Reload after editing live identity and keep the accepted estimate parties', async () => {
       await fixture.editParties()
+      await fixture.replaceLivePhotoEvidence()
       await page.reload()
       await expect(page.getByText(fixture.companyName, { exact: true }).first()).toBeVisible()
       await expect(page.getByText(fixture.clientName, { exact: true }).first()).toBeVisible()
       await expect(page.getByText(fixture.projectName, { exact: true }).first()).toBeVisible()
+      await expect(page.getByText(fixture.editedCaption, { exact: true })).toHaveCount(0)
+      for (const caption of fixture.photoCaptions) {
+        const photo = page.getByRole('img', { name: caption, exact: true })
+        await expect.poll(() => photo.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(96)
+      }
       for (const name of [fixture.editedCompanyName, fixture.editedClientName, fixture.editedProjectName]) {
         await expect(page.getByText(name, { exact: true })).toHaveCount(0)
       }
@@ -218,6 +243,21 @@ test('commits public signature evidence and preserves the signed documents', asy
         expect(refreshedPdf.text).toContain(name)
       }
       expect(refreshedPdf).toEqual(firstEstimatePdf)
+    })
+
+    await test.step('Verify archived evidence with the Modern template', async () => {
+      await fixture.selectTemplate('modern')
+      await page.reload()
+      for (const caption of fixture.photoCaptions) {
+        const photo = page.getByRole('img', { name: caption, exact: true })
+        await expect.poll(() => photo.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(96)
+      }
+      const modernPdf = pdfEvidence(await fetchPdf(page, estimatePdf))
+      for (const text of [fixture.scope, ...fixture.photoCaptions, SIGNER, '$1,000.00']) {
+        expect(modernPdf.text).toContain(text)
+      }
+      expect(modernPdf.images.filter((image) => image.width === 72 && image.height === 72)).toHaveLength(2)
+      await fixture.selectTemplate('classic')
     })
 
     await test.step('Approve two change orders and reject the stale contract revision between them', async () => {
@@ -283,7 +323,59 @@ test('commits public signature evidence and preserves the signed documents', asy
       expect(pdfEvidence(firstPdfAfterSecondApproval)).toEqual(firstPdf)
       await attachSignedDocument(testInfo, 'signed-change-order-1', page, firstPdfAfterSecondApproval)
     })
+
+    await test.step('Pause new signatures while keeping an accepted quote and retry accessible', async () => {
+      const third = await fixture.seedOrder(3, 50)
+      await page.goto(third.path)
+      const sheet = await openChangeOrderSheet(page)
+      await sheet.getByLabel('Your full name').fill(SIGNER)
+      await drawSignature(page, sheet, false)
+      await fixture.pauseSigning()
+      const result = await submitSignature(page, sheet.getByRole('button', { name: 'Sign & Approve' }),
+        `/api/change-orders/${third.id}/sign`)
+      expect(result.status()).toBe(403)
+
+      const retry = await page.request.post(estimateSignPath, { data: acceptedRequest })
+      expect(retry.status()).toBe(200)
+      expect(await retry.json()).toMatchObject({ alreadySigned: true })
+      await page.goto(estimatePath)
+      expect(pdfEvidence(await fetchPdf(page, estimatePdf))).toEqual(firstEstimatePdf)
+    })
+
+    if (owner) await test.step('Recover the archived copy in both authenticated editor modes and the owner PDF', async () => {
+      const publicPdfUrl = await estimatePdf.getAttribute('href')
+      await fixture.expireEstimateLink()
+      expect((await page.request.get(publicPdfUrl!)).status()).toBe(410)
+      const ownerContext = await browser.newContext({ baseURL })
+      try {
+        await ownerContext.addCookies(owner.cookies().map((cookie) => cookie.name === 'active_company_id'
+          ? { ...cookie, value: fixture.companyId }
+          : cookie))
+        const editor = await ownerContext.newPage()
+        expect((await editor.goto(`/projects/${fixture.projectId}?tab=estimate&estimate=${fixture.estimateId}`))?.status()).toBe(200)
+        const expectArchivedImages = async () => {
+          for (const caption of fixture.photoCaptions) {
+            const photo = editor.getByRole('img', { name: caption, exact: true }).filter({ visible: true })
+            await expect.poll(() => photo.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(96)
+          }
+        }
+        await expectArchivedImages()
+        const paginated = editor.getByRole('button', { name: 'Page view', exact: true })
+        await paginated.click()
+        await expect(paginated).toHaveAttribute('aria-pressed', 'true')
+        await expectArchivedImages()
+        const response = await ownerContext.request.get(`/api/estimates/${fixture.estimateId}/pdf`)
+        expect(response.status()).toBe(200)
+        expect(pdfEvidence(await response.body())).toEqual(firstEstimatePdf)
+      } finally {
+        await ownerContext.close()
+      }
+    })
   } finally {
-    await fixture.cleanup()
+    try {
+      await fixture.cleanup()
+    } finally {
+      await owner?.cleanup()
+    }
   }
 })

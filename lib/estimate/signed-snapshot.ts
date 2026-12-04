@@ -32,8 +32,8 @@
 // estimate-view.tsx, deriveDepositDisplay) -- every rendered + user-editable
 // field must be captured/overlaid or post-sign drift survives via the
 // omission. Company branding, share metadata, photo URLs, and signature
-// display fields are intentionally NOT part of this set -- they stay live
-// (see applySignedSnapshot's doc comment for the known photo-URL limitation).
+// display fields stay live. Version 4 stores a manifest covering the
+// attachment bytes and captions, resolved to fresh URLs at read time.
 //
 // v2 (security-hardening S1): company-level Terms & Conditions
 // (companies.estimate_terms_enabled/estimate_terms_text) join the frozen set
@@ -45,6 +45,8 @@
 // comment for the exact v1/v2 branching.
 
 import type { SignedDocumentIdentity } from '@/lib/estimate/signing-identity'
+import type { SignedEstimateAttachment } from '@/lib/estimate/signed-attachment-types'
+import { OFFER_EXPIRY_TIME_ZONE } from '@/lib/estimate/offer-expiry'
 
 /** Schema version 1 fields — see module doc comment for provenance of each. */
 export interface SignedContentSnapshotItem {
@@ -72,7 +74,9 @@ export interface SignedContentSnapshotSection {
 
 export interface SignedContentSnapshot {
   /** v2 added company terms and consent. v3 adds document identity and validity. */
-  version: 1 | 2 | 3
+  version: 1 | 2 | 3 | 4
+  attachments?: SignedEstimateAttachment[]
+  attachment_archive?: string
   summary: string | null
   notes: string | null
   timeline: string | null
@@ -84,6 +88,7 @@ export interface SignedContentSnapshot {
   estimate_number: string | null
   /** v3. An absent field on a legacy snapshot leaves the live value in place. */
   valid_until?: string | null
+  valid_until_time_zone?: string
   subtotal: number
   tax_rate: number
   tax_amount: number
@@ -127,6 +132,7 @@ export interface SnapshotSourceEstimate {
   estimate_date: string | null
   estimate_number: string | null
   valid_until?: string | null
+  valid_until_time_zone?: string
   subtotal: number
   tax_rate: number
   tax_amount: number
@@ -191,10 +197,12 @@ export function buildSignedContentSnapshot(
     companyTerms: { enabled: boolean; text: string | null }
     consent: SignedContentSnapshot['consent']
     identity?: SignedDocumentIdentity
+    attachments?: SignedEstimateAttachment[]
   }
 ): SignedContentSnapshot {
   return {
-    version: extras.identity ? 3 : 2,
+    version: extras.attachments !== undefined ? 4 : extras.identity ? 3 : 2,
+    ...(extras.attachments !== undefined ? { attachments: extras.attachments } : {}),
     summary: estimate.summary ?? null,
     notes: estimate.notes ?? null,
     timeline: estimate.timeline ?? null,
@@ -203,6 +211,9 @@ export function buildSignedContentSnapshot(
     estimate_date: estimate.estimate_date ?? null,
     estimate_number: estimate.estimate_number ?? null,
     ...(extras.identity ? { identity: extras.identity, valid_until: estimate.valid_until ?? null } : {}),
+    ...(extras.attachments !== undefined && estimate.valid_until
+      ? { valid_until_time_zone: estimate.valid_until_time_zone ?? OFFER_EXPIRY_TIME_ZONE }
+      : {}),
     subtotal: estimate.subtotal,
     tax_rate: estimate.tax_rate,
     tax_amount: estimate.tax_amount,
@@ -272,6 +283,7 @@ export interface SignedSnapshotOverlayFields {
   estimate_date: string | null
   estimate_number: string | null
   valid_until?: string | null
+  valid_until_time_zone?: string
   language?: SignedDocumentIdentity['language']
   subtotal: number
   tax_rate: number
@@ -302,11 +314,8 @@ export interface SignedSnapshotOverlayFields {
  * URLs, signature display fields) are NOT touched — they stay live via the
  * spread.
  *
- * KNOWN LIMITATION: photo URLs are NOT part of the frozen set and always
- * re-resolve live (signed URLs expire — freezing a URL would just break
- * after 1h). A post-sign photo add/remove is therefore still visible on a
- * signed estimate's share page/PDF. Tracked as a known limitation, not a bug
- * — see the phase 164-01 SUMMARY.
+ * Attachment readers resolve the version 4 manifest separately. Older
+ * signatures have no recorded attachment manifest.
  *
  * `snapshot == null` (no signature yet, OR a legacy signature predating this
  * column) is a no-op — returns `payload` completely unchanged, so the legacy
@@ -328,6 +337,9 @@ export function applySignedSnapshot<T extends SignedSnapshotOverlayFields>(
     estimate_date: snapshot.estimate_date,
     estimate_number: snapshot.estimate_number,
     ...(snapshot.valid_until !== undefined ? { valid_until: snapshot.valid_until } : {}),
+    ...(snapshot.valid_until_time_zone !== undefined
+      ? { valid_until_time_zone: snapshot.valid_until_time_zone }
+      : {}),
     ...(snapshot.identity ? { language: snapshot.identity.language } : {}),
     subtotal: snapshot.subtotal,
     tax_rate: snapshot.tax_rate,

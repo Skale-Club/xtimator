@@ -187,7 +187,7 @@ describe('getEstimateByShareToken: content fingerprint', () => {
     // The route reads the full estimates row and sections with nested items.
     const identity = await loadSigningIdentity(serviceClientMock as never, validEstimate as never)
     expect(result!.estimate.contentFingerprint).toBe(
-      computeContentFingerprint(validEstimate as never, [{ ...section, items: [] }] as never, company, identity)
+      computeContentFingerprint(validEstimate as never, [{ ...section, items: [] }] as never, company, identity, [])
     )
   })
 

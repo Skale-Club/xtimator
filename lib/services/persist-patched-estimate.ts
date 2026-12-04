@@ -28,6 +28,7 @@ type BaseRow = {
   warranty_terms: string | null
   presentation_settings: unknown
   valid_until: string | null
+  valid_until_time_zone: string
   language: string | null
   ai_meta: unknown
   discount_type: 'amount' | 'percent' | 'none' | null
@@ -38,7 +39,7 @@ type BaseRow = {
 }
 
 const BASE_COLUMNS =
-  'currency_code, notes, timeline, payment_terms, warranty_terms, presentation_settings, valid_until, language, ai_meta, discount_type, discount_value, deposit_type, deposit_value, created_by_user_id'
+  'currency_code, notes, timeline, payment_terms, warranty_terms, presentation_settings, valid_until, valid_until_time_zone, language, ai_meta, discount_type, discount_value, deposit_type, deposit_value, created_by_user_id'
 
 export const persistPatchedEstimate: PersistPatch = async ({
   companyId,
@@ -114,6 +115,7 @@ export const persistPatchedEstimate: PersistPatch = async ({
       warranty_terms: base.warranty_terms,
       presentation_settings: base.presentation_settings,
       valid_until: base.valid_until,
+      valid_until_time_zone: base.valid_until_time_zone,
       language: base.language,
       created_by_user_id: base.created_by_user_id,
       subtotal: assertFinitePositive(totals.subtotal),

@@ -41,6 +41,7 @@ const CONFLICT_SQLSTATE = 'P0012'
 const NOT_FOUND_SQLSTATE = 'P0013'
 const CONTRACT_NOT_ACCEPTED_SQLSTATE = 'P0014'
 const ESTIMATE_NOT_FOUND_SQLSTATE = 'P0016'
+const TITLE_REQUIRED_SQLSTATE = 'P0028'
 
 /** Authenticated caller + active company. Read paths use this alone. */
 async function readContext(): Promise<{ error: string } | OwnerContext> {
@@ -156,7 +157,7 @@ const MAX_ITEMS = 200
 const saveChangeOrderSchema = z.object({
   id: z.string().min(1).max(200),
   expectedUpdatedAt: z.string().min(1).max(64).optional(),
-  title: z.string().max(200),
+  title: z.string().max(200).trim(),
   reason: z.string().max(10_000).nullable(),
   extra_days: z.number().int().min(0).max(3650).nullable(),
   items: z
@@ -214,6 +215,7 @@ export async function saveChangeOrder(
 
   if (rpcError) {
     if (rpcError.code === LOCKED_SQLSTATE) return { error: 'change_order_locked' }
+    if (rpcError.code === TITLE_REQUIRED_SQLSTATE) return { error: 'change_order_title_required' }
     if (rpcError.code === CONFLICT_SQLSTATE) {
       return {
         error:
@@ -285,38 +287,38 @@ export async function deleteChangeOrder(id: string): Promise<ActionResult<{ id: 
 }
 
 /**
- * First share (copy link / open / message): sets sent_at once and status 'sent'. Idempotent.
+ * Activates the saved revision before the share sheet exposes the public link.
  *
  * updated_at: the UPDATE below changes sent_at/status, so the BEFORE UPDATE
  * trigger restamps updated_at. That is deliberate and safe ONLY because it
- * happens on the FIRST share, before the client can have opened the link and
- * obtained a content version. Every later call finds sent_at already set and
- * returns it WITHOUT writing, so a client's open page version never moves.
+ * happens on the first activation, before a client has a version to sign.
+ * Later calls leave that version alone. If another tab changed the order,
+ * the editor must reload before showing the link.
  */
-export async function markChangeOrderShared(id: string): Promise<ActionResult<{ sent_at: string }>> {
+export async function markChangeOrderShared(
+  id: string,
+  expectedUpdatedAt: string,
+): Promise<ActionResult<{ sent_at: string; updated_at: string }>> {
   if (!isId(id)) return { error: 'Invalid change order id' }
+  if (typeof expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(expectedUpdatedAt))) {
+    return { error: 'change_order_updated', conflict: true }
+  }
 
   const ctx = await writeContext()
   if ('error' in ctx) return { error: ctx.error }
   const { supabase, companyId } = ctx
 
-  const { data: row } = await supabase
+  const { data: co } = await supabase
     .from('change_orders')
-    .select('id, project_id, estimate_id, number, status, sent_at')
+    .select('project_id, estimate_id, number, status, sent_at, title, updated_at')
     .eq('id', id)
     .eq('company_id', companyId)
     .maybeSingle()
-  if (!row) return { error: 'Change order not found' }
-  const co = row as {
-    id: string
-    project_id: string
-    estimate_id: string
-    number: number
-    status: string
-    sent_at: string | null
-  }
+  if (!co) return { error: 'Change order not found' }
 
-  if (co.sent_at) return { data: { sent_at: co.sent_at } }
+  if (co.updated_at !== expectedUpdatedAt) return { error: 'change_order_updated', conflict: true }
+  if (co.sent_at) return { data: { sent_at: co.sent_at, updated_at: co.updated_at } }
+  if (!co.title.trim()) return { error: 'change_order_title_required' }
 
   const sentAt = new Date().toISOString()
   const patch: Record<string, unknown> = { sent_at: sentAt }
@@ -328,20 +330,13 @@ export async function markChangeOrderShared(id: string): Promise<ActionResult<{ 
     .eq('id', id)
     .eq('company_id', companyId)
     .is('sent_at', null)
-    .select('id, sent_at')
+    .eq('updated_at', co.updated_at)
+    .select('sent_at, updated_at')
 
   if (updateError) return { error: 'Failed to mark change order as shared' }
 
   if (!updated || updated.length === 0) {
-    // A concurrent first share won the race: report its timestamp.
-    const { data: current } = await supabase
-      .from('change_orders')
-      .select('sent_at')
-      .eq('id', id)
-      .eq('company_id', companyId)
-      .maybeSingle()
-    const existing = (current as { sent_at: string | null } | null)?.sent_at
-    return existing ? { data: { sent_at: existing } } : { error: 'Failed to mark change order as shared' }
+    return { error: 'change_order_updated', conflict: true }
   }
 
   await logActivity(supabase, {
@@ -349,11 +344,11 @@ export async function markChangeOrderShared(id: string): Promise<ActionResult<{ 
     company_id: companyId,
     estimate_id: co.estimate_id,
     event_type: 'change_order_sent',
-    metadata: { change_order_id: co.id, number: co.number },
+    metadata: { change_order_id: id, number: co.number },
   })
 
   revalidatePath(`/projects/${co.project_id}`)
-  return { data: { sent_at: (updated[0] as { sent_at: string }).sent_at ?? sentAt } }
+  return { data: { sent_at: updated[0].sent_at ?? sentAt, updated_at: updated[0].updated_at } }
 }
 
 /**

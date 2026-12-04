@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { EstimateOfferTimeZone } from '@/lib/estimate/offer-expiry'
 
 export interface CompanySettings {
   id: string
@@ -23,6 +24,7 @@ export interface CompanySettings {
   default_payment_terms: string | null
   default_warranty_terms: string | null
   default_validity_days: number
+  default_offer_time_zone: EstimateOfferTimeZone
   /** SEED-056: per-company defaults for the optional document blocks (nullable JSONB). */
   document_blocks: unknown
   notify_on_view: boolean

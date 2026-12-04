@@ -70,7 +70,7 @@ const PAGE_VERSION = '2026-07-29T00:00:00.000Z'
 // estimate row, no sections, the default company terms. Lazy because the
 // fixtures it reads are declared further down.
 function pageFingerprint(sections: unknown[] = [], company: Record<string, unknown> = COMPANY_ROW): string {
-  return computeContentFingerprint(estimateRow(), sections as never, company, SIGNING_IDENTITY)
+  return computeContentFingerprint(estimateRow(), sections as never, company, SIGNING_IDENTITY, [])
 }
 
 // Pass `contentVersion: undefined` / `contentFingerprint: undefined` to simulate
@@ -181,6 +181,9 @@ function buildSupabase(config: SupabaseTestConfig) {
     }
     if (table === 'estimate_sections') {
       return makeChain({ data: config.sectionsRows ?? [], error: null })
+    }
+    if (table === 'estimate_photos') {
+      return makeChain({ data: [], error: null })
     }
     throw new Error(`Unexpected table: ${table}`)
   })
@@ -640,7 +643,7 @@ describe('content fingerprint: signing exactly the document the page rendered', 
   it('a lost-reply retry by the same signer still succeeds without a fingerprint', async () => {
     const supabase = buildSupabase({
       estimateRows: [estimateRow({ client_response: 'accepted' })],
-      signatureRows: [{ signer_name: 'Jane Doe', signer_email: null }],
+      signatureRows: [{ signer_name: 'Jane Doe', signer_email: null, signature_data: TINY_PNG_DATA_URL }],
       rpcHandler: () => ({ data: RPC_SUCCESS_RESULT, error: null }),
     })
     mockRequireServiceClient.mockReturnValue(supabase)
@@ -920,8 +923,8 @@ describe('lost-reply retry (idempotent sign)', () => {
 
   it('already accepted by the same signer: 200 success, no RPC, no second notification', async () => {
     const supabase = buildSupabase({
-      estimateRows: [estimateRow({ client_response: 'accepted' })],
-      signatureRows: [{ signer_name: 'jane doe', signer_email: 'JANE@example.com' }],
+      estimateRows: [estimateRow({ client_response: 'accepted', valid_until: '2000-01-01' })],
+      signatureRows: [{ signer_name: 'jane doe', signer_email: 'JANE@example.com', signature_data: TINY_PNG_DATA_URL }],
       rpcHandler: () => ({ data: RPC_SUCCESS_RESULT, error: null }),
     })
     mockRequireServiceClient.mockReturnValue(supabase)
@@ -945,13 +948,14 @@ describe('lost-reply retry (idempotent sign)', () => {
     const res = await POST(jsonRequest(body), PARAMS)
 
     expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: 'estimate_already_responded' })
   })
 
-  it('the RPC reporting already-responded for the same signer (concurrent duplicate) is also success', async () => {
+  it.each(['P0007', 'P0008'])('recovers the identical committed signature after RPC error %s', async (code) => {
     const supabase = buildSupabase({
       estimateRows: [estimateRow()],
-      signatureRows: [{ signer_name: 'Jane Doe', signer_email: 'jane@example.com' }],
-      rpcHandler: () => ({ data: null, error: { code: 'P0008' } }),
+      signatureRows: [{ signer_name: 'Jane Doe', signer_email: 'jane@example.com', signature_data: TINY_PNG_DATA_URL }],
+      rpcHandler: () => ({ data: null, error: { code } }),
     })
     mockRequireServiceClient.mockReturnValue(supabase)
 
@@ -959,5 +963,55 @@ describe('lost-reply retry (idempotent sign)', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ success: true, alreadySigned: true })
+  })
+
+  it('rejects a different signature under the same signer name and email', async () => {
+    const supabase = buildSupabase({
+      estimateRows: [estimateRow({ client_response: 'accepted' })],
+      signatureRows: [{ signer_name: 'Jane Doe', signer_email: 'jane@example.com', signature_data: 'different' }],
+      rpcHandler: () => ({ data: null, error: { code: 'P0008' } }),
+    })
+    mockRequireServiceClient.mockReturnValue(supabase)
+    const res = await POST(jsonRequest(body), PARAMS)
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: 'estimate_already_responded' })
+    expect(supabase.__rpcMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('commercial offer expiry', () => {
+  const body = { token: 'share-token-abc', signerName: 'Jane Doe', signatureData: TINY_PNG_DATA_URL }
+
+  it('blocks an expired offer with a hidden deadline header and a renewed link', async () => {
+    const supabase = buildSupabase({
+      estimateRows: [estimateRow({
+        valid_until: '2000-01-01',
+        valid_until_time_zone: 'America/New_York',
+        presentation_settings: { sections: { valid_until: false } },
+        share_expires_at: '2999-01-01T00:00:00Z',
+      })],
+      rpcHandler: () => ({ data: RPC_SUCCESS_RESULT, error: null }),
+    })
+    mockRequireServiceClient.mockReturnValue(supabase)
+    const res = await POST(jsonRequest(body), PARAMS)
+    expect(res.status).toBe(410)
+    await expect(res.json()).resolves.toEqual({ error: 'offer_expired' })
+    expect(supabase.__rpcMock).not.toHaveBeenCalled()
+    expect(mockNotify).not.toHaveBeenCalled()
+  })
+
+  it('handles the deadline passing during the request after preliminary review', async () => {
+    const row = estimateRow({ valid_until: '2999-01-01' })
+    const supabase = buildSupabase({
+      estimateRows: [row],
+      rpcHandler: () => ({ data: null, error: { code: 'P0024' } }),
+    })
+    mockRequireServiceClient.mockReturnValue(supabase)
+    const fingerprint = computeContentFingerprint(row, [], COMPANY_ROW, SIGNING_IDENTITY, [])
+    const res = await POST(jsonRequest({ ...body, contentFingerprint: fingerprint }), PARAMS)
+    expect(res.status).toBe(410)
+    await expect(res.json()).resolves.toEqual({ error: 'offer_expired' })
+    expect(supabase.__rpcMock).toHaveBeenCalledOnce()
+    expect(mockNotify).not.toHaveBeenCalled()
   })
 })

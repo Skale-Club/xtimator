@@ -13,7 +13,7 @@ interface ProjectTitleProps {
   projectId: string
   initialName: string
   onRenameSuccess?: (name: string) => void
-  /** 'compact' is the editor top bar's one-line title. */
+  /** 'compact' is the editor top bar's title. */
   size?: 'display' | 'compact'
   /** A streaming fallback displays the title without starting a draft. */
   canRename?: boolean
@@ -137,7 +137,7 @@ export function ProjectTitle({ projectId, initialName, onRenameSuccess, size = '
           (no hover on mobile) and hover-revealed on desktop. */}
       <h1
         onClick={canRename ? enterEdit : undefined}
-        className={`${compact ? 'min-w-0 truncate text-[16.5px] md:text-[19px] font-semibold tracking-[-0.01em] leading-tight' : 'min-w-0 line-clamp-3 break-words sm:line-clamp-1 text-[clamp(22px,5.5vw,40px)] font-semibold tracking-[-0.02em] leading-[1.15]'}${canRename ? ' cursor-pointer' : ''}`}
+        className={`${compact ? 'min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-[16.5px] md:line-clamp-1 md:text-[19px] font-semibold tracking-[-0.01em] leading-tight' : 'min-w-0 line-clamp-3 break-words sm:line-clamp-1 text-[clamp(22px,5.5vw,40px)] font-semibold tracking-[-0.02em] leading-[1.15]'}${canRename ? ' cursor-pointer' : ''}`}
       >
         {name}
       </h1>

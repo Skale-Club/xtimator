@@ -11,6 +11,8 @@ name: Build and Deploy
 #   NEXT_PUBLIC_SENTRY_DSN   (public DSN — safe as a variable, gets inlined into the bundle)
 #   SENTRY_ORG               Sentry organization slug
 #   SENTRY_PROJECT           Sentry project name (xtimator)
+#   DOCUMENTATION_URL       Public documentation HTTPS origin (enables links and publishing)
+#   DOCUMENTATION_PAGES_PROJECT, CLOUDFLARE_ACCOUNT_ID (required when documentation is enabled)
 #   (NEXT_PUBLIC_SITE_URL is hardcoded below — never a Variable, to avoid \n bugs)
 #
 # Required GitHub secrets (Settings → Secrets and variables → Secrets):
@@ -19,6 +21,7 @@ name: Build and Deploy
 #   SENTRY_AUTH_TOKEN  Sentry auth token for source map upload (build-time only).
 #                      Get from: sentry.io → Settings → Auth Tokens → project:releases scope.
 #                      Passed as a Docker build secret — never baked into the image.
+#   DOCUMENTATION_CLOUDFLARE_TOKEN  Cloudflare Pages deployment token.
 # GHCR push uses the built-in GITHUB_TOKEN — no extra registry secret needed.
 #
 # Test completion is the automatic trigger. The release preflight checks both
@@ -41,6 +44,7 @@ env:
   # Canonical site URL — hardcoded (NOT a Variable) so no stray newline/quote
   # can be reintroduced. The old Coolify value had a literal \n; do not repeat.
   SITE_URL: https://xtimator.com
+  DOCUMENTATION_URL: ${{ vars.DOCUMENTATION_URL }}
   # workflow_run doesn't check out the triggering commit by default — pin the
   # exact SHA the Test workflow validated (falls back to github.sha for a
   # manual workflow_dispatch run, which has no workflow_run event).
@@ -76,6 +80,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           ref: ${{ env.DEPLOY_SHA }}
+          fetch-depth: ${{ vars.DOCUMENTATION_URL != '' && '0' || '1' }}
           persist-credentials: false
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -88,6 +93,19 @@ jobs:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/release/production.mjs preflight
+
+      - name: Check documentation for the release
+        if: env.DOCUMENTATION_URL != ''
+        env:
+          DOCUMENTATION_PAGES_PROJECT: ${{ vars.DOCUMENTATION_PAGES_PROJECT }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.DOCUMENTATION_CLOUDFLARE_TOKEN }}
+        run: node scripts/release/documentation.mjs check
+
+      - name: Build documentation for the release
+        if: env.DOCUMENTATION_URL != ''
+        working-directory: docs/documentation
+        run: npm ci && npm run build
 
       - name: Notify Telegram (build started)
         continue-on-error: true
@@ -126,6 +144,7 @@ jobs:
             PUBLIC_SUPABASE_ANON_VALUE=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
             PUBLIC_SUPABASE_PUBLISHABLE_VALUE=${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
             PUBLIC_SITE_URL=${{ env.SITE_URL }}
+            PUBLIC_DOCUMENTATION_URL=${{ env.DOCUMENTATION_URL }}
             PUBLIC_IDENTITY_MODE=${{ vars.NEXT_PUBLIC_AUTH_MODE || 'supabase' }}
             PUBLIC_TURNSTILE_SITE_VALUE=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
             PUBLIC_SENTRY_DSN=${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
@@ -155,6 +174,21 @@ jobs:
       # Wait for the exact SHA and successful readiness probes before syncing.
       - name: Verify production health and sync Inngest
         run: node scripts/release/production.mjs verify
+
+      - name: Publish documentation for the verified release
+        if: env.DOCUMENTATION_URL != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.DOCUMENTATION_CLOUDFLARE_TOKEN }}
+          DOCUMENTATION_PAGES_PROJECT: ${{ vars.DOCUMENTATION_PAGES_PROJECT }}
+        run: |
+          npx --yes wrangler@4.171.0 pages deploy docs/documentation/.vitepress/dist \
+            --project-name "$DOCUMENTATION_PAGES_PROJECT" --branch main \
+            --commit-hash "$DEPLOY_SHA" --commit-dirty=false
+
+      - name: Verify the public documentation release
+        if: env.DOCUMENTATION_URL != ''
+        run: node scripts/release/documentation.mjs verify
 
       # ── Deploy outcome to Telegram ────────────────────────────────────────
       # SECURITY: the commit subject arrives via `env:` and is referenced as

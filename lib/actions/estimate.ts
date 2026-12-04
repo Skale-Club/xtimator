@@ -21,9 +21,9 @@ import {
 } from '@/lib/schemas/estimate'
 import type { PresentationSettings } from '@/lib/estimate/presentation-settings'
 import {
-  computeValidUntil,
   documentBlocksContext,
   initialPresentationSettings,
+  newEstimateValidity,
 } from '@/lib/estimate/document-blocks'
 import { billingEditDenied } from '@/lib/billing/access-guard'
 import { assertWritable, assertCompanyWritable } from '@/lib/demo/guard'
@@ -83,7 +83,7 @@ async function getAuthContext() {
 
   const { data: company } = await supabase
     .from('companies')
-    .select('id, currency_code, default_tax_rate, default_payment_terms, default_warranty_terms, default_validity_days, document_blocks, estimate_terms_enabled, estimate_terms_text, tax_config')
+    .select('id, currency_code, default_tax_rate, default_payment_terms, default_warranty_terms, default_validity_days, default_offer_time_zone, document_blocks, estimate_terms_enabled, estimate_terms_text, tax_config')
     .eq('id', activeCompanyId)
     .single()
 
@@ -493,7 +493,6 @@ export async function createBlankEstimate(projectId: string) {
     company.document_blocks,
     documentBlocksContext(company, false),
   )
-  const validUntil = computeValidUntil(null, company.default_validity_days)
 
   let estimateId: string
   let nextVersion = 1
@@ -521,7 +520,7 @@ export async function createBlankEstimate(projectId: string) {
         payment_terms: paymentTerms,
         warranty_terms: warrantyTerms,
         presentation_settings: presentationSettings,
-        valid_until: validUntil,
+        ...newEstimateValidity(company.default_validity_days, company.default_offer_time_zone),
         subtotal: 0,
         discount_value: 0,
         discount_amount: 0,

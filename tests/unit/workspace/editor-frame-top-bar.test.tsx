@@ -83,34 +83,26 @@ describe('EditorTopBar', () => {
     renderBar(baseSlot())
     const link = screen.getByRole('link', { name: 'Back to projects' })
     expect(link.getAttribute('href')).toBe('/projects')
-    expect(link.textContent).toBe('Projects')
   })
 
-  it('always shows the status chip, even before the client opens it', () => {
-    renderBar(baseSlot({ onOpenStatus: () => {} }))
-    expect(screen.queryByText('Draft')).toBeNull()
-    expect(
-      within(screen.getByTestId('editor-top-bar-row-a')).getByRole('button', { name: 'Estimate status: Not opened yet' }),
-    ).toBeTruthy()
+  it.each([
+    { viewCount: 0 },
+    { viewCount: 2 },
+    { clientResponse: 'declined' },
+    { isLocked: true, hasSignature: true },
+  ] satisfies Partial<VersionSlot>[])('keeps the saved header compact before acceptance (%j)', (over) => {
+    renderBar(baseSlot({ ...over, onOpenStatus: () => {} }))
+    expect(screen.queryByTestId('editor-top-bar-status')).toBeNull()
+    expect(screen.getByTestId('editor-top-bar-total').textContent).toBe('$3,486.00')
   })
 
-  it('shows the status chip in both the phone and desktop spots', () => {
+  it('opens analytics from the accepted status button', () => {
     const onOpenStatus = vi.fn()
-    renderBar(baseSlot({ sentAt: SENT, viewCount: 2, onOpenStatus }))
-    const phone = within(screen.getByTestId('editor-top-bar-row-a'))
-    const desktop = within(screen.getByTestId('editor-top-bar-inline'))
-    fireEvent.click(phone.getByRole('button', { name: /Estimate status: Viewed 2×/ }))
+    renderBar(baseSlot({ sentAt: SENT, clientResponse: 'accepted', isLocked: true, onOpenStatus }))
+    const chip = screen.getByRole('button', { name: 'Estimate status: Accepted' })
+    expect(within(chip).getByTestId('estimate-status-lock')).toBeTruthy()
+    fireEvent.click(chip)
     expect(onOpenStatus).toHaveBeenCalledTimes(1)
-    expect(desktop.getByRole('button', { name: /Estimate status: Viewed 2×/ })).toBeTruthy()
-    expect(screen.queryByTestId('editor-top-bar-row2')).toBeNull()
-  })
-
-  it('shows the chip for accepted and declined', () => {
-    renderBar(baseSlot({ isLocked: true, clientResponse: 'accepted' }))
-    expect(within(screen.getByTestId('editor-top-bar-row-a')).getByText(/Accepted/)).toBeTruthy()
-    cleanup()
-    renderBar(baseSlot({ isLocked: true, clientResponse: 'declined' }))
-    expect(within(screen.getByTestId('editor-top-bar-row-a')).getByText(/Declined/)).toBeTruthy()
   })
 
   it('never renders the Saved or Unsaved changes text', () => {
@@ -124,14 +116,13 @@ describe('EditorTopBar', () => {
 
   it('shows Saving… only while saving', () => {
     renderBar(baseSlot({ saveStatus: 'saving' }))
-    expect(within(screen.getByTestId('editor-top-bar-row-a')).getByText('Saving…')).toBeTruthy()
-    expect(within(screen.getByTestId('editor-top-bar-inline')).getByText('Saving…')).toBeTruthy()
+    expect(within(screen.getByTestId('editor-top-bar-status')).getByText('Saving…')).toBeTruthy()
   })
 
   it('error state shows Try again and calls onRetrySave', () => {
     const onRetrySave = vi.fn()
     renderBar(baseSlot({ saveStatus: 'error', onRetrySave }))
-    const row = within(screen.getByTestId('editor-top-bar-row-a'))
+    const row = within(screen.getByTestId('editor-top-bar-status'))
     expect(row.getByText('Not saved')).toBeTruthy()
     fireEvent.click(row.getByRole('button', { name: 'Try again' }))
     expect(onRetrySave).toHaveBeenCalledTimes(1)
@@ -167,26 +158,9 @@ describe('EditorTopBar', () => {
     }
   })
 
-  it('accepted shows a lock in the chip; declined keeps its dot (it can be reopened)', () => {
-    renderBar(baseSlot({ isLocked: true, clientResponse: 'accepted' }))
-    expect(within(screen.getByTestId('editor-top-bar-row-a')).getByTestId('estimate-status-lock')).toBeTruthy()
-    cleanup()
-    renderBar(baseSlot({ isLocked: true, clientResponse: 'declined' }))
-    expect(screen.queryByTestId('estimate-status-lock')).toBeNull()
-  })
-
-  it('locked without a stored answer still shows a chip, with the lock, that opens the status sheet', () => {
-    const onOpenStatus = vi.fn()
-    renderBar(baseSlot({ isLocked: true, hasSignature: true, onOpenStatus }))
-    const row = within(screen.getByTestId('editor-top-bar-row-a'))
-    expect(row.getByTestId('estimate-status-lock')).toBeTruthy()
-    fireEvent.click(row.getByRole('button', { name: /Estimate status: Locked/ }))
-    expect(onOpenStatus).toHaveBeenCalledTimes(1)
-  })
-
   it('a superseded version shows the Old version chip', () => {
     renderBar(baseSlot({ superseded: true }))
-    expect(within(screen.getByTestId('editor-top-bar-row-a')).getByTestId('editor-superseded-chip').textContent).toContain('Old version')
+    expect(within(screen.getByTestId('editor-top-bar-status')).getByTestId('editor-superseded-chip').textContent).toContain('Old version')
     cleanup()
     renderBar(baseSlot())
     expect(screen.queryByTestId('editor-superseded-chip')).toBeNull()
@@ -204,7 +178,7 @@ describe('EditorTopBar', () => {
         </EstimateVersionProvider>
       </BreadcrumbProvider>,
     )
-    const chip = within(screen.getByTestId('editor-top-bar-inline')).getByTestId('generation-chip')
+    const chip = within(screen.getByTestId('editor-top-bar-status')).getByTestId('generation-chip')
     expect(chip.textContent).toContain('New version')
     expect(chip.getAttribute('aria-label')).toContain('Generating a new version of this estimate')
     expect(screen.getByTestId('generation-progress-line')).toBeTruthy()
@@ -223,8 +197,7 @@ describe('EditorTopBar', () => {
     expect(screen.getByText('Ava Thompson')).toBeTruthy()
     expect(screen.queryByTestId('editor-top-bar-total')).toBeNull()
     expect(screen.queryByText('Total')).toBeNull()
-    expect(screen.queryByTestId('editor-top-bar-inline')).toBeNull()
-    expect(screen.queryByTestId('editor-top-bar-row-a')).toBeNull()
+    expect(screen.queryByTestId('editor-top-bar-status')).toBeNull()
     expect(screen.queryByText('Draft')).toBeNull()
   })
 })

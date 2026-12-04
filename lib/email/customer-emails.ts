@@ -96,6 +96,9 @@ export async function sendCustomerEmail(
         ...([400, 401, 403, 404, 422, 429].includes(error.statusCode ?? 0) ? rejected : {}),
       }
     }
+    if (params.idempotencyKey && !data?.id?.trim()) {
+      return { ok: false, error: 'provider_acceptance_unverified' }
+    }
     // Phase 2b: record the per-message cost (best-effort, never throws).
     try {
       const { recordEmailSent } = await import('@/lib/billing/messaging-cost')

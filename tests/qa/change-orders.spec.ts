@@ -57,7 +57,7 @@ async function signOriginalEstimate(page: Page, fixture: Tenant, info: TestInfo,
   return digest
 }
 
-async function createOrder(page: Page, fixture: Tenant, order: Order) {
+async function createOrder(page: Page, fixture: Tenant, order: Order, number = 1) {
   const ownerProject = `/projects/${fixture.projectId}`
   await page.context().addCookies(fixture.cookies())
   expect((await page.goto(ownerProject))?.status()).toBe(200)
@@ -67,13 +67,18 @@ async function createOrder(page: Page, fixture: Tenant, order: Order) {
   const id = ownerPath.split('/').at(-1)!
   expect(id).toMatch(UUID)
   const editor = page.getByTestId('change-order-editor')
-  await expect(editor.getByRole('heading', { name: 'Change order #1', exact: true })).toBeVisible()
+  await expect(editor.getByRole('heading', { name: `Change order #${number}`, exact: true })).toBeVisible()
   expect(await fixture.readOwnChangeOrder(id)).toMatchObject({
     company_id: fixture.companyId, estimate_id: fixture.estimateId,
-    project_id: fixture.projectId, number: 1, status: 'draft',
+    project_id: fixture.projectId, number, status: 'draft',
   })
-  await editor.getByRole('textbox', { name: 'Title', exact: true }).fill(order.title)
-  await editor.getByRole('textbox', { name: 'Reason', exact: true }).fill(order.reason)
+  const title = editor.getByRole('textbox', { name: 'Change title', exact: true })
+  await editor.getByTestId('change-order-share').click()
+  await expect(title).toBeFocused()
+  await expect(title).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('dialog', { name: 'Share change order' })).toHaveCount(0)
+  await title.fill(order.title)
+  await editor.getByRole('textbox', { name: 'Reason for the change (optional)', exact: true }).fill(order.reason)
 
   for (const [index, line] of order.lines.entries()) {
     const credit = line.unitPrice < 0
@@ -96,7 +101,7 @@ async function createOrder(page: Page, fixture: Tenant, order: Order) {
     signature: null,
   })
   expect((await page.reload())?.status()).toBe(200)
-  await expect(editor.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(order.title)
+  await expect(editor.getByRole('textbox', { name: 'Change title', exact: true })).toHaveValue(order.title)
   await expect(editor.getByTestId('change-order-top-bar-total')).toHaveText(`+${CURRENCY.format(order.total)}`)
   return { id, ownerPath }
 }
@@ -109,11 +114,13 @@ async function shareOrder(page: Page, baseURL: string, fixture: Tenant, id: stri
   expect(token).toMatch(UUID)
   const publicPath = `/change-order/${token}`
   const publicUrl = new URL(publicPath, baseURL).href
+  await expect(link).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Enable sharing' }).click()
   await expect(link).toHaveText(publicUrl)
   const context = page.context()
   const [preview] = await Promise.all([
     context.waitForEvent('page', { timeout: 25_000 }),
-    dialog.getByRole('button', { name: 'Open', exact: true }).click(),
+    dialog.getByRole('link', { name: 'Open', exact: true }).click(),
   ])
   try {
     await expect(preview).toHaveURL(publicUrl)
@@ -132,15 +139,16 @@ async function shareOrder(page: Page, baseURL: string, fixture: Tenant, id: stri
   return publicPath
 }
 
-async function verifyPresentedTotals(page: Page, baseTotal: number, orderTotal: number) {
+async function verifyPresentedTotals(page: Page, baseTotal: number, orderTotal: number, signed = false, owner = false) {
   const rows = page.getByTestId('change-order-totals').locator('dl > div')
   const amounts = [
-    { label: 'Current contract', amount: baseTotal },
-    { label: 'This change order', amount: orderTotal },
-    { label: 'New total', amount: baseTotal + orderTotal },
+    { label: signed ? 'Contract before this change' : 'Current contract', amount: baseTotal },
+    { label: 'Change order amount', amount: orderTotal },
+    { label: signed ? 'Total after this change' : 'Contract total if approved', amount: baseTotal + orderTotal },
   ]
   for (const { label, amount } of amounts) {
-    await expect(rows.filter({ has: page.getByText(label, { exact: true }) }).locator('dd')).toHaveText(CURRENCY.format(amount))
+    const prefix = owner && label === 'Change order amount' && amount > 0 ? '+' : ''
+    await expect(rows.filter({ has: page.getByText(label, { exact: true }) }).locator('dd')).toHaveText(prefix + CURRENCY.format(amount))
   }
 }
 
@@ -170,6 +178,8 @@ async function verifyPdf(page: Page, fixture: Tenant, baseURL: string, id: strin
   { input: pdf, encoding: 'utf8', timeout: 20_000 })) as { pages: number; text: string }
   expect(parsed.pages).toBeGreaterThanOrEqual(1)
   const text = parsed.text.replace(/\s+/g, ' ')
+  expect(text).toContain('Contract before this change')
+  expect(text).toContain('Total after this change')
   for (const content of [order.title, order.reason, ...order.lines.map(line => line.description), signer]) {
     expect(text).toContain(content)
   }
@@ -211,7 +221,7 @@ test('[QA:CO-APPROVE-CONTRACT] a signed change order amends the contract, locks 
 
     await test.step('Approve online and verify the signed snapshot persisted', async () => {
       const lines = page.getByTestId('change-order-lines')
-      await expect(lines.getByText(order.title, { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: order.title, exact: true })).toBeVisible()
       for (const line of order.lines) await expect(lines.getByText(line.description, { exact: true })).toBeVisible()
       await verifyPresentedTotals(page, fixture.total, order.total)
       await page.getByTestId('change-order-actions').getByRole('button', { name: 'Approve and sign', exact: true }).click()
@@ -248,7 +258,7 @@ test('[QA:CO-APPROVE-CONTRACT] a signed change order amends the contract, locks 
       await expect(page.getByTestId('response-status')).toContainText('Change order approved')
       await expect(page.getByTestId('approved-signature').getByRole('img', { name: `Signed by ${signer}`, exact: true })).toBeVisible()
       await expect(page.getByTestId('change-order-actions')).toHaveCount(0)
-      await verifyPresentedTotals(page, fixture.total, order.total)
+      await verifyPresentedTotals(page, fixture.total, order.total, true)
       await verifyPdf(page, fixture, baseURL!, id, publicPath, order, signer, info)
     })
 
@@ -259,14 +269,41 @@ test('[QA:CO-APPROVE-CONTRACT] a signed change order amends the contract, locks 
       expect((await page.goto(ownerPath))?.status()).toBe(200)
       const editor = page.getByTestId('change-order-editor')
       await expect(editor.getByTestId('change-order-lock-banner')).toContainText('Approved.')
-      await expect(editor.getByRole('textbox', { name: 'Title', exact: true })).toBeDisabled()
+      await expect(editor.getByRole('textbox', { name: 'Change title', exact: true })).toBeDisabled()
       await expect(editor.getByRole('textbox', { name: 'Item 1 description', exact: true })).toBeDisabled()
       await expect(editor.getByRole('button', { name: 'Add item', exact: true })).toHaveCount(0)
       await expect(editor.getByTestId('change-order-signature')).toContainText(signer)
+      await verifyPresentedTotals(page, fixture.total, order.total, true, true)
       const saved = await fixture.readOwnChangeOrderEvidence(id)
       if (!saved) throw new Error('Missing persisted change-order evidence')
       await expect(editor.getByTestId('change-order-status-chip')).toHaveText(`Approved · ${utcResponseDate(saved.order?.responded_at)}`)
       await expect(editor.getByTestId('change-order-top-bar')).toContainText(`Signed by ${signer} · ${utcResponseDate(saved.signature?.signed_at)}`)
+    })
+
+    await test.step('Keep the first signed amounts after approving a second change', async () => {
+      const secondOrder: Order = {
+        title: 'Porch stair adjustment',
+        reason: 'Add hardware to the second stair.',
+        lines: [{ description: 'Install stair hardware', quantity: 1, unitPrice: 200 }],
+        total: 200,
+      }
+      const second = await createOrder(page, fixture, secondOrder, 2)
+      await shareOrder(page, baseURL!, fixture, second.id)
+      await verifyPresentedTotals(page, newTotal, secondOrder.total)
+      await page.getByTestId('change-order-actions').getByRole('button', { name: 'Approve and sign', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Sign to approve this change order', exact: true })
+      await drawSignature(page, dialog, signer)
+      await dialog.getByRole('button', { name: 'Sign & Approve', exact: true }).click()
+      await expect(page.getByTestId('response-status')).toContainText('Change order approved')
+      expect((await fixture.readProject())?.total).toBe(newTotal + secondOrder.total)
+
+      await page.goto(publicPath)
+      await verifyPresentedTotals(page, fixture.total, order.total, true)
+      await verifyPdf(page, fixture, baseURL!, id, publicPath, order, signer, info)
+      await page.context().addCookies(fixture.cookies())
+      await page.goto(ownerPath)
+      await verifyPresentedTotals(page, fixture.total, order.total, true, true)
+      await info.attach('signed-change-order-editor.png', { body: await page.screenshot(), contentType: 'image/png' })
     })
   })
 })

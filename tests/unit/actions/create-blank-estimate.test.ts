@@ -25,7 +25,10 @@ function arrange({ projectVisible = true, currentId }: { projectVisible?: boolea
   const activity = vi.fn().mockResolvedValue({ error: null })
   const projects = readRow(projectVisible ? { id: 'project-1' } : null)
   const estimates = readRow(currentId ? { id: currentId } : null)
-  const company = readRow({ id: 'company-1', currency_code: 'USD', default_tax_rate: 0.1 })
+  const company = readRow({
+    id: 'company-1', currency_code: 'USD', default_tax_rate: 0.1,
+    default_validity_days: 30, default_offer_time_zone: 'America/Chicago',
+  })
   const userFrom = (table: string) => {
     if (table === 'companies') return company
     if (table === 'projects') return projects
@@ -87,7 +90,9 @@ describe('createBlankEstimate', () => {
 
     expect(await createBlankEstimate('project-1')).toEqual({ data: { estimateId: 'estimate-staged' } })
 
-    expect(db.stage).toHaveBeenCalledWith(expect.objectContaining({ is_current: false, generation_staged: true }))
+    expect(db.stage).toHaveBeenCalledWith(expect.objectContaining({
+      is_current: false, generation_staged: true, valid_until_time_zone: 'America/Chicago',
+    }))
     expect(db.sections).toHaveBeenCalledWith([expect.objectContaining({ title: 'General' })])
     expect(db.items).toHaveBeenCalledWith([expect.objectContaining({ section_id: 'section-1', quantity: 1, unit_price: 0 })])
     expect(db.rpc).toHaveBeenCalledWith('activate_estimate_version', expect.objectContaining({

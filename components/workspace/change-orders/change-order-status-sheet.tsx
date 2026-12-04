@@ -122,8 +122,8 @@ export function ChangeOrderStatusSheet({
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-2 pb-5">
 
             <ul className="flex flex-col gap-2 text-[13.5px] text-muted-foreground">
-              <TimelineLine lead={t('Created')} rest={shortDate(createdAt)} />
-              {sentAt && <TimelineLine lead={t('Shared')} rest={shortDate(sentAt)} />}
+              <TimelineLine lead={t('Created')} rest={shortDate(createdAt, t.locale)} />
+              {sentAt && <TimelineLine lead={t('Shared')} rest={shortDate(sentAt, t.locale)} />}
               {viewCount > 0 && (
                 <TimelineLine
                   lead={`${t('Opened')} ${viewCount} ${viewCount === 1 ? t('time') : t('times')}`}
@@ -133,7 +133,7 @@ export function ChangeOrderStatusSheet({
               {answered && (
                 <TimelineLine
                   lead={clientResponse === 'accepted' ? t('Approved') : t('Declined')}
-                  rest={[shortDate(respondedAt), signedOnline ? `· ${t('Signed online')}` : ''].filter(Boolean).join(' ')}
+                  rest={[shortDate(respondedAt, t.locale), signedOnline ? `· ${t('Signed online')}` : ''].filter(Boolean).join(' ')}
                   tone={clientResponse === 'accepted' ? 'success' : 'danger'}
                 />
               )}

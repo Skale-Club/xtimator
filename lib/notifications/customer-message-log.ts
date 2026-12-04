@@ -36,6 +36,7 @@ export interface LogCustomerMessageParams {
 }
 
 export async function logCustomerMessage(params: LogCustomerMessageParams): Promise<void> {
+  const redactError = params.triggerSource === 'signature-receipt'
   try {
     const svc = requireServiceClient()
     const { error } = await svc.from('customer_messages').insert({
@@ -57,11 +58,11 @@ export async function logCustomerMessage(params: LogCustomerMessageParams): Prom
     })
 
     if (error) {
-      console.warn('[logCustomerMessage] insert failed:', error)
+      console.warn('[logCustomerMessage] insert failed:', redactError ? 'signature receipt audit insert failed' : error)
     }
   } catch (err) {
     // Best-effort: swallow — an audit-write failure must never fail the
     // actual customer send.
-    console.warn('[logCustomerMessage] swallowed write failure:', err)
+    console.warn('[logCustomerMessage] swallowed write failure:', redactError ? 'signature receipt audit write failed' : err)
   }
 }

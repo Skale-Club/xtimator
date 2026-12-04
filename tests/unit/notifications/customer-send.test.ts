@@ -46,7 +46,7 @@ vi.mock('@/lib/notifications/customer-message-log', () => ({
   logCustomerMessage: vi.fn(),
 }))
 
-import { sendCustomerMessage } from '@/lib/notifications/customer-send'
+import { sendCustomerMessage, type SendCustomerMessageParams } from '@/lib/notifications/customer-send'
 import { assertSendAllowed, type SendPermit } from '@/lib/notifications/customer-send-gate'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { sendCustomerEmail } from '@/lib/email/customer-emails'
@@ -104,6 +104,21 @@ const FULL_CLIENT = {
 const CLEAR_COMPANY = { state: 'NY' }
 const BUSINESS_NAME = "Joe's Plumbing"
 
+function receiptParams(permit: SendPermit): SendCustomerMessageParams {
+  return {
+    permit,
+    companyId: 'company-1',
+    clientId: 'client-1',
+    businessName: BUSINESS_NAME,
+    triggerSource: 'signature-receipt',
+    freeform: { subject: 'Signed document', body: '<a href="https://xtimator.test/estimate/test">Download</a>', text: 'Download: https://xtimator.test/estimate/test' },
+    emailDelivery: {
+      recipientSha256: createHash('sha256').update(FULL_CLIENT.email).digest('hex'),
+      idempotencyKey: 'signature-receipt/test',
+    },
+  }
+}
+
 /**
  * Obtains a REAL SendPermit via the unmocked assertSendAllowed(), driven
  * against a caller-supplied `clients`/`companies` mock. Fake timers must
@@ -154,22 +169,46 @@ describe('lib/notifications/customer-send — sendCustomerMessage()', () => {
     const permit = await grantPermit('email', 'company-1', 'client-1')
     mockRequireServiceClient.mockReturnValue(buildServiceClient({ ...FULL_CLIENT, email: 'different@example.com' }))
 
-    const result = await sendCustomerMessage({
-      permit,
-      companyId: 'company-1',
-      clientId: 'client-1',
-      businessName: BUSINESS_NAME,
-      triggerSource: 'signature-receipt',
-      freeform: { subject: 'Signed document', body: 'Share link' },
-      emailDelivery: {
-        recipientSha256: createHash('sha256').update(FULL_CLIENT.email).digest('hex'),
-        idempotencyKey: 'signature-receipt/test',
-      },
-    })
+    const result = await sendCustomerMessage(receiptParams(permit))
 
     expect(result).toEqual({ ok: false, channel: 'email', error: 'receipt_recipient_changed' })
     expect(mockSendCustomerEmail).not.toHaveBeenCalled()
     expect(mockLogCustomerMessage).not.toHaveBeenCalled()
+  })
+
+  it('treats an unavailable receipt contact query as retryable without dispatch or personal data in logs', async () => {
+    const permit = await grantPermit('email', 'company-1', 'client-1')
+    const from = vi.fn().mockReturnValue(makeClientsQuery(null, { message: 'Failed to read client@example.com' }))
+    mockRequireServiceClient.mockReturnValue({ from } as unknown as ReturnType<typeof requireServiceClient>)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(await sendCustomerMessage(receiptParams(permit))).toEqual({ ok: false, channel: 'email', error: 'contact_read_failed' })
+      expect(mockSendCustomerEmail).not.toHaveBeenCalled()
+      expect(mockLogCustomerMessage).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('sends both receipt alternatives to the bound address and redacts the link from the failed dispatch audit', async () => {
+    const permit = await grantPermit('email', 'company-1', 'client-1')
+    mockRequireServiceClient.mockReturnValue(buildServiceClient({ ...FULL_CLIENT, email: '  CLIENT@EXAMPLE.COM ' }))
+    mockSendCustomerEmail.mockResolvedValueOnce({ ok: true })
+
+    expect(await sendCustomerMessage(receiptParams(permit))).toMatchObject({ ok: false, error: 'provider_acceptance_unverified' })
+    expect(mockSendCustomerEmail).toHaveBeenCalledWith(expect.objectContaining({
+      toEmail: FULL_CLIENT.email,
+      text: 'Download: https://xtimator.test/estimate/test',
+      idempotencyKey: 'signature-receipt/test',
+    }))
+    expect(mockLogCustomerMessage).toHaveBeenCalledWith(expect.objectContaining({
+      recipientEmail: FULL_CLIENT.email,
+      providerMessageId: null,
+      body: '[Signed document link]',
+      errorMessage: 'provider_acceptance_unverified',
+      status: 'failed',
+    }))
   })
 
   it('permit.clientId !== params.clientId -> permit_client_mismatch; no clients fetch, no dispatch, no log', async () => {

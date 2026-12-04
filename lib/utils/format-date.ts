@@ -14,8 +14,9 @@ const FIXED_LOCALE = 'en-US'
 export function formatDate(
   iso: string | number | Date,
   options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' },
+  locale = FIXED_LOCALE,
 ): string {
   const d = iso instanceof Date ? iso : new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return new Intl.DateTimeFormat(FIXED_LOCALE, { timeZone: 'UTC', ...options }).format(d)
+  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(d)
 }

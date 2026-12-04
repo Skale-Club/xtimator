@@ -63,6 +63,12 @@ describe('blockFlagForTextChange', () => {
 })
 
 describe('updateDefaults keeps document_blocks in step with the terms text', () => {
+  it('rejects a time zone outside the estimate settings choices', async () => {
+    const res = await updateDefaults({ ...base, defaultPaymentTerms: '', defaultWarrantyTerms: '', defaultOfferTimeZone: '-05:00' })
+    expect(res).toEqual({ error: 'Select a valid estimate time zone.' })
+    expect(updates).toHaveLength(0)
+  })
+
   it('new payment text does not switch the block on; empty warranty switches it off; other keys kept', async () => {
     const res = await updateDefaults({ ...base, defaultPaymentTerms: '50% upfront', defaultWarrantyTerms: '' })
     expect(res).toEqual({ success: true })

@@ -4,7 +4,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SignedDocumentIdentity } from '@/lib/estimate/signing-identity'
-import { hashChangeOrderSnapshot, type ChangeOrderEstimateReference, type ChangeOrderSnapshot } from './snapshot'
+import { hashChangeOrderSnapshot, type ChangeOrderSnapshot } from './snapshot'
 import type {
   ChangeOrder,
   ChangeOrderItem,
@@ -18,7 +18,6 @@ export type ChangeOrderRow = Record<string, unknown>
 
 interface LoadedChangeOrder extends ChangeOrder {
   signedIdentity?: SignedDocumentIdentity
-  signedEstimate?: ChangeOrderEstimateReference
 }
 
 function readSignedSnapshot(row: ChangeOrderRow, signature: ChangeOrderRow): ChangeOrderSnapshot {

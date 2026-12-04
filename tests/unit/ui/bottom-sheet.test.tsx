@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, createEvent, cleanup, act } from '@testing-library/react'
 import { Dialog, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { BottomSheetContent } from '@/components/ui/bottom-sheet'
+import { SignaturePad } from '@/components/share/signature-pad'
 
 // The shared bottom sheet (components/ui/bottom-sheet.tsx): the grab handle and
 // any data-sheet-drag header really drag on phones, and a long enough pull
@@ -18,7 +19,7 @@ function mockPhone(isPhone: boolean, reducedMotion = false) {
   return phone
 }
 
-function renderSheet(onOpenChange = vi.fn()) {
+function renderSheet(onOpenChange = vi.fn(), withSignature = false) {
   render(
     <Dialog open onOpenChange={onOpenChange}>
       <BottomSheetContent>
@@ -29,6 +30,10 @@ function renderSheet(onOpenChange = vi.fn()) {
         <div data-testid="scroller" style={{ overflowY: 'auto' }}>
           <DialogDescription>Body</DialogDescription>
           <input aria-label="Body input" />
+          {withSignature && (
+            <SignaturePad signerName="" signerEmail="" onSignerNameChange={vi.fn()}
+              onSignerEmailChange={vi.fn()} onSignatureChange={vi.fn()} />
+          )}
         </div>
       </BottomSheetContent>
     </Dialog>,
@@ -213,6 +218,20 @@ describe('BottomSheetContent', () => {
     const onOpenChange = renderSheet()
     drag(screen.getByText('Header button'), 300)
     act(() => { vi.advanceTimersByTime(400) })
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('does not drag or close when native touch events start on the signing canvas', () => {
+    mockPhone(true)
+    const onOpenChange = renderSheet(vi.fn(), true)
+    const canvas = screen.getByRole('dialog').querySelector('canvas')!
+    mockScrollArea().scrollTop = 0
+    touch('touchStart', canvas, 100, 200, 0)
+    touch('touchMove', canvas, 102, 390, 180)
+    advance(16)
+    expect(offset()).toBe(0)
+    expect(sheetEl().hasAttribute('data-drawer-interacted')).toBe(false)
+    touch('touchEnd', canvas, 105, 440, 200)
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 

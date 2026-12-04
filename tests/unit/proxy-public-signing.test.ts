@@ -11,6 +11,7 @@ describe('proxy: token-authenticated client endpoints', () => {
   it.each([
     `/api/estimates/${ID}/sign`,
     `/api/estimates/${ID}/pdf`,
+    `/api/estimates/${ID}/attachments/${ID}`,
     `/api/change-orders/${ID}/sign`,
     `/api/change-orders/${ID}/pdf`,
   ])('lets %s through without a session', (path) => {
@@ -24,6 +25,7 @@ describe('proxy: token-authenticated client endpoints', () => {
     `/api/estimates/${ID}/refine`,
     `/api/estimates/${ID}/sign/extra`,
     `/api/estimates/${ID}/pdf/extra`,
+    `/api/estimates/${ID}/attachments/${ID}/extra`,
     `/api/estimates/not-a-uuid/pdf`,
     `/api/estimates/not-a-uuid/sign`,
     `/api/change-orders/${ID}`,

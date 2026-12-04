@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { enqueueSignatureReceipt } from '@/lib/estimate/signature-receipt'
+import { readPublicSignatureReceiptStatus } from '@/lib/estimate/public-signature-receipt'
 
 /** A successful response describes the stored signature, including lost-reply
  * retries. The browser must never substitute a new drawing or its own clock. */
@@ -27,9 +28,11 @@ export async function committedSigningResult(
   } catch {
     console.warn('[signature] receipt wakeup deferred')
   }
+  const receiptStatus = await readPublicSignatureReceiptStatus({ kind, documentId, companyId }, supabase)
   return {
     ...(kind === 'estimate' ? { success: true } : { ok: true }),
     ...(alreadySigned ? { alreadySigned: true } : {}),
+    ...(receiptStatus ? { receiptStatus } : {}),
     signature: {
       signerName: data.signer_name as string,
       signedAt: data.signed_at as string,

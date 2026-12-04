@@ -50,6 +50,7 @@
 // `blocksFromModel` and the templates see, so page budget is charged for exactly
 // the photos that will be drawn.
 import 'server-only'
+import { createHash } from 'node:crypto'
 import type { StorageProvider } from '@/lib/storage'
 import { PHOTO_TILE_MAX_WIDTH_PT } from '@/lib/estimate/document/tokens'
 import { transcodeToPdfSafeDataUri } from './transcode-pdf-image'
@@ -85,7 +86,7 @@ const PHOTO_JPEG_QUALITY = 82
  * it; the cap exists so one pathological object degrades to "that photo is
  * missing" instead of pinning a render's memory.
  */
-const MAX_PHOTO_SOURCE_BYTES = 10 * 1024 * 1024
+export const MAX_PHOTO_SOURCE_BYTES = 10 * 1024 * 1024
 
 /** How many photos are read+decoded at once. */
 const RESOLVE_CONCURRENCY = 4
@@ -96,6 +97,7 @@ const PHOTO_BUCKET = 'photos'
 export interface StoredPhoto {
   storage_path: string
   caption: string | null
+  signed_sha256?: string
 }
 
 export interface PdfReadyPhoto {
@@ -116,6 +118,7 @@ export async function resolvePdfPhotos(
 
   const resolved = await mapWithConcurrency(photos, RESOLVE_CONCURRENCY, async (photo) => {
     const url = await resolveOnePhoto(photo, storage)
+    if (url === null && photo.signed_sha256) throw new Error('Could not render a verified signed attachment')
     return url === null ? null : { url, caption: photo.caption }
   })
 
@@ -148,7 +151,12 @@ async function resolveOnePhoto(
     return null
   }
   if (source.byteLength === 0 || source.byteLength > MAX_PHOTO_SOURCE_BYTES) return null
+  if (photo.signed_sha256 && createHash('sha256').update(source).digest('hex') !== photo.signed_sha256) return null
 
+  return renderPdfPhotoBytes(source)
+}
+
+export function renderPdfPhotoBytes(source: Buffer) {
   return transcodeToPdfSafeDataUri(source, {
     kind: 'photo-cell',
     cellEdgePx: PHOTO_CELL_EDGE_PX,

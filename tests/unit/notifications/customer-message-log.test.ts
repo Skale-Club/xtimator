@@ -162,4 +162,17 @@ describe('CUST-05: logCustomerMessage', () => {
 
     warnSpy.mockRestore()
   })
+
+  it('omits database error details from signature receipt operational logs', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockRequireServiceClient.mockReturnValue(makeServiceMock({ error: { message: 'Failed to insert customer@example.com' } }))
+    try {
+      await logCustomerMessage({ ...baseParams, triggerSource: 'signature-receipt', body: '[Signed document link]' })
+      expect(captured.insertRow?.recipient_email).toBe('customer@example.com')
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('customer@example.com')
+      expect(warn).toHaveBeenCalledWith('[logCustomerMessage] insert failed:', 'signature receipt audit insert failed')
+    } finally {
+      warn.mockRestore()
+    }
+  })
 })

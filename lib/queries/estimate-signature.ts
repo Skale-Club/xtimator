@@ -62,8 +62,10 @@ export async function loadLatestSignedSnapshot(
   const snapshot = data?.signed_content as SignedContentSnapshot | null | undefined
   if (
     (data?.snapshot_sha256 && verifySignatureIntegrity(snapshot, data.snapshot_sha256) !== 'verified') ||
-    (snapshot?.version === 3 && (!data?.snapshot_sha256 || !snapshot.identity ||
-      data.signed_total == null || Number(data.signed_total) !== snapshot.total))
+    ((snapshot?.version === 3 || snapshot?.version === 4) && (!data?.snapshot_sha256 || !snapshot.identity ||
+      data.signed_total == null || Number(data.signed_total) !== snapshot.total)) ||
+    (snapshot?.version === 4 && (!Array.isArray(snapshot.attachments) ||
+      (snapshot.attachments.length > 0 && !snapshot.attachment_archive)))
   ) {
     throw new Error('The estimate signature does not match its signed document')
   }

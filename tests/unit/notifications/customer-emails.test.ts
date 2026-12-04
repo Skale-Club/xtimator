@@ -162,4 +162,13 @@ describe('sendCustomerEmail per-message cost recording (Phase 2b)', () => {
     await sendCustomerEmail({ ...base, meta: { companyId: 'co-1', purpose: 'customer_message', billable: true } })
     expect(recordEmailSent).not.toHaveBeenCalled()
   })
+
+  it('requires a provider ID before recording an idempotent receipt as accepted', async () => {
+    const { recordEmailSent } = await import('@/lib/billing/messaging-cost')
+    sendMock.mockResolvedValue({ data: null, error: null })
+    expect(await sendCustomerEmail({ ...base, idempotencyKey: 'signature-receipt/test' })).toEqual({
+      ok: false, error: 'provider_acceptance_unverified',
+    })
+    expect(recordEmailSent).not.toHaveBeenCalled()
+  })
 })

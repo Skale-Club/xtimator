@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode, Ref } from 'react'
 import { CheckCircle, Mail, MessageSquare, Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -27,7 +27,8 @@ interface ProposalBarProps {
   brandText: string
   /** Show the primary Accept button (online approval on and not responded). */
   showAccept: boolean
-  onAccept: () => void
+  onAccept: MouseEventHandler<HTMLButtonElement>
+  acceptRef?: Ref<HTMLButtonElement>
   /** Optional trailing slot, e.g. the language chip. */
   trailing?: ReactNode
   /** Replaces the "Estimate #{number} · {date}" subtitle (already translated),
@@ -53,6 +54,7 @@ export function ProposalBar({
   brandText,
   showAccept,
   onAccept,
+  acceptRef,
   trailing,
   subtitle,
   totalLabel,
@@ -133,6 +135,7 @@ export function ProposalBar({
           <Button
             size="sm"
             className="shrink-0 bg-green-700 text-white hover:bg-green-800"
+            ref={acceptRef}
             onClick={onAccept}
           >
             <CheckCircle className="mr-1.5 h-4 w-4" />

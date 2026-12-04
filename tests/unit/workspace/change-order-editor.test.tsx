@@ -97,7 +97,7 @@ function fakeActions(over: Partial<ChangeOrderActions> = {}): ChangeOrderActions
       data: { updated_at: '2026-11-16T08:00:05.000Z', subtotal: 0, tax_amount: 0, total: 0 },
     }),
     deleteChangeOrder: vi.fn().mockResolvedValue({ data: { id: 'co-1' } }),
-    markChangeOrderShared: vi.fn().mockResolvedValue({ data: { sent_at: '2026-11-16T09:00:00.000Z' } }),
+    markChangeOrderShared: vi.fn().mockResolvedValue({ data: { sent_at: '2026-11-16T09:00:00.000Z', updated_at: '2026-11-16T09:00:00.000Z' } }),
     recordChangeOrderResponse: vi.fn().mockResolvedValue({
       data: { client_response: null, responded_at: null, updated_at: '2026-11-16T09:00:00.000Z' },
     }),
@@ -139,6 +139,33 @@ function renderEditor(
 const lineAt = (index: number) => screen.getAllByTestId('change-order-line')[index]
 
 describe('ChangeOrderEditor', () => {
+  it('preserves the recorded totals on a signed change order even after the contract grows', () => {
+    renderEditor(buildChangeOrder({
+      status: 'accepted', client_response: 'accepted', hasSignature: true,
+      subtotal: 500, total: 500,
+      signedContract: { before: 3000, after: 3500, revision: 'signed-revision' },
+    }))
+    const totals = within(screen.getByTestId('change-order-totals'))
+    expect(totals.getByText('Contract before this change').nextSibling?.textContent).toBe('$3,000.00')
+    expect(totals.getByText('Total after this change').nextSibling?.textContent).toBe('$3,500.00')
+    expect(screen.getByTestId('change-order-top-bar-total').textContent).toBe('+$500.00')
+  })
+
+  it('focuses the missing title before sharing and accepts a titled zero-dollar change', async () => {
+    const { actions } = renderEditor(buildChangeOrder())
+    fireEvent.click(screen.getByTestId('change-order-share'))
+    const title = screen.getByLabelText('Change title')
+    expect(document.activeElement).toBe(title)
+    expect(title.getAttribute('aria-invalid')).toBe('true')
+    expect(actions.markChangeOrderShared).not.toHaveBeenCalled()
+
+    fireEvent.change(title, { target: { value: '  Add two days  ' } })
+    await act(async () => fireEvent.click(screen.getByTestId('change-order-share')))
+    expect(actions.saveChangeOrder).toHaveBeenCalledWith(expect.objectContaining({ title: 'Add two days', items: [] }))
+    expect(actions.markChangeOrderShared).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Enable sharing' })))
+    expect(actions.markChangeOrderShared).toHaveBeenCalledWith('co-1', '2026-11-16T08:00:05.000Z')
+  })
   it('focuses a new line on commit and never steals the next field after typing begins', () => {
     renderEditor(buildChangeOrder())
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
@@ -206,7 +233,7 @@ describe('ChangeOrderEditor', () => {
   it('autosaves 1.5 s after the last edit with the expected payload', async () => {
     const { actions } = renderEditor(buildChangeOrder())
 
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Garage painting' } })
+    fireEvent.change(screen.getByLabelText('Change title'), { target: { value: 'Garage painting' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add credit' }))
     fireEvent.change(screen.getByLabelText('Item 1 description'), { target: { value: 'Skip trim' } })
     fireEvent.change(screen.getByLabelText('Item 1 credit amount'), { target: { value: '50' } })
@@ -235,7 +262,7 @@ describe('ChangeOrderEditor', () => {
     })
 
     // The next save compares against the updated_at the server returned.
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Garage painting 2' } })
+    fireEvent.change(screen.getByLabelText('Change title'), { target: { value: 'Garage painting 2' } })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500)
     })
@@ -259,7 +286,7 @@ describe('ChangeOrderEditor', () => {
       }))
       .mockResolvedValue(response)
     renderEditor(buildChangeOrder(), fakeActions({ saveChangeOrder }))
-    const title = screen.getByLabelText('Title')
+    const title = screen.getByLabelText('Change title')
 
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
     expect(saveChangeOrder).not.toHaveBeenCalled()
@@ -289,7 +316,7 @@ describe('ChangeOrderEditor', () => {
         saveChangeOrder: vi.fn().mockResolvedValue({ error: 'changed elsewhere', conflict: true }) as never,
       }),
     )
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A' } })
+    fireEvent.change(screen.getByLabelText('Change title'), { target: { value: 'A' } })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500)
     })
@@ -303,13 +330,13 @@ describe('ChangeOrderEditor', () => {
     expect(refresh).toHaveBeenCalled()
 
     // More typing must not fire more saves while the conflict is unresolved.
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'AB' } })
+    fireEvent.change(screen.getByLabelText('Change title'), { target: { value: 'AB' } })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000)
     })
     expect(actions.saveChangeOrder).toHaveBeenCalledTimes(1)
     // The typed text is still there.
-    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('AB')
+    expect((screen.getByLabelText('Change title') as HTMLInputElement).value).toBe('AB')
   })
 
   it('switches to read-only when the server says the change order is locked', async () => {
@@ -317,11 +344,11 @@ describe('ChangeOrderEditor', () => {
       buildChangeOrder(),
       fakeActions({ saveChangeOrder: vi.fn().mockResolvedValue({ error: 'change_order_locked' }) as never }),
     )
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A' } })
+    fireEvent.change(screen.getByLabelText('Change title'), { target: { value: 'A' } })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500)
     })
-    expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Change title') as HTMLInputElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
     expect(refresh).toHaveBeenCalled()
   })
@@ -345,7 +372,7 @@ describe('ChangeOrderEditor', () => {
     const banner = screen.getByTestId('change-order-lock-banner')
     expect(banner.textContent).toContain('Approved.')
     expect(banner.textContent).toContain('Signed by Ava Thompson')
-    expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Change title') as HTMLInputElement).disabled).toBe(true)
     expect((screen.getByLabelText('Item 1 description') as HTMLInputElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add credit' })).toBeNull()
@@ -369,7 +396,7 @@ describe('ChangeOrderEditor', () => {
     expect(actions.recordChangeOrderResponse).toHaveBeenCalledWith('co-1', null)
     expect(refresh).toHaveBeenCalled()
     // The answer is gone, so the paper is editable again.
-    expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByLabelText('Change title') as HTMLInputElement).disabled).toBe(false)
   })
 
   it('offers Delete only for a draft that was never shared', () => {

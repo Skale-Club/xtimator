@@ -5,6 +5,7 @@ import { isShareLinkExpired } from '@/lib/estimates/share-link'
 import { inngest } from '@/lib/inngest/client'
 import { assertSendAllowed } from '@/lib/notifications/customer-send-gate'
 import { sendCustomerMessage } from '@/lib/notifications/customer-send'
+import { escapeHtmlValue } from '@/lib/notifications/template-engine'
 import { dataApiMode } from '@/lib/supabase/data-api'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
@@ -41,16 +42,19 @@ const CLAIM_DURATION = 5 * MINUTE
 
 const receiptCopy = {
   en: {
-    estimate: ['Your signed estimate', 'Open the estimate to view and download your signed copy.'],
-    change_order: ['Your signed change order', 'Open the change order to view and download your signed copy.'],
+    estimate: ['Your signed estimate', 'View and download your signed estimate'],
+    change_order: ['Your signed change order', 'View and download your signed change order'],
+    recovery: 'Save a copy for your records. If the link expires or you can no longer open it, contact your contractor using your usual contact method to request a copy.',
   },
   pt: {
-    estimate: ['Seu orçamento assinado', 'Abra o orçamento para ver e baixar sua cópia assinada.'],
-    change_order: ['Sua ordem de alteração assinada', 'Abra a ordem de alteração para ver e baixar sua cópia assinada.'],
+    estimate: ['Seu orçamento assinado', 'Veja e baixe seu orçamento assinado'],
+    change_order: ['Sua ordem de alteração assinada', 'Veja e baixe sua ordem de alteração assinada'],
+    recovery: 'Guarde uma cópia. Se o link expirar ou você não conseguir mais abri-lo, solicite uma cópia à empresa pelo canal de contato que já usa.',
   },
   es: {
-    estimate: ['Tu presupuesto firmado', 'Abre el presupuesto para ver y descargar tu copia firmada.'],
-    change_order: ['Tu orden de cambio firmada', 'Abre la orden de cambio para ver y descargar tu copia firmada.'],
+    estimate: ['Tu presupuesto firmado', 'Consulta y descarga tu presupuesto firmado'],
+    change_order: ['Tu orden de cambio firmada', 'Consulta y descarga tu orden de cambio firmada'],
+    recovery: 'Guarda una copia. Si el enlace caduca o ya no puedes abrirlo, solicita una copia a la empresa por tu canal de contacto habitual.',
   },
 } as const
 
@@ -148,6 +152,27 @@ export async function deliverSignatureReceipt(id: string): Promise<DeliveryOutco
   if (error) throw new Error('Unable to load a signature receipt')
   if (!data) return 'busy'
   const receipt = data as ReceiptRow
+  const expiresAt = Date.parse(receipt.created_at) + MAX_AGE
+
+  if (receipt.attempts >= MAX_ATTEMPTS || now >= expiresAt) {
+    const { data: closed, error: closeError } = await supabase
+      .from(RECEIPT_TABLE)
+      .update({
+        state: 'failed',
+        finished_at: dueAt,
+        last_issue: 'retry_window_closed',
+        recipient_sha256: null,
+        share_token_sha256: null,
+      })
+      .eq('id', id)
+      .eq('state', 'pending')
+      .eq('attempts', receipt.attempts)
+      .lte('available_at', dueAt)
+      .select('id')
+      .maybeSingle()
+    if (closeError) throw new Error('Unable to close a signature receipt delivery window')
+    return closed ? 'failed' : 'busy'
+  }
 
   const attempt = receipt.attempts + 1
   const { data: claim, error: claimError } = await supabase
@@ -169,7 +194,7 @@ export async function deliverSignatureReceipt(id: string): Promise<DeliveryOutco
   ): Promise<DeliveryOutcome> => {
     const updated = state === 'deferred'
       ? {
-          available_at: new Date(Date.now() + Math.min(2 ** attempt, 60) * MINUTE).toISOString(),
+          available_at: new Date(Math.min(Date.now() + Math.min(2 ** attempt, 60) * MINUTE, expiresAt)).toISOString(),
           last_issue: issue,
         }
       : {
@@ -189,9 +214,8 @@ export async function deliverSignatureReceipt(id: string): Promise<DeliveryOutco
     return state
   }
 
-  if (attempt > MAX_ATTEMPTS || Date.now() - Date.parse(receipt.created_at) >= MAX_AGE) {
-    return settle('failed', 'retry_window_closed')
-  }
+  const retry = (issue: string) => settle(attempt === MAX_ATTEMPTS || Date.now() >= expiresAt ? 'failed' : 'deferred', issue)
+
   if (!receipt.client_id || !receipt.recipient_sha256 || await assertCompanyWritable(receipt.company_id)) {
     return settle('skipped', 'no_safe_recipient')
   }
@@ -200,27 +224,35 @@ export async function deliverSignatureReceipt(id: string): Promise<DeliveryOutco
   if (!url) return settle('skipped', 'share_link_or_client_changed')
   const gate = await assertSendAllowed(receipt.company_id, receipt.client_id, 'email')
   if (!gate.permit) {
-    return gate.reason === 'suppressed'
-      ? settle('skipped', 'recipient_suppressed')
-      : settle('deferred', 'recipient_gate_unavailable')
+    if (gate.reason === 'suppressed') return settle('skipped', 'recipient_suppressed')
+    if (gate.reason === 'client_not_found' && !gate.retryable) return settle('skipped', 'no_safe_recipient')
+    return retry('recipient_gate_unavailable')
   }
+  if (Date.now() >= expiresAt) return settle('failed', 'retry_window_closed')
 
-  const [subject, message] = receiptCopy[receipt.language][receipt.kind]
+  const copy = receiptCopy[receipt.language]
+  const [subject, linkLabel] = copy[receipt.kind]
   const result = await sendCustomerMessage({
     permit: gate.permit,
     companyId: receipt.company_id,
     clientId: receipt.client_id,
     businessName: receipt.business_name.replace(/[<>\r\n]/g, ' ').trim().slice(0, 120),
     triggerSource: 'signature-receipt',
-    freeform: { subject, body: `<p>${message}</p><p>${url}</p>` },
+    freeform: {
+      subject,
+      body: `<p><a href="${escapeHtmlValue(url)}">${escapeHtmlValue(linkLabel)}</a></p><p>${escapeHtmlValue(copy.recovery)}</p>`,
+      text: `${linkLabel}: ${url}\n\n${copy.recovery}`,
+    },
     emailDelivery: {
       recipientSha256: receipt.recipient_sha256,
       idempotencyKey: `signature-receipt/${receipt.id}`,
     },
   })
-  if (result.ok) return settle('sent', null, result.providerMessageId ?? null)
+  if (result.ok && result.providerMessageId?.trim()) return settle('sent', null, result.providerMessageId)
   if (result.error === 'receipt_recipient_changed' || result.error === 'no_recipient_email') {
     return settle('skipped', 'no_safe_recipient')
   }
-  return settle(attempt === MAX_ATTEMPTS ? 'failed' : 'deferred', 'email_delivery_failed')
+  if (result.ok || result.error === 'provider_acceptance_unverified') return retry('provider_acceptance_unverified')
+  if (result.error === 'contact_read_failed') return retry('contact_read_failed')
+  return retry('email_delivery_failed')
 }

@@ -384,6 +384,7 @@ export function SignaturePad({
           >
             <canvas
               ref={canvasRef}
+              data-no-drawer-drag=""
               // Displayed size is CSS-only (the effect above sizes the bitmap to
               // match). h-40 = 160px: comfortable for a finger on phones and
               // still >= 140px on desktop.

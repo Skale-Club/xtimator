@@ -12,6 +12,8 @@ const norm = (v: string | null | undefined) => (v ?? '').trim().toLowerCase()
 /**
  * True when the latest signature row of this document was made by the same signer: same
  * name, and the same email when both the stored row and the request carry one.
+ * When signatureData is supplied, also require the exact recorded signature
+ * and the same email presence.
  */
 export async function isSameSignerRetry(
   supabase: Pick<SupabaseClient, 'from'>,
@@ -19,18 +21,22 @@ export async function isSameSignerRetry(
   documentId: string,
   signerName: string,
   signerEmail: string | null,
+  signatureData?: string,
 ): Promise<boolean> {
   try {
     const fk = table === 'estimate_signatures' ? 'estimate_id' : 'change_order_id'
     const { data, error } = await supabase
       .from(table)
-      .select('signer_name, signer_email')
+      .select('signer_name, signer_email, signature_data')
       .eq(fk, documentId)
       .order('signed_at', { ascending: false })
       .limit(1)
     if (error || !data || data.length === 0) return false
-    const row = data[0] as { signer_name: string | null; signer_email: string | null }
+    const row = data[0] as { signer_name: string | null; signer_email: string | null; signature_data?: string }
     if (norm(row.signer_name) !== norm(signerName)) return false
+    if (signatureData !== undefined) {
+      return row.signature_data === signatureData && norm(row.signer_email) === norm(signerEmail)
+    }
     if (row.signer_email && signerEmail && norm(row.signer_email) !== norm(signerEmail)) return false
     return true
   } catch {

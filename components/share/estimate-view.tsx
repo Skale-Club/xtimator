@@ -2,7 +2,7 @@
 
 
 import { LocalizedError } from '@/components/i18n/localized-error'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import dynamic from 'next/dynamic'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -26,12 +26,15 @@ import type { ComponentType } from 'react'
 import { FlagUS, FlagBR, FlagES } from '@/components/app-shell/flags'
 import { isSupportedLanguage, LANGUAGE_LABELS, type EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { SignaturePad } from '@/components/share/signature-pad'
+import { SignatureReceiptNotice } from '@/components/share/signature-receipt-notice'
 import { ProposalBar } from '@/components/share/proposal-bar'
 import { ContractSection } from '@/components/share/contract-section'
 import type { ContractSummary } from '@/lib/change-orders/types'
 import { formatDate, formatEstimateNumber } from '@/lib/estimate/document/format'
 import type { DocumentSignature } from '@/lib/estimate/document/model'
+import type { PublicSignatureReceiptStatus } from '@/lib/estimate/public-signature-receipt'
 import { getSigningConsent } from '@/lib/estimate/signing-consent'
+import { isOfferExpired, OFFER_EXPIRY_TIME_ZONE } from '@/lib/estimate/offer-expiry'
 import { useEstimateTracking } from '@/hooks/use-estimate-tracking'
 import type {
   EstimateDocumentData,
@@ -43,6 +46,13 @@ import {
   isEstimateTemplateId,
   DEFAULT_ESTIMATE_TEMPLATE_ID,
 } from '@/lib/estimate/templates/registry'
+
+const ESTIMATE_RELOAD_NOTICE = {
+  updated: { message: 'This estimate was just updated. Review the latest version before signing.', action: 'Load latest version' },
+  unavailable: { message: 'This link is no longer available. Please reload the page.', action: 'Load latest version' },
+  answered: { message: 'This estimate has already been answered.', action: 'Reload page' },
+  locked: { message: 'This estimate is password-protected. Reload the page to unlock it.', action: 'Reload page' },
+} as const
 
 // The public recipient page only ever renders ONE template. Statically
 // importing both shipped the classic editor (2k LOC + @dnd-kit) AND the modern
@@ -99,6 +109,7 @@ interface EstimateViewProps {
   client: ShareEstimateData['client']
   token: string
   alreadyResponded: boolean
+  receiptStatus?: PublicSignatureReceiptStatus | null
   appName: string
   whiteLabelMode?: boolean
   /** "Prepared by" name, resolved server-side with the PDF's rule
@@ -133,6 +144,7 @@ function EstimateViewInner({
   client,
   token,
   alreadyResponded,
+  receiptStatus = null,
   appName,
   whiteLabelMode = false,
   preparedBy = null,
@@ -151,9 +163,33 @@ function EstimateViewInner({
   const [signerEmail, setSignerEmail] = useState('')
   const [signatureData, setSignatureData] = useState<string | null>(null)
   const [committedSignature, setCommittedSignature] = useState<DocumentSignature | null>(null)
+  const [committedReceiptStatus, setCommittedReceiptStatus] = useState<PublicSignatureReceiptStatus | null>(null)
   const [isSubmittingSignature, setIsSubmittingSignature] = useState(false)
-  const [signNotice, setSignNotice] = useState<'updated' | 'superseded' | 'unavailable' | 'refreshing' | null>(null)
+  const [signNotice, setSignNotice] = useState<
+    'updated' | 'superseded' | 'unavailable' | 'refreshing' | 'expired' | 'answered' | 'link-expired' | 'locked' | null
+  >(null)
   const noticeRef = useRef<HTMLDivElement | null>(null)
+  const responseRef = useRef<HTMLDivElement | null>(null)
+  const signatureOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const desktopAcceptRef = useRef<HTMLButtonElement | null>(null)
+  const mobileAcceptRef = useRef<HTMLButtonElement | null>(null)
+  const validUntil = estimate.valid_until ?? null
+  const expiryTimeZone = estimate.valid_until_time_zone ?? OFFER_EXPIRY_TIME_ZONE
+  const [offerExpired, setOfferExpired] = useState(() => isOfferExpired(validUntil, new Date(), expiryTimeZone))
+
+  useEffect(() => {
+    if (!validUntil || responded) return
+    function checkOfferExpiry() {
+      setOfferExpired(isOfferExpired(validUntil, new Date(), expiryTimeZone))
+    }
+    checkOfferExpiry()
+    const timer = window.setInterval(checkOfferExpiry, 30_000)
+    document.addEventListener('visibilitychange', checkOfferExpiry)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', checkOfferExpiry)
+    }
+  }, [validUntil, expiryTimeZone, responded])
 
   useEffect(() => {
     if (signNotice) noticeRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
@@ -178,7 +214,10 @@ function EstimateViewInner({
   // A superseded version (the business issued a newer one) can no longer be
   // answered through its old link; an answered one keeps rendering as before.
   const isSuperseded = estimate.is_current === false
+  // The server still handles submissions from an open sheet after the deadline.
+  // A prior attempt may have committed just before midnight and lost its reply.
   const canRespond = approvalEnabled && !responded && !isSuperseded && signNotice === null
+  const showAccept = canRespond && !offerExpired
   const showSupersededNotice = isSuperseded && !responded
   const brandColor = company.brand_primary_color ?? SYSTEM_COLORS.primary
   // Render-time WCAG adaptation (stored brand color never mutated):
@@ -239,7 +278,7 @@ function EstimateViewInner({
     balance_due: (estimate as { balance_due?: number | null }).balance_due ?? estimate.total,
     currency_code: estimate.currency_code ?? 'USD',
     estimate_date: (estimate as { estimate_date?: string | null }).estimate_date ?? null,
-    valid_until: (estimate as { valid_until?: string | null }).valid_until ?? null,
+    valid_until: validUntil,
     estimate_number: (estimate as { estimate_number?: string | null }).estimate_number ?? null,
     // Phase 162-04 (DOCUX-01) — thread persisted overrides to the classic
     // share renderer so hidden sections stay hidden. Phase 163 will wire the
@@ -344,8 +383,13 @@ function EstimateViewInner({
   const respondedAt = committedSignature?.signedAt ?? estimate.responded_at
   const respondedOn = respondedAt ? formatDate(respondedAt, lang) : null
 
-  function openSignature() {
-    if (!canRespond) return
+  function openSignature(event: MouseEvent<HTMLButtonElement>) {
+    if (!showAccept) return
+    if (isOfferExpired(validUntil, new Date(), expiryTimeZone)) {
+      setSignNotice('expired')
+      return
+    }
+    signatureOpenerRef.current = event.currentTarget
     trackAction('sign_start')
     setSignatureData(null)
     setError(null)
@@ -356,6 +400,8 @@ function EstimateViewInner({
   function resetSignatureSheet() {
     setShowSignaturePad(false)
     setSignatureData(null)
+    setSignerName('')
+    setSignerEmail('')
     setConfirmingDecline(false)
     setError(null)
   }
@@ -372,17 +418,35 @@ function EstimateViewInner({
   // Decline is the only response that goes through respondToEstimate; acceptance
   // always goes through the sign route (handleSignAndAccept).
   async function handleDecline() {
+    if (!canRespond || responding || isSubmittingSignature) return
     setResponding(true)
     setError(null)
-    const result = await respondToEstimate(token, 'declined')
-    if (result.success) {
-      setResponded(true)
-      setResponseValue('declined')
-      resetSignatureSheet()
-    } else {
-      setError(result.error ?? 'Something went wrong')
+    try {
+      const result = await respondToEstimate(token, 'declined')
+      if (result.success) {
+        setResponded(true)
+        setResponseValue('declined')
+        resetSignatureSheet()
+      } else if (result.error === 'This estimate has already been responded to') {
+        setSignNotice('answered')
+        resetSignatureSheet()
+      } else if (result.error === 'A newer version of this estimate exists') {
+        setSignNotice('superseded')
+        resetSignatureSheet()
+      } else if (result.error === 'This estimate link has expired') {
+        setSignNotice('link-expired')
+        resetSignatureSheet()
+      } else if (result.error === 'Please unlock this estimate to continue') {
+        setSignNotice('locked')
+        resetSignatureSheet()
+      } else {
+        setError(result.error ?? 'Something went wrong. Please try again.')
+      }
+    } catch {
+      setError('Something went wrong. Please try again.')
+    } finally {
+      setResponding(false)
     }
-    setResponding(false)
   }
 
   async function handleSignAndAccept() {
@@ -408,18 +472,32 @@ function EstimateViewInner({
         error?: string
         alreadySigned?: boolean
         signature?: DocumentSignature
+        receiptStatus?: PublicSignatureReceiptStatus
       } | null = await res.json().catch(() => null)
       if (!res.ok) {
-        if (res.status === 409) {
-          setSignNotice(body?.error === 'estimate_superseded' ? 'superseded' : 'updated')
+        const code = body?.error
+        if (code === 'offer_expired') {
+          setSignNotice('expired')
+        } else if (code === 'link_expired') {
+          setSignNotice('link-expired')
+        } else if (code === 'link_locked') {
+          setSignNotice('locked')
+        } else if (res.status === 409) {
+          setSignNotice(code === 'estimate_superseded'
+            ? 'superseded'
+            : code === 'estimate_already_responded' || code === 'Estimate already responded to'
+              ? 'answered'
+              : 'updated')
         } else if (res.status === 404 || res.status === 410 || res.status === 403) {
           setSignNotice('unavailable')
         } else {
           setError(res.status === 429
             ? 'Too many attempts. Please wait before trying again.'
-            : body?.error === 'Invalid signer email'
+            : code === 'Invalid signer email'
               ? 'Please enter a valid email address'
-              : 'Something went wrong. Please try again.')
+              : code === 'estimate_attachments_unavailable'
+                ? 'The estimate photos are temporarily unavailable. Please try again.'
+                : 'Something went wrong. Please try again.')
           return
         }
         resetSignatureSheet()
@@ -435,6 +513,7 @@ function EstimateViewInner({
         return
       }
       setCommittedSignature(signature)
+      setCommittedReceiptStatus(body?.receiptStatus ?? null)
       setResponded(true)
       setResponseValue('accepted')
     } catch {
@@ -444,9 +523,20 @@ function EstimateViewInner({
     }
   }
 
-  const showMobileAcceptBar = canRespond && !showSignaturePad
+  const showMobileAcceptBar = showAccept && !showSignaturePad
   const isAccepted = responseValue === 'accepted'
-  const reloadableNotice = signNotice === 'updated' || signNotice === 'unavailable'
+  const reloadableNotice = signNotice === 'updated' || signNotice === 'unavailable' || signNotice === 'answered' || signNotice === 'locked'
+    ? ESTIMATE_RELOAD_NOTICE[signNotice]
+    : null
+  const showExpiredNotice = !responded && !isSuperseded &&
+    (signNotice === 'expired' || (signNotice === null && offerExpired))
+  const offerDeadlineText = validUntil && t('This offer is valid through {date} ({timeZone}).')
+    .replace('{date}', formatDate(validUntil, lang))
+    .replace('{timeZone}', expiryTimeZone)
+  const contactHref = company.email ? `mailto:${company.email}` : company.phone ? `tel:${company.phone}` : null
+  const attachmentEvidence = estimate.signatureAttachmentEvidence
+  const showSignedPdf = responded && isAccepted && documentData.signature &&
+    (committedSignature || estimate.hasSignedSnapshot) && attachmentEvidence !== 'unavailable'
 
   return (
     <div
@@ -475,8 +565,9 @@ function EstimateViewInner({
         estimateDate={estimateDate}
         total={total}
         brandText={brandText}
-        showAccept={canRespond}
+        showAccept={showAccept}
         onAccept={openSignature}
+        acceptRef={desktopAcceptRef}
         trailing={
           estimate.language && estimate.language !== 'en' ? (
             <span className="hidden sm:block">
@@ -491,14 +582,13 @@ function EstimateViewInner({
           <div
             ref={noticeRef}
             role="alert"
-            data-testid={signNotice === 'updated' ? 'estimate-updated-notice' : 'estimate-unavailable-notice'}
+            tabIndex={-1}
+            data-testid={`estimate-${signNotice}-notice`}
             className="mx-auto flex max-w-4xl flex-col items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900 sm:flex-row sm:justify-between sm:text-left"
           >
-            <p>{signNotice === 'updated'
-              ? t('This estimate was just updated. Review the latest version before signing.')
-              : t('This link is no longer available. Please reload the page.')}</p>
+            <p>{t(reloadableNotice.message)}</p>
             <Button size="sm" onClick={() => window.location.reload()}>
-              {t('Load latest version')}
+              {t(reloadableNotice.action)}
             </Button>
           </div>
         )}
@@ -506,6 +596,7 @@ function EstimateViewInner({
           <div
             ref={noticeRef}
             role="alert"
+            tabIndex={-1}
             data-testid="estimate-superseded-notice"
             className="mx-auto max-w-4xl rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900"
           >
@@ -514,6 +605,27 @@ function EstimateViewInner({
               company.name
             )}
           </div>
+        )}
+        {(showExpiredNotice || signNotice === 'link-expired') && (
+          <div
+            ref={noticeRef}
+            role="alert"
+            tabIndex={-1}
+            data-testid={signNotice === 'link-expired' ? 'estimate-link-expired-notice' : 'estimate-offer-expired-notice'}
+            className="mx-auto flex max-w-4xl flex-col items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900 sm:flex-row sm:justify-between sm:text-left"
+          >
+            <p>{t(signNotice === 'link-expired'
+              ? 'This estimate link has expired. Contact {company} for a new link.'
+              : 'This offer has expired. Contact {company} for a revised estimate.').replace('{company}', company.name)}</p>
+            {contactHref && (
+              <Button asChild variant="outline" size="sm">
+                <a href={contactHref}>{t('Contact')}</a>
+              </Button>
+            )}
+          </div>
+        )}
+        {showAccept && offerDeadlineText && (
+          <p className="px-4 text-center text-sm text-muted-foreground">{offerDeadlineText}</p>
         )}
 
         {/* Document body — registry-resolved templateId selects Classic vs Modern.
@@ -567,6 +679,9 @@ function EstimateViewInner({
             inside the app. Never a card with buttons. */}
         {responded && (
           <div
+            ref={responseRef}
+            role="status"
+            tabIndex={-1}
             data-testid="response-status"
             className={
               approvalEnabled
@@ -596,15 +711,37 @@ function EstimateViewInner({
           </div>
         )}
 
-        {responded && isAccepted && documentData.signature && (committedSignature || estimate.hasSignedSnapshot) && (
-          <div className="flex justify-center">
+        {responded && isAccepted && attachmentEvidence === 'historical_unavailable' && (
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            {t('Historical photo evidence is unavailable for this signed estimate.')}
+          </p>
+        )}
+        {responded && isAccepted && attachmentEvidence === 'unavailable' && (
+          <div role="alert" className="space-y-2 text-center text-sm text-muted-foreground">
+            <p>{t('The signed copy is temporarily unavailable. Reload the page or contact {company}.').replace('{company}', company.name)}</p>
+            <Button size="sm" variant="outline" onClick={() => window.location.reload()}>{t('Reload page')}</Button>
+            {contactHref && (
+              <Button asChild size="sm" variant="link">
+                <a href={contactHref}>{t('Contact')}</a>
+              </Button>
+            )}
+          </div>
+        )}
+        {showSignedPdf && (
+          <div className="flex flex-col items-center gap-2 text-center">
             <Button asChild variant="outline">
               <a href={`/api/estimates/${estimate.id}/pdf?token=${encodeURIComponent(token)}`}>
                 <Download className="h-4 w-4" aria-hidden />
                 {t('Download PDF')}
               </a>
             </Button>
+            <p className="text-sm text-muted-foreground">
+              {t('Save a copy for your records. If this link expires, contact {company} for a copy.').replace('{company}', company.name)}
+            </p>
           </div>
+        )}
+        {responded && isAccepted && documentData.signature && (
+          <SignatureReceiptNotice status={receiptStatus ?? committedReceiptStatus} className="text-center text-sm text-muted-foreground" />
         )}
 
         {/* Phase 94 — issued-invoice pay links. Open invoices get a "Pay" button to
@@ -699,6 +836,7 @@ function EstimateViewInner({
               phones keep the footer actions closer to the fold. */}
           <BottomSheetContent
             data-theme="light"
+            lang={lang === 'pt' ? 'pt-BR' : lang}
             desktopClassName="sm:max-w-xl"
             className="text-foreground"
             // Focus the dialog itself, not the name field: auto-focusing the field
@@ -707,6 +845,18 @@ function EstimateViewInner({
             onOpenAutoFocus={(e) => {
               e.preventDefault()
               ;(e.currentTarget as HTMLElement | null)?.focus()
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              const candidates = [
+                responseRef.current, noticeRef.current, signatureOpenerRef.current,
+                mobileAcceptRef.current, desktopAcceptRef.current,
+              ]
+              for (const candidate of candidates) {
+                if (!candidate?.isConnected) continue
+                candidate.focus()
+                if (document.activeElement === candidate) break
+              }
             }}
           >
             <DialogHeader
@@ -732,6 +882,7 @@ function EstimateViewInner({
               brandColor={brandColor}
             />
             {error && <p role="alert" className="text-sm text-red-600"><LocalizedError message={error} /></p>}
+            {offerDeadlineText && <p className="text-xs text-muted-foreground">{offerDeadlineText}</p>}
             <p className="text-xs text-muted-foreground">
               {consent.statement}
             </p>
@@ -819,6 +970,7 @@ function EstimateViewInner({
             </p>
           </div>
           <Button
+            ref={mobileAcceptRef}
             size="lg"
             className="shrink-0 whitespace-nowrap bg-green-700 text-white hover:bg-green-800"
             onClick={openSignature}

@@ -17,6 +17,9 @@ import { resolveDigitalSignature } from '@/lib/features/company-features'
 import { computeContentFingerprint } from '@/lib/estimate/content-fingerprint'
 import { buildSigningIdentity, loadSigningPreparedBy, SIGNING_PROJECT_COLUMNS } from '@/lib/estimate/signing-identity'
 import type { SnapshotSourceEstimate, SnapshotSourceSection } from '@/lib/estimate/signed-snapshot'
+import { loadArchivedEstimatePhotos, loadReviewPhotos, readReviewedPhotos } from '@/lib/estimate/signed-attachments'
+import type { SignedEstimateAttachment } from '@/lib/estimate/signed-attachment-types'
+import { isOfferExpired } from '@/lib/estimate/offer-expiry'
 
 type PublicCompanyRow = {
   digital_signature_allowed?: boolean | null
@@ -106,6 +109,7 @@ export interface ShareEstimateData {
     signedAt: string | null
     signatureImageDataUrl: string | null
     hasSignedSnapshot?: boolean
+    signatureAttachmentEvidence?: 'historical_unavailable' | 'unavailable'
     /**
      * Fingerprint of the content a signature would freeze, including party
      * identity, computed from the same rows this page renders. The client
@@ -136,6 +140,54 @@ export interface ShareEstimateData {
    * owner_name. Only this single display string crosses to the browser.
    */
   preparedBy: string | null
+}
+
+async function loadShareEstimatePhotos(
+  supabase: ReturnType<typeof requireServiceClient>,
+  estimate: Estimate,
+  signature: Awaited<ReturnType<typeof loadLatestSignedSnapshot>>,
+  approvalEnabled: boolean,
+  token: string,
+) {
+  const storage = serverStorage(supabase)
+  const signed = signature?.signed_content
+  if (signed?.version === 4) {
+    try {
+      const photos = await loadArchivedEstimatePhotos(storage, estimate, signed)
+      return { photos, manifest: undefined, publicPhotos: photos.map((photo) => ({
+        id: photo.id, storage_path: photo.storage_path, caption: photo.caption, url: photo.url,
+      })), evidenceIssue: undefined }
+    } catch {
+      return { photos: [], manifest: undefined, publicPhotos: [], evidenceIssue: 'unavailable' as const }
+    }
+  }
+
+  const inReview = approvalEnabled && !signature && estimate.is_current !== false && !estimate.client_response &&
+    !isOfferExpired(estimate.valid_until, new Date(), estimate.valid_until_time_zone)
+  if (inReview) {
+    const photos = await loadReviewPhotos(supabase, estimate)
+    const reviewed = await readReviewedPhotos(storage, photos)
+    return {
+      photos,
+      manifest: reviewed.map(({ attachment }) => attachment),
+      evidenceIssue: undefined,
+      publicPhotos: reviewed.map(({ photo, attachment }) => {
+        const query = new URLSearchParams({ token, sha256: attachment.sha256 })
+        return {
+          id: photo.id, storage_path: photo.storage_path, caption: photo.caption,
+          url: `/api/estimates/${estimate.id}/attachments/${photo.id}?${query}`,
+        }
+      }),
+    }
+  }
+
+  const photos = await getEstimatePhotos(supabase, estimate.id)
+  const manifest: SignedEstimateAttachment[] | undefined = signature ? undefined : []
+  const publicPhotos = await Promise.all(photos.map(async (photo) => ({
+    id: photo.id, storage_path: photo.storage_path, caption: photo.caption,
+    url: await storage.getSignedUrl('photos', photo.storage_path, 3600),
+  })))
+  return { photos, manifest, publicPhotos, evidenceIssue: signature ? 'historical_unavailable' as const : undefined }
 }
 
 export async function getEstimateByShareToken(
@@ -190,23 +242,6 @@ export async function getEstimateByShareToken(
     })
   )
 
-  // Attached photos for this estimate version, with signed URLs resolved
-  // server-side (this requireServiceClient() instance bypasses RLS, so it
-  // always succeeds regardless of anon/RLS status; anon visitors have no
-  // session to resolve their own signed URLs with).
-  const attachedPhotosRaw = await getEstimatePhotos(supabase, estimate.id)
-  // Phase 188 (PROV-01): server-wide provider selection; Supabase mode keeps
-  // this caller-supplied client and its RLS scoping.
-  const storage = serverStorage(supabase)
-  const attachedPhotos = await Promise.all(
-    attachedPhotosRaw.map(async (photo) => ({
-      id: photo.id,
-      storage_path: photo.storage_path,
-      caption: photo.caption,
-      url: await storage.getSignedUrl('photos', photo.storage_path, 3600),
-    }))
-  )
-
   // TRUST-01: once a signature with a non-null snapshot exists, REPLACE the
   // enumerated rendered-content field set with the frozen snapshot — never
   // merge. Legacy signatures (signed_content IS NULL) fall through
@@ -225,15 +260,6 @@ export async function getEstimateByShareToken(
   const signerName = signedSnapshotRow?.signer_name ?? null
   const signedAt = signedSnapshotRow ? signedSnapshotRow.signed_at : null
   const signatureImageDataUrl = signedSnapshotRow?.signature_data ?? null
-
-  const estimateWithSections: EstimateWithSections = applySignedSnapshot(
-    {
-      ...estimate,
-      sections: sectionsWithItems,
-      attachedPhotos: attachedPhotosRaw,
-    },
-    signedContent
-  )
 
   // Fetch project + client
   const { data: projectData, error: projectError } = await supabase
@@ -259,6 +285,13 @@ export async function getEstimateByShareToken(
   if (companyError) throw new Error('Could not load the estimate contractor', { cause: companyError })
   if (!companyData) return null
 
+  const { photos, publicPhotos: attachedPhotos, manifest, evidenceIssue } = await loadShareEstimatePhotos(
+    supabase, estimate, signedSnapshotRow, resolveDigitalSignature(companyData).active, token,
+  )
+  const estimateWithSections: EstimateWithSections = applySignedSnapshot(
+    { ...estimate, sections: sectionsWithItems, attachedPhotos: photos }, signedContent,
+  )
+
   const identity = signedContent?.identity ?? buildSigningIdentity(
     companyData,
     projectData,
@@ -275,6 +308,7 @@ export async function getEstimateByShareToken(
         sectionsWithItems as unknown as SnapshotSourceSection[],
         companyData,
         identity,
+        manifest,
       )
 
   // TRUST-01 v2 (security-hardening S1): a v2 signed snapshot freezes the
@@ -355,6 +389,7 @@ export async function getEstimateByShareToken(
       signedAt,
       signatureImageDataUrl,
       hasSignedSnapshot: !!signedContent,
+      ...(evidenceIssue ? { signatureAttachmentEvidence: evidenceIssue } : {}),
       contentFingerprint,
     },
     client: identity.client ? { ...identity.client, id: identity.client.id ?? '' } : null,
@@ -452,19 +487,6 @@ export async function getEstimateByPublicToken(
     })
   )
 
-  const attachedPhotosRaw = await getEstimatePhotos(supabase, estimate.id)
-  // Phase 188 (PROV-01): server-wide provider selection; Supabase mode keeps
-  // this caller-supplied client and its RLS scoping.
-  const storage = serverStorage(supabase)
-  const attachedPhotos = await Promise.all(
-    attachedPhotosRaw.map(async (photo) => ({
-      id: photo.id,
-      storage_path: photo.storage_path,
-      caption: photo.caption,
-      url: await storage.getSignedUrl('photos', photo.storage_path, 3600),
-    }))
-  )
-
   // TRUST-01: same REPLACE-not-merge overlay as getEstimateByShareToken —
   // see that function's comment for the full rationale.
   const signedSnapshotRow = await loadLatestSignedSnapshot(supabase, estimate.id)
@@ -474,15 +496,6 @@ export async function getEstimateByPublicToken(
   const signerName = signedSnapshotRow?.signer_name ?? null
   const signedAt = signedSnapshotRow ? signedSnapshotRow.signed_at : null
   const signatureImageDataUrl = signedSnapshotRow?.signature_data ?? null
-
-  const estimateWithSections: EstimateWithSections = applySignedSnapshot(
-    {
-      ...estimate,
-      sections: sectionsWithItems,
-      attachedPhotos: attachedPhotosRaw,
-    },
-    signedContent
-  )
 
   const { data: projectData, error: projectError } = await supabase
     .from('projects')
@@ -504,6 +517,13 @@ export async function getEstimateByPublicToken(
   if (companyError) throw new Error('Could not load the estimate contractor', { cause: companyError })
   if (!companyData) return null
 
+  const { photos, publicPhotos: attachedPhotos, manifest, evidenceIssue } = await loadShareEstimatePhotos(
+    supabase, estimate, signedSnapshotRow, resolveDigitalSignature(companyData).active, realShareToken,
+  )
+  const estimateWithSections: EstimateWithSections = applySignedSnapshot(
+    { ...estimate, sections: sectionsWithItems, attachedPhotos: photos }, signedContent,
+  )
+
   const identity = signedContent?.identity ?? buildSigningIdentity(
     companyData,
     projectData,
@@ -520,6 +540,7 @@ export async function getEstimateByPublicToken(
         sectionsWithItems as unknown as SnapshotSourceSection[],
         companyData,
         identity,
+        manifest,
       )
 
   // TRUST-01 v2 (security-hardening S1) — same overlay as
@@ -584,6 +605,7 @@ export async function getEstimateByPublicToken(
       signedAt,
       signatureImageDataUrl,
       hasSignedSnapshot: !!signedContent,
+      ...(evidenceIssue ? { signatureAttachmentEvidence: evidenceIssue } : {}),
       contentFingerprint,
     },
     client: identity.client ? { ...identity.client, id: identity.client.id ?? '' } : null,

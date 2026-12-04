@@ -95,6 +95,7 @@ import { inngest } from '@/lib/inngest/client'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { serverStorage } from '@/lib/storage/server'
 import type { StorageProvider, ListedObject } from '@/lib/storage'
+import { SIGNED_PHOTO_DIRECTORY, sweepUnpinnedEstimatePhotoArchives } from '@/lib/estimate/signed-attachments'
 
 type ServiceClientLike = ReturnType<typeof requireServiceClient>
 
@@ -157,7 +158,7 @@ const BUCKET_CONFIGS: BucketConfig[] = [
     bucket: 'photos',
     // Price-book item images live here with NO photos row at all —
     // see lib/actions/price-book.ts:190-202, :254-266.
-    protectedPrefixes: ['price-book'],
+    protectedPrefixes: ['price-book', SIGNED_PHOTO_DIRECTORY],
     isReferenced: photosReference,
   },
 ]
@@ -305,6 +306,10 @@ export const storageOrphanCleanupJob = inngest.createFunction(
     triggers: [{ cron: '45 4 * * *' }],
   },
   async ({ step }) => {
+    await step.run('sweep-unpinned-signature-archives', async () => {
+      const svc = requireServiceClient()
+      return sweepUnpinnedEstimatePhotoArchives(svc, serverStorage(svc))
+    })
     return step.run('sweep-storage-orphans', async () => {
       const svc = requireServiceClient()
       // Phase 188 (PROV-01): server-wide provider selection — see the

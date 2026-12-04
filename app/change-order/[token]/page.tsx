@@ -11,6 +11,7 @@ import { getBranding } from '@/lib/platform-config'
 import { hexToHslTriplet } from '@/lib/color'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
 import { loadPublicChangeOrder } from './public-data'
+import { readPublicSignatureReceiptStatus } from '@/lib/estimate/public-signature-receipt'
 
 interface ChangeOrderPageProps {
   params: Promise<{ token: string }>
@@ -32,6 +33,11 @@ export default async function ChangeOrderPage({ params }: ChangeOrderPageProps) 
   const { token } = await params
   const data = await loadPublicChangeOrder(token)
   if (!data) notFound()
+
+  const { changeOrder, company } = data
+  const receiptStatus = changeOrder.client_response === 'accepted' && changeOrder.hasSignature
+    ? await readPublicSignatureReceiptStatus({ kind: 'change_order', documentId: changeOrder.id, companyId: company.id })
+    : null
 
   // The owner (or a teammate) previewing their own link is not a client view.
   const ownerPreview = await isOwnerVisit(data.company.id)
@@ -58,6 +64,7 @@ export default async function ChangeOrderPage({ params }: ChangeOrderPageProps) 
           appName={branding.appName}
           whiteLabelMode={isWhiteLabel}
           ownerPreview={ownerPreview}
+          receiptStatus={receiptStatus}
         />
       </main>
     </div>

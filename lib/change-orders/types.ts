@@ -93,6 +93,7 @@ export interface ChangeOrder {
   signature: ChangeOrderSignature | null
   /** Historical totals captured at signing. Legacy signatures did not record them. */
   signedContract?: ChangeOrderSigningContract | null
+  signedEstimate?: { number: string; acceptedAt: string | null }
 }
 
 /** One row of the contract card / client page list. */
@@ -203,6 +204,19 @@ export interface SaveChangeOrderInput {
 }
 
 export type ActionResult<T> = { data: T; error?: undefined } | { data?: undefined; error: string; conflict?: boolean }
+
+export function getChangeOrderContractAmounts(
+  order: Pick<ChangeOrder, 'client_response' | 'hasSignature' | 'signature' | 'signedContract'>,
+  liveTotal: number | null,
+  impact: number,
+  signingContract?: ChangeOrderSigningContract | null,
+) {
+  const signed = order.hasSignature || !!order.signature
+  if (signed) return { before: order.signedContract?.before ?? null, after: order.signedContract?.after ?? null }
+  if (order.client_response) return { before: liveTotal, after: null }
+  if (signingContract) return { before: signingContract.before, after: signingContract.after }
+  return { before: liveTotal, after: liveTotal === null ? null : Math.round((liveTotal + impact) * 100) / 100 }
+}
 
 /** "6.25%" from a fractional rate (0.0625). Trailing zeros dropped. */
 export function formatTaxRatePercent(rate: number): string {

@@ -67,12 +67,16 @@ function fixture() {
   const writes = query(null)
   const documentLookup = query(document)
   const projectLookup = query({ id: 'project-1' })
-  const from = vi.fn()
+  const outbox = vi.fn()
     .mockReturnValueOnce(reads)
     .mockReturnValueOnce(claim)
-    .mockReturnValueOnce(documentLookup)
-    .mockReturnValueOnce(projectLookup)
     .mockReturnValue(writes)
+  const from = vi.fn((table: string) => {
+    if (table === 'estimates' || table === 'change_orders') return documentLookup
+    if (table === 'projects') return projectLookup
+    if (table === 'signature_receipt_outbox') return outbox()
+    throw new Error(`Unexpected receipt query: ${table}`)
+  })
   mocks.requireServiceClient.mockReturnValue({ from })
   return { reads, claim, writes, documentLookup, projectLookup, from }
 }
@@ -168,7 +172,10 @@ describe('signature receipt outbox', () => {
       companyId: scope.companyId,
       clientId: permit.clientId,
       triggerSource: 'signature-receipt',
-      freeform: expect.objectContaining({ body: expect.stringContaining(`https://xtimator.test/estimate/${shareToken}`) }),
+      freeform: expect.objectContaining({
+        body: expect.stringContaining(`<a href="https://xtimator.test/estimate/${shareToken}">View and download your signed estimate</a>`),
+        text: expect.stringContaining(`https://xtimator.test/estimate/${shareToken}`),
+      }),
       emailDelivery: { recipientSha256: receipt.recipient_sha256, idempotencyKey: 'signature-receipt/receipt-1' },
     }))
     expect(writes.update).toHaveBeenCalledWith(expect.objectContaining({
@@ -180,13 +187,8 @@ describe('signature receipt outbox', () => {
   })
 
   it('skips a rotated link before checking consent or sending', async () => {
-    const { documentLookup, from, writes } = fixture()
+    const { documentLookup, writes } = fixture()
     documentLookup.maybeSingle.mockResolvedValue({ data: { ...document, share_token: 'rotated-token' } })
-    from.mockReset()
-      .mockReturnValueOnce(query(receipt))
-      .mockReturnValueOnce(query({ id }))
-      .mockReturnValueOnce(documentLookup)
-      .mockReturnValue(writes)
 
     expect(await deliverSignatureReceipt(id)).toBe('skipped')
     expect(mocks.assertSendAllowed).not.toHaveBeenCalled()
@@ -196,7 +198,13 @@ describe('signature receipt outbox', () => {
 
   it('defers a failed send and reuses the same provider key on the next attempt', async () => {
     const first = fixture()
-    mocks.sendCustomerMessage.mockResolvedValueOnce({ ok: false, error: 'network_error' })
+    const accepted = new Map<string, string>()
+    mocks.sendCustomerMessage.mockImplementation(async ({ emailDelivery }) => {
+      const idempotencyKey = emailDelivery.idempotencyKey
+      if (accepted.has(idempotencyKey)) return { ok: true, providerMessageId: accepted.get(idempotencyKey) }
+      accepted.set(idempotencyKey, 'provider-accepted-before-response-was-lost')
+      return { ok: false, error: 'network_error' }
+    })
 
     expect(await deliverSignatureReceipt(id)).toBe('deferred')
     expect(first.writes.update).toHaveBeenCalledWith({
@@ -204,12 +212,85 @@ describe('signature receipt outbox', () => {
       last_issue: 'email_delivery_failed',
     })
 
-    vi.setSystemTime(new Date('2026-11-24T00:02:01Z'))
+    vi.setSystemTime(new Date('2026-11-24T00:06:01Z'))
     const second = fixture()
     second.reads.maybeSingle.mockResolvedValue({ data: { ...receipt, attempts: 1 }, error: null })
     expect(await deliverSignatureReceipt(id)).toBe('sent')
-    expect(mocks.sendCustomerMessage.mock.calls[0][0].emailDelivery.idempotencyKey).toBe(
-      mocks.sendCustomerMessage.mock.calls[1][0].emailDelivery.idempotencyKey,
-    )
+    expect(mocks.sendCustomerMessage).toHaveBeenCalledTimes(2)
+    expect(mocks.sendCustomerMessage.mock.calls[0][0]).toEqual(mocks.sendCustomerMessage.mock.calls[1][0])
+    expect(accepted.size).toBe(1)
+    expect(second.writes.update).toHaveBeenCalledWith(expect.objectContaining({
+      state: 'sent', provider_message_id: 'provider-accepted-before-response-was-lost',
+    }))
+
+    const replay = fixture()
+    replay.reads.maybeSingle.mockResolvedValue({ data: null, error: null })
+    expect(await deliverSignatureReceipt(id)).toBe('busy')
+    expect(replay.reads.eq).toHaveBeenCalledWith('state', 'pending')
+    expect(mocks.sendCustomerMessage).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [{ ok: true }, 'provider_acceptance_unverified'],
+    [{ ok: true, providerMessageId: '   ' }, 'provider_acceptance_unverified'],
+    [{ ok: false, error: 'contact_read_failed' }, 'contact_read_failed'],
+  ])('reschedules %j without recording a provider acceptance', async (result, issue) => {
+    const { writes } = fixture()
+    mocks.sendCustomerMessage.mockResolvedValueOnce(result)
+
+    expect(await deliverSignatureReceipt(id)).toBe('deferred')
+    expect(writes.update).toHaveBeenCalledWith({
+      available_at: '2026-11-24T00:02:00.000Z', last_issue: issue,
+    })
+  })
+
+  it.each([
+    [{ allowed: false, reason: 'client_not_found', retryable: true }, 'deferred', 'recipient_gate_unavailable'],
+    [{ allowed: false, reason: 'client_not_found' }, 'skipped', 'no_safe_recipient'],
+    [{ allowed: false, reason: 'suppressed' }, 'skipped', 'recipient_suppressed'],
+  ])('classifies recipient gate result %j', async (gate, outcome, issue) => {
+    const { writes } = fixture()
+    mocks.assertSendAllowed.mockResolvedValueOnce(gate)
+
+    expect(await deliverSignatureReceipt(id)).toBe(outcome)
+    expect(writes.update).toHaveBeenCalledWith(expect.objectContaining({ last_issue: issue }))
+    expect(mocks.sendCustomerMessage).not.toHaveBeenCalled()
+  })
+
+  it.each(['no_recipient_email', 'receipt_recipient_changed'])('skips permanently for %s', async (error) => {
+    const { writes } = fixture()
+    mocks.sendCustomerMessage.mockResolvedValueOnce({ ok: false, error })
+
+    expect(await deliverSignatureReceipt(id)).toBe('skipped')
+    expect(writes.update).toHaveBeenCalledWith(expect.objectContaining({ state: 'skipped', last_issue: 'no_safe_recipient' }))
+  })
+
+  it('checks the estimate share deadline before dispatch', async () => {
+    const { documentLookup, writes } = fixture()
+    documentLookup.maybeSingle.mockResolvedValue({ data: { ...document, share_expires_at: '2026-11-23T23:59:59Z' } })
+
+    expect(await deliverSignatureReceipt(id)).toBe('skipped')
+    expect(writes.update).toHaveBeenCalledWith(expect.objectContaining({ last_issue: 'share_link_or_client_changed' }))
+    expect(mocks.sendCustomerMessage).not.toHaveBeenCalled()
+  })
+
+  it.each([{ attempts: 8 }, { created_at: '2026-11-23T12:00:00Z' }])('closes a due receipt without another claim at the retry ceiling %j', async (changes) => {
+    const { reads, claim, from } = fixture()
+    reads.maybeSingle.mockResolvedValue({ data: { ...receipt, ...changes }, error: null })
+
+    expect(await deliverSignatureReceipt(id)).toBe('failed')
+    expect(claim.update).toHaveBeenCalledWith(expect.objectContaining({ state: 'failed', last_issue: 'retry_window_closed' }))
+    expect(claim.update.mock.calls[0][0]).not.toHaveProperty('attempts')
+    expect(from).toHaveBeenCalledTimes(2)
+    expect(mocks.sendCustomerMessage).not.toHaveBeenCalled()
+  })
+
+  it('finishes a transient error on the eighth attempt', async () => {
+    const { reads, writes } = fixture()
+    reads.maybeSingle.mockResolvedValue({ data: { ...receipt, attempts: 7 }, error: null })
+    mocks.sendCustomerMessage.mockResolvedValueOnce({ ok: false, error: 'contact_read_failed' })
+
+    expect(await deliverSignatureReceipt(id)).toBe('failed')
+    expect(writes.update).toHaveBeenCalledWith(expect.objectContaining({ state: 'failed', last_issue: 'contact_read_failed' }))
   })
 })

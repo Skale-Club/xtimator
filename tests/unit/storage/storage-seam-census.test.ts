@@ -182,6 +182,8 @@ const STORAGE_SEAM_MANIFEST: Row[] = [
   { id: 'lib/actions/price-book.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/actions/recording.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/actions/settings.ts#serverStorage', disposition: 'server-provider' },
+  { id: 'app/api/estimates/[id]/attachments/[photoId]/route.ts#serverStorage', disposition: 'server-provider' },
+  { id: 'app/api/estimates/[id]/sign/route.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/blog/cover-image.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/projects/cover.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/estimate/adapters/whatsapp.ts#getServerStorage', disposition: 'server-provider' },
@@ -202,6 +204,7 @@ const STORAGE_SEAM_MANIFEST: Row[] = [
     disposition: 'server-provider',
   },
   { id: 'lib/pdf/render-estimate-pdf.ts#serverStorage', disposition: 'server-provider' },
+  { id: 'lib/queries/estimate.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/queries/share.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/whatsapp/pdf-delivery.ts#serverStorage', disposition: 'server-provider' },
 

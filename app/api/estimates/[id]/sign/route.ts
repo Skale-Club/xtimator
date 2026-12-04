@@ -8,6 +8,7 @@ import { rateLimit } from '@/lib/ratelimit'
 import { checkShareAccess } from '@/lib/estimates/public-access'
 import { isSameSignerRetry } from '@/lib/estimates/signer-retry'
 import { notifyEstimateResponse } from '@/lib/estimate/notify-response'
+import { isOfferExpired } from '@/lib/estimate/offer-expiry'
 import {
   type SnapshotSourceEstimate,
   type SnapshotSourceSection,
@@ -16,6 +17,8 @@ import {
 import { buildSignableSnapshot, fingerprintSignedContent } from '@/lib/estimate/content-fingerprint'
 import { loadSigningIdentity } from '@/lib/estimate/signing-identity'
 import { committedSigningResult } from '@/lib/estimates/signing-result'
+import { archiveReviewedPhotos, loadReviewPhotos, readReviewedPhotos } from '@/lib/estimate/signed-attachments'
+import { serverStorage } from '@/lib/storage/server'
 
 interface SignRequestBody {
   token: string
@@ -72,6 +75,10 @@ const SIGN_RPC_NOT_FOUND = 'P0006'
 const SIGN_RPC_CONFLICT = 'P0007'
 const SIGN_RPC_ALREADY_RESPONDED = 'P0008'
 const SIGN_RPC_NOT_CURRENT = 'P0009'
+const SIGN_RPC_OFFER_EXPIRED = 'P0024'
+const SIGN_RPC_ATTACHMENTS_CHANGED = 'P0025'
+const SIGN_RPC_ATTACHMENTS_UNAVAILABLE = 'P0026'
+const SIGN_RPC_DISABLED = 'P0027'
 
 // Security-hardening S2 (audit finding a — SSRF + unbounded row size):
 // signatureData used to be stored as ANY string, including an
@@ -233,13 +240,20 @@ export async function POST(
       return NextResponse.json({ error: 'link_locked' }, { status: 403 })
     }
 
-    // Lost-reply retry: already accepted by this same signer => success, not a 409.
-    // Runs before the version checks (a retry after the commit may carry an older version).
-    if (
-      estimate.client_response === 'accepted' &&
-      (await isSameSignerRetry(supabase, 'estimate_signatures', estimate.id, trimmedName, signerEmailValue))
-    ) {
-      return NextResponse.json(await committedSigningResult(supabase, 'estimate', id, estimate.company_id, true))
+    // A repeat submission returns the committed result even after the offer
+    // deadline or a version change, provided the share link still grants access.
+    const recoverCommittedSignature = async () => {
+      const matches = await isSameSignerRetry(
+        supabase, 'estimate_signatures', id, trimmedName, signerEmailValue, signatureData,
+      )
+      return matches
+        ? NextResponse.json(await committedSigningResult(supabase, 'estimate', id, estimate.company_id, true))
+        : null
+    }
+
+    if (estimate.client_response === 'accepted') {
+      const committed = await recoverCommittedSignature()
+      if (committed) return committed
     }
 
     // Demo guard: unchanged in relative position — still runs before the
@@ -271,6 +285,13 @@ export async function POST(
     if (estimate.is_current === false) {
       return NextResponse.json({ error: 'estimate_superseded' }, { status: 409 })
     }
+    if (estimate.client_response) {
+      return NextResponse.json({ error: 'estimate_already_responded' }, { status: 409 })
+    }
+    if (isOfferExpired(estimate.valid_until, new Date(), estimate.valid_until_time_zone)) {
+      return (await recoverCommittedSignature())
+        ?? NextResponse.json({ error: 'offer_expired' }, { status: 410 })
+    }
     if (!sameInstant(contentVersion, estimate.updated_at)) {
       return NextResponse.json({ error: 'estimate_updated' }, { status: 409 })
     }
@@ -299,6 +320,7 @@ export async function POST(
       | { kind: 'load_error' }
       | { kind: 'snapshot_error' }
       | { kind: 'content_changed' }
+      | { kind: 'attachments_unavailable' }
 
     // TRUST-01: load the full render content (sections + items, ordered by
     // sort_order) and build the immutable snapshot from it, THEN call the
@@ -320,6 +342,14 @@ export async function POST(
         return { kind: 'load_error' }
       }
 
+      let reviewed: Awaited<ReturnType<typeof readReviewedPhotos>>
+      try {
+        const photos = await loadReviewPhotos(supabase, estimateRow)
+        reviewed = photos.length ? await readReviewedPhotos(serverStorage(supabase), photos) : []
+      } catch {
+        return { kind: 'attachments_unavailable' }
+      }
+
       let signedContent: SignedContentSnapshot
       try {
         signedContent = buildSignableSnapshot(
@@ -327,6 +357,7 @@ export async function POST(
           sectionsData as unknown as SnapshotSourceSection[],
           companyTerms,
           identity,
+          reviewed.map(({ attachment }) => attachment),
         )
       } catch (snapshotError) {
         console.error('Signature snapshot build error:', snapshotError)
@@ -351,16 +382,24 @@ export async function POST(
       // the hash instead covers a serialization a verifier CAN always
       // reproduce: read `estimate_signatures.signed_content` back, pass it
       // through canonicalJsonStringify the same way, and compare.
-      const snapshotSha256 = fingerprintSignedContent(signedContent)
-
       // The client signs exactly what they saw. The page was rendered with the
       // fingerprint of the snapshot a signature would have frozen at that
       // moment; if the snapshot built from the rows read just now hashes
       // differently, something the client would be agreeing to (a line, a
       // total, the company terms) changed after the page loaded. Nothing is
       // written: the client reloads and reviews the current document.
-      if (snapshotSha256 !== pageFingerprint) {
+      if (fingerprintSignedContent(signedContent) !== pageFingerprint) {
         return { kind: 'content_changed' }
+      }
+
+      if (reviewed.length) {
+        try {
+          signedContent.attachment_archive = await archiveReviewedPhotos(
+            supabase, serverStorage(supabase), estimateRow, reviewed,
+          )
+        } catch {
+          return { kind: 'attachments_unavailable' }
+        }
       }
 
       const { data: rpcData, error: rpcError } = await supabase.rpc('sign_estimate_atomic', {
@@ -374,7 +413,7 @@ export async function POST(
         p_user_agent: userAgent,
         p_signed_content: signedContent,
         p_signed_total: estimateRow.total,
-        p_snapshot_sha256: snapshotSha256,
+        p_snapshot_sha256: fingerprintSignedContent(signedContent),
       })
 
       if (rpcError) {
@@ -400,22 +439,33 @@ export async function POST(
     if (outcome.kind === 'content_changed') {
       return NextResponse.json({ error: 'estimate_updated' }, { status: 409 })
     }
+    if (outcome.kind === 'attachments_unavailable' ||
+        (outcome.kind === 'rpc_error' && outcome.code === SIGN_RPC_ATTACHMENTS_UNAVAILABLE)) {
+      return NextResponse.json({ error: 'estimate_attachments_unavailable' }, { status: 503 })
+    }
     if (outcome.kind === 'rpc_error') {
+      if (outcome.code === SIGN_RPC_DISABLED) {
+        return NextResponse.json({ error: 'Digital signature not enabled' }, { status: 403 })
+      }
+      if (outcome.code === SIGN_RPC_ATTACHMENTS_CHANGED) {
+        return NextResponse.json({ error: 'estimate_updated' }, { status: 409 })
+      }
       if (outcome.code === SIGN_RPC_NOT_FOUND) {
         return NextResponse.json({ error: 'Estimate not found' }, { status: 404 })
       }
       if (outcome.code === SIGN_RPC_ALREADY_RESPONDED) {
-        // Concurrent duplicate of the same signature: also idempotent.
-        if (await isSameSignerRetry(supabase, 'estimate_signatures', id, trimmedName, signerEmailValue)) {
-          return NextResponse.json(await committedSigningResult(supabase, 'estimate', id, estimate.company_id, true))
-        }
-        return NextResponse.json({ error: 'Estimate already responded to' }, { status: 409 })
+        return (await recoverCommittedSignature())
+          ?? NextResponse.json({ error: 'estimate_already_responded' }, { status: 409 })
       }
       if (outcome.code === SIGN_RPC_CONFLICT) {
-        return NextResponse.json({ error: 'estimate_updated' }, { status: 409 })
+        return (await recoverCommittedSignature())
+          ?? NextResponse.json({ error: 'estimate_updated' }, { status: 409 })
       }
       if (outcome.code === SIGN_RPC_NOT_CURRENT) {
         return NextResponse.json({ error: 'estimate_superseded' }, { status: 409 })
+      }
+      if (outcome.code === SIGN_RPC_OFFER_EXPIRED) {
+        return NextResponse.json({ error: 'offer_expired' }, { status: 410 })
       }
       console.error('Sign RPC error:', outcome.code)
       return NextResponse.json({ error: 'Failed to save signature' }, { status: 500 })

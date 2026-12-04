@@ -9,6 +9,7 @@ import Link from 'next/link'
 import { T } from '@/components/i18n/t'
 import { SettingsCard, SettingsHeader } from '@/components/settings/settings-ui'
 import { Button } from '@/components/ui/button'
+import { DocumentationLink } from '@/components/marketing/documentation-link'
 
 export const metadata = { title: 'Account | Settings' }
 
@@ -48,6 +49,7 @@ export default async function AccountTabPage() {
           </Button>
         }
       />
+      <DocumentationLink className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" />
     </div>
   )
 }

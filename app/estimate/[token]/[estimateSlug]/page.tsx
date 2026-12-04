@@ -15,6 +15,7 @@ import { hexToHslTriplet } from '@/lib/color'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
 import { hasPublicEstimateAccess, loadFriendlyEstimate, loadFriendlyEstimateLock, publicEstimateMetadata } from '../public-data'
 import { createTranslator } from '@/lib/i18n/translator'
+import { readPublicSignatureReceiptStatus } from '@/lib/estimate/public-signature-receipt'
 
 interface FriendlySharePageProps {
   // The first URL segment carries the COMPANY SLUG, but the param key is
@@ -93,6 +94,9 @@ export default async function FriendlySharePage({ params }: FriendlySharePagePro
   })
 
   const alreadyResponded = !!data.estimate.client_response
+  const receiptStatus = data.estimate.client_response === 'accepted' && data.estimate.signedAt
+    ? await readPublicSignatureReceiptStatus({ kind: 'estimate', documentId: data.estimate.id, companyId: data.estimate.company_id })
+    : null
   // Change orders + contract total, only for an accepted estimate.
   const { contract, contractLinks } = await loadPublicContract(
     data.estimate.id,
@@ -127,6 +131,7 @@ export default async function FriendlySharePage({ params }: FriendlySharePagePro
           token={data.realShareToken}
           preparedBy={data.preparedBy}
           alreadyResponded={alreadyResponded}
+          receiptStatus={receiptStatus}
           appName={branding.appName}
           whiteLabelMode={isWhiteLabel}
           ownerPreview={ownerPreview}

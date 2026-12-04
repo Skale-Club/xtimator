@@ -12,9 +12,17 @@ import type { CompanySettings } from '@/lib/queries/company'
 import { updateDefaults, updateDeliverySettings, updateEstimateTerms } from '@/lib/actions/settings'
 import { updateDocumentBlocks } from '@/lib/actions/document-blocks'
 import { hasText, parseDocumentBlocks } from '@/lib/estimate/document-blocks'
+import {
+  ESTIMATE_OFFER_TIME_ZONES,
+  isEstimateOfferTimeZone,
+  OFFER_EXPIRY_TIME_ZONE,
+  type EstimateOfferTimeZone,
+} from '@/lib/estimate/offer-expiry'
+import { cn } from '@/lib/utils'
 
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { FIELD_BASE } from '@/components/ui/field-styles'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -37,6 +45,7 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 const schema = z.object({
   defaultTaxRate: z.coerce.number().min(0, 'Must be 0 or more').max(100, 'Must be 100 or less'),
   defaultValidityDays: z.coerce.number().int().min(1, 'Must be at least 1 day'),
+  defaultOfferTimeZone: z.custom<EstimateOfferTimeZone>(isEstimateOfferTimeZone),
   defaultPaymentTerms: z.string().optional().or(z.literal('')),
   defaultWarrantyTerms: z.string().optional().or(z.literal('')),
   estimateTermsEnabled: z.boolean(),
@@ -73,6 +82,7 @@ function initialValues(company: CompanySettings): Values {
     // Shown as a percentage; stored as a 0-1 decimal.
     defaultTaxRate: Number(company.default_tax_rate) * 100,
     defaultValidityDays: company.default_validity_days || 30,
+    defaultOfferTimeZone: company.default_offer_time_zone ?? OFFER_EXPIRY_TIME_ZONE,
     defaultPaymentTerms: company.default_payment_terms || '',
     defaultWarrantyTerms: company.default_warranty_terms || '',
     estimateTermsEnabled: company.estimate_terms_enabled,
@@ -118,6 +128,7 @@ export function EstimateSettingsForm({ company }: { company: CompanySettings }) 
           defaultPaymentTerms: values.defaultPaymentTerms || '',
           defaultWarrantyTerms: values.defaultWarrantyTerms || '',
           defaultValidityDays: values.defaultValidityDays,
+          defaultOfferTimeZone: values.defaultOfferTimeZone,
         }),
         // Delivery touches no document_blocks key, so it can run alongside.
         updateDeliverySettings({
@@ -173,7 +184,7 @@ export function EstimateSettingsForm({ company }: { company: CompanySettings }) 
             title={t('Pricing')}
             description={t('Applied to every new estimate. You can still change them on each one.')}
           >
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               <FormField
                 control={form.control}
                 name="defaultTaxRate"
@@ -204,6 +215,24 @@ export function EstimateSettingsForm({ company }: { company: CompanySettings }) 
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{t('days')}</span>
                     </div>
                     <FormDescription>{t('How long the client has to accept after you create it.')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="defaultOfferTimeZone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Estimate time zone')}</FormLabel>
+                    <FormControl>
+                      <select className={cn('h-10 w-full min-w-0 rounded-[var(--radius-md)] px-3 text-sm', FIELD_BASE)} {...field}>
+                        {Object.entries(ESTIMATE_OFFER_TIME_ZONES).map(([zone, label]) => (
+                          <option key={zone} value={zone}>{t(label)}</option>
+                        ))}
+                      </select>
+                    </FormControl>
+                    <FormDescription>{t('New estimates expire at the end of the day in this time zone.')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

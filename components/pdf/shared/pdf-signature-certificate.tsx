@@ -127,7 +127,10 @@ export function PdfSignatureCertificate({
         >
           {L.certTitle}
         </Text>
-        <Text style={{ fontSize: 9, lineHeight: 1.5, color: theme.secondary, marginBottom: 16 }}>{L.certIntro}</Text>
+        <Text style={{ fontSize: 9, lineHeight: 1.5, color: theme.secondary, marginBottom: 16 }}>
+          {L.certIntro}
+          {evidence.historicalAttachmentsUnverified ? `\n${L.certHistoricalAttachments}` : ''}
+        </Text>
 
         <View
           style={{
@@ -164,9 +167,9 @@ export function PdfSignatureCertificate({
           {row(
             'signature',
             L.certSignature,
-            // eslint-disable-next-line jsx-a11y/alt-text
             // Left-anchored so a signature whose image is not 3.75:1 (older captures)
             // still starts at the value column like every other value.
+            // eslint-disable-next-line jsx-a11y/alt-text
             <Image
               src={evidence.signatureDataUrl}
               style={{ width: 150, height: 40, objectFit: 'contain', objectPositionX: 0, objectPositionY: 0 }}

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { AppIcon } from '@/components/ui/app-icon'
 import { GooglePlayBadge } from '@/components/landing/google-play-badge'
 import { CookieSettingsLink } from '@/components/marketing/cookie-settings-link'
+import { DocumentationLink, documentationUrl } from '@/components/marketing/documentation-link'
 
 interface LandingFooterProps {
   appName: string
@@ -52,6 +53,11 @@ export function LandingFooter({ appName, logoUrl, onOpenAuth, showStoreBadge = t
                 <li>
                   <Link href="/blog" className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Blog"} /></Link>
                 </li>
+                {documentationUrl && (
+                  <li>
+                    <DocumentationLink className="inline-block py-1.5 transition-colors hover:text-white" />
+                  </li>
+                )}
                 <li>
                   <button type="button" onClick={() => onOpenAuth?.('signup')} className="inline-block py-1.5 transition-colors hover:text-white"><T text={"Start"} /></button>
                 </li>

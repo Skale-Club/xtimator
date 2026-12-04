@@ -51,7 +51,7 @@ export interface ChangeOrderChipProps {
 export function ChangeOrderStatusChip({ status, viewCount, respondedAt, onClick }: ChangeOrderChipProps) {
   const { t } = useTranslation()
   if (status === 'draft') return null
-  const date = shortDate(respondedAt)
+  const date = shortDate(respondedAt, t.locale)
   let label: string
   if (status === 'accepted') label = date ? `${t('Approved')} · ${date}` : t('Approved')
   else if (status === 'declined') label = date ? `${t('Declined')} · ${date}` : t('Declined')
@@ -133,8 +133,9 @@ export function ChangeOrderTopBar({
   const accepted = status === 'accepted'
   const declined = status === 'declined'
 
+  const signatureDate = shortDate(signature?.at, t.locale)
   const signedLine = signature
-    ? `${t('Signed by')} ${signature.name}${shortDate(signature.at) ? ` · ${shortDate(signature.at)}` : ''}`
+    ? `${t('Signed by')} ${signature.name}${signatureDate ? ` · ${signatureDate}` : ''}`
     : null
 
   return (
@@ -175,7 +176,7 @@ export function ChangeOrderTopBar({
       <div className={cn('mt-0.5 flex justify-between gap-3 pb-2', CO_GUTTER)}>
         <p className="min-w-0 truncate text-[12.5px] text-muted-foreground">{subtitle}</p>
         <span className="whitespace-nowrap text-[10.5px] font-medium uppercase leading-[1.6] tracking-[0.06em] text-muted-foreground">
-          {t('Change order')}
+          {t('Change order amount')}
         </span>
       </div>
 

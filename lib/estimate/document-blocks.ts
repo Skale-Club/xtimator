@@ -13,6 +13,7 @@
 // untouched by anything in this file.
 
 import type { SectionVisibility } from './presentation-settings'
+import { OFFER_EXPIRY_TIME_ZONE, offerCalendarDate } from './offer-expiry'
 
 /** Optional blocks a company can switch on for new estimates. `sections`
  *  (line items) is core and not configurable. */
@@ -148,28 +149,38 @@ export function initialPresentationSettings(
  * D4: the "Valid until" date (YYYY-MM-DD) for a new estimate =
  * (estimate_date or today) + default_validity_days. Null when the company has
  * no usable validity. Calendar arithmetic is done in UTC so it never drifts by
- * a day with the server's timezone. "Today" is the US Eastern calendar date
- * (the product's audience), not the UTC date: an estimate created at 11 pm ET
- * must not already be a day old.
+ * a day with the server's timezone. "Today" is determined in the issuing
+ * zone, with Eastern Time as the historical default.
  */
-const EASTERN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
-
 /** YYYY-MM-DD of `instant` on the US Eastern calendar. */
 export function easternDate(instant: Date): string {
-  return EASTERN_DATE.format(instant)
+  return offerCalendarDate(instant)
 }
 
 export function computeValidUntil(
   estimateDate: string | null | undefined,
   validityDays: number | null | undefined,
   today: Date = new Date(),
+  timeZone: string = OFFER_EXPIRY_TIME_ZONE,
 ): string | null {
   const days = Number(validityDays)
   if (!Number.isFinite(days) || days <= 0) return null
   const base = typeof estimateDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(estimateDate)
     ? new Date(`${estimateDate.slice(0, 10)}T00:00:00Z`)
-    : new Date(`${easternDate(today)}T00:00:00Z`)
+    : new Date(`${offerCalendarDate(today, timeZone)}T00:00:00Z`)
   if (Number.isNaN(base.getTime())) return null
   base.setUTCDate(base.getUTCDate() + Math.floor(days))
   return base.toISOString().slice(0, 10)
+}
+
+/** Copy the company zone and calculate validity on that zone's calendar. */
+export function newEstimateValidity(
+  days: number | null | undefined,
+  companyTimeZone: string | null | undefined,
+) {
+  const timeZone = companyTimeZone ?? OFFER_EXPIRY_TIME_ZONE
+  return {
+    valid_until: computeValidUntil(null, days, new Date(), timeZone),
+    valid_until_time_zone: timeZone,
+  }
 }

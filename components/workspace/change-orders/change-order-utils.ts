@@ -1,5 +1,7 @@
 import { formatCurrency } from '@/lib/utils/format'
 import { formatDate } from '@/lib/utils/format-date'
+import { DATE_LOCALE } from '@/lib/estimate/document/format'
+import type { EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
 import type { ChangeOrderStatus } from '@/lib/change-orders/types'
 
 /** Typographic minus, used for credits everywhere in the change order UI. */
@@ -13,9 +15,9 @@ export function formatSigned(value: number, currencyCode: string): string {
 }
 
 /** Short status date on the same UTC contract day as public and PDF documents. */
-export function shortDate(iso?: string | null): string {
+export function shortDate(iso?: string | null, language: EstimateLanguage = 'en'): string {
   if (!iso) return ''
-  return formatDate(iso, { month: 'short', day: 'numeric' })
+  return formatDate(iso, { month: 'short', day: 'numeric' }, DATE_LOCALE[language])
 }
 
 /** Where a change order stands. A view proves it was shared, like for estimates. */

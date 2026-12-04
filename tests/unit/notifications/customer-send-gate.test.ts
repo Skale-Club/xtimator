@@ -297,6 +297,29 @@ describe('lib/notifications/customer-send-gate — assertSendAllowed() email cha
     vi.useRealTimers()
   })
 
+  it('distinguishes a failed contact lookup from a completed lookup with no recipient', async () => {
+    const { assertSendAllowed } = await import('@/lib/notifications/customer-send-gate')
+    const { requireServiceClient } = await import('@/lib/supabase/service')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const service = vi.mocked(requireServiceClient)
+    service.mockReturnValueOnce(buildServiceClient(null, CLEAR_COMPANY, {
+      clientError: { message: 'client@example.com lookup failed' },
+    }) as unknown as ReturnType<typeof requireServiceClient>)
+    service.mockReturnValueOnce(buildServiceClient(null, CLEAR_COMPANY) as unknown as ReturnType<typeof requireServiceClient>)
+
+    try {
+      await expect(assertSendAllowed('company-1', 'client-1', 'email')).resolves.toEqual({
+        allowed: false, reason: 'client_not_found', retryable: true,
+      })
+      await expect(assertSendAllowed('company-1', 'client-1', 'email')).resolves.toEqual({
+        allowed: false, reason: 'client_not_found',
+      })
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('client@example.com')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('email: sms_opted_out_at set -> suppressed (suppression still blocks email)', async () => {
     const { assertSendAllowed } = await import('@/lib/notifications/customer-send-gate')
     const { requireServiceClient } = await import('@/lib/supabase/service')

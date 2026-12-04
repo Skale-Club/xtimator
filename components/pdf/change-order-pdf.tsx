@@ -20,7 +20,9 @@ import { formatPhoneForDisplay } from '@/lib/phone/format'
 import { willPdfRenderLogo } from '@/lib/pdf/pdf-image-support'
 import { ESTIMATE_DESIGN_TOKENS } from '@/lib/estimate/document/tokens'
 import { isSupportedLanguage, type EstimateLanguage } from '@/lib/i18n/resolve-estimate-language'
-import { formatChangeOrderNumber, formatTaxRatePercent, type PublicChangeOrderData } from '@/lib/change-orders/types'
+import { formatChangeOrderNumber, formatTaxRatePercent, getChangeOrderContractAmounts, type PublicChangeOrderData } from '@/lib/change-orders/types'
+import { isPlaceholderName } from '@/lib/constants/project'
+import { translateText } from '@/lib/i18n/translator'
 
 interface PdfCopy {
   title: string
@@ -34,9 +36,7 @@ interface PdfCopy {
   unitPrice: string
   total: string
   currentContract: string
-  thisChangeOrder: string
   tax: string
-  newTotal: string
   extraTime: string
   day: string
   days: string
@@ -50,21 +50,21 @@ const COPY: Record<EstimateLanguage, PdfCopy> = {
   en: {
     title: 'CHANGE ORDER', estimate: 'Estimate', project: 'Project', client: 'Client', acceptedOn: 'Estimate accepted on',
     reason: 'Reason for the change', description: 'Description', qty: 'Qty', unitPrice: 'Unit price', total: 'Total',
-    currentContract: 'Current contract', thisChangeOrder: 'This change order', tax: 'Tax', newTotal: 'New total',
+    currentContract: 'Current contract', tax: 'Tax',
     extraTime: 'Extra time', day: 'day', days: 'days', signedBy: 'Approved and signed by', page: 'Page', of: 'of',
     changeOrder: 'Change order',
   },
   pt: {
     title: 'ADITIVO', estimate: 'Orçamento', project: 'Projeto', client: 'Cliente', acceptedOn: 'Orçamento aceito em',
     reason: 'Motivo da alteração', description: 'Descrição', qty: 'Qtd', unitPrice: 'Preço unit.', total: 'Total',
-    currentContract: 'Contrato atual', thisChangeOrder: 'Este aditivo', tax: 'Imposto', newTotal: 'Novo total',
+    currentContract: 'Contrato atual', tax: 'Imposto',
     extraTime: 'Prazo extra', day: 'dia', days: 'dias', signedBy: 'Aprovado e assinado por', page: 'Página', of: 'de',
     changeOrder: 'Aditivo',
   },
   es: {
     title: 'ORDEN DE CAMBIO', estimate: 'Presupuesto', project: 'Proyecto', client: 'Cliente', acceptedOn: 'Presupuesto aceptado el',
     reason: 'Motivo del cambio', description: 'Descripción', qty: 'Cant.', unitPrice: 'Precio unit.', total: 'Total',
-    currentContract: 'Contrato actual', thisChangeOrder: 'Esta orden de cambio', tax: 'Impuesto', newTotal: 'Nuevo total',
+    currentContract: 'Contrato actual', tax: 'Impuesto',
     extraTime: 'Plazo adicional', day: 'día', days: 'días', signedBy: 'Aprobado y firmado por', page: 'Página', of: 'de',
     changeOrder: 'Orden de cambio',
   },
@@ -122,6 +122,7 @@ export default function ChangeOrderPDF({ data, language }: ChangeOrderPdfProps) 
     ? ((language ?? estimate.language) as EstimateLanguage)
     : 'en'
   const L = COPY[lang]
+  const t = (source: string) => translateText(source, lang)
   const currency = changeOrder.currency_code || 'USD'
   const money = (v: number) => formatMoney(v, currency)
   const amountStyle = (v: number) => (v < 0 ? { color: CREDIT_RED } : {})
@@ -131,13 +132,10 @@ export default function ChangeOrderPDF({ data, language }: ChangeOrderPdfProps) 
   const brandOnFill = readableTextColor(brandColor, { largeText: true })
 
   const number = formatChangeOrderNumber(estimate.estimateNumber, changeOrder.number)
-  const countedInSummary = contract.changeOrders.some((r) => r.id === changeOrder.id && r.status === 'accepted')
-  const liveBefore = Math.round((countedInSummary ? contract.contractTotal - changeOrder.total : contract.contractTotal) * 100) / 100
   const hasSignature = Boolean(changeOrder.hasSignature || changeOrder.signature)
-  const documentContract = hasSignature ? changeOrder.signedContract : data.signingContract
-  // Legacy signatures have no historical totals to display.
-  const currentContract = documentContract?.before ?? (hasSignature ? null : liveBefore)
-  const newTotal = documentContract?.after ?? (hasSignature ? null : Math.round((liveBefore + changeOrder.total) * 100) / 100)
+  const { before: currentContract, after: newTotal } = getChangeOrderContractAmounts(
+    changeOrder, contract.contractTotal, changeOrder.total, data.signingContract,
+  )
   const extraDays = changeOrder.extra_days && changeOrder.extra_days > 0 ? changeOrder.extra_days : null
   const contactParts = [
     company.phone ? formatPhoneForDisplay(company.phone) : null,
@@ -167,6 +165,11 @@ export default function ChangeOrderPDF({ data, language }: ChangeOrderPdfProps) 
           <View style={styles.refBlock}>
             <Text style={styles.label}>{L.changeOrder}</Text>
             <Text style={[styles.value, { fontFamily: FONT_BOLD }]}>{number}</Text>
+            {changeOrder.status === 'declined' && <Text style={styles.value}>{t('Change order declined')}</Text>}
+            {changeOrder.status === 'draft' && <Text style={styles.value}>{t('Draft')}</Text>}
+            {changeOrder.status === 'accepted' && !hasSignature && (
+              <Text style={styles.value}>{t('Approval recorded by the contractor')}</Text>
+            )}
             {changeOrder.title ? <Text style={styles.value}>{changeOrder.title}</Text> : null}
             <Text style={styles.value}>{`${L.estimate} ${estimate.estimateNumber}`}</Text>
             {estimate.acceptedAt ? (
@@ -177,7 +180,7 @@ export default function ChangeOrderPDF({ data, language }: ChangeOrderPdfProps) 
           </View>
           <View style={styles.refBlock}>
             <Text style={styles.label}>{L.project}</Text>
-            <Text style={styles.value}>{estimate.projectName}</Text>
+            <Text style={styles.value}>{isPlaceholderName(estimate.projectName) ? t('Untitled project') : estimate.projectName}</Text>
             {estimate.clientName ? (
               <>
                 <Text style={[styles.label, { marginTop: 8 }]}>{L.client}</Text>
@@ -219,20 +222,26 @@ export default function ChangeOrderPDF({ data, language }: ChangeOrderPdfProps) 
           <View style={styles.totalsBlock}>
             {currentContract !== null && (
               <View style={styles.totalsRow}>
-                <Text style={styles.totalsLabel}>{L.currentContract}</Text>
+                <Text style={styles.totalsLabel}>{hasSignature ? t('Contract before this change') : L.currentContract}</Text>
                 <Text style={styles.totalsValue}>{money(currentContract)}</Text>
               </View>
             )}
-            <View style={styles.totalsRow}>
-              <Text style={styles.totalsLabel}>{L.thisChangeOrder}</Text>
-              <Text style={[styles.totalsValue, amountStyle(changeOrder.subtotal)]}>{money(changeOrder.subtotal)}</Text>
-            </View>
             {changeOrder.tax_amount !== 0 && (
-              <View style={styles.totalsRow}>
-                <Text style={styles.totalsLabel}>{`${L.tax} (${formatTaxRatePercent(changeOrder.tax_rate)})`}</Text>
-                <Text style={[styles.totalsValue, amountStyle(changeOrder.tax_amount)]}>{money(changeOrder.tax_amount)}</Text>
-              </View>
+              <>
+                <View style={styles.totalsRow}>
+                  <Text style={styles.totalsLabel}>{t('Subtotal')}</Text>
+                  <Text style={[styles.totalsValue, amountStyle(changeOrder.subtotal)]}>{money(changeOrder.subtotal)}</Text>
+                </View>
+                <View style={styles.totalsRow}>
+                  <Text style={styles.totalsLabel}>{`${L.tax} (${formatTaxRatePercent(changeOrder.tax_rate)})`}</Text>
+                  <Text style={[styles.totalsValue, amountStyle(changeOrder.tax_amount)]}>{money(changeOrder.tax_amount)}</Text>
+                </View>
+              </>
             )}
+            <View style={styles.totalsRow}>
+              <Text style={styles.totalsLabel}>{t('Change order amount')}</Text>
+              <Text style={[styles.totalsValue, amountStyle(changeOrder.total)]}>{money(changeOrder.total)}</Text>
+            </View>
             {extraDays !== null && (
               <View style={styles.totalsRow}>
                 <Text style={styles.totalsLabel}>{L.extraTime}</Text>
@@ -241,7 +250,7 @@ export default function ChangeOrderPDF({ data, language }: ChangeOrderPdfProps) 
             )}
             {newTotal !== null && (
               <View style={styles.grandRow}>
-                <Text style={styles.grandText}>{L.newTotal}</Text>
+                <Text style={styles.grandText}>{t(hasSignature ? 'Total after this change' : 'Contract total if approved')}</Text>
                 <Text style={[styles.grandText, { color: brandText }]}>{money(newTotal)}</Text>
               </View>
             )}

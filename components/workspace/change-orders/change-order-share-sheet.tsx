@@ -27,7 +27,6 @@ const LABEL = 'text-[11.5px] font-semibold uppercase tracking-[0.08em] text-mute
 export interface ChangeOrderShareSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  changeOrderId: string
   number: number
   title: string
   /** Signed total of the change order. */
@@ -38,9 +37,9 @@ export interface ChangeOrderShareSheetProps {
   shareToken: string
   /** sent_at already set: the first-share call is skipped. */
   alreadyShared: boolean
-  markShared: ChangeOrderActions['markChangeOrderShared']
+  markShared: () => ReturnType<ChangeOrderActions['markChangeOrderShared']>
   /** Called after the first-share call succeeded (the editor refreshes). */
-  onShared: () => void
+  onShared: (data: { sent_at: string; updated_at: string }) => void
 }
 
 function firstName(name: string | null): string {
@@ -50,12 +49,12 @@ function firstName(name: string | null): string {
 /**
  * Share sheet for a change order. Like the estimate's: Xtimator never sends
  * anything itself, the owner copies the link or the message and sends it from
- * their own apps. The FIRST copy/open marks the change order as shared.
+ * their own apps. Activate before exposing the link so copy and open can run
+ * directly from a user gesture, including on mobile Safari.
  */
 export function ChangeOrderShareSheet({
   open,
   onOpenChange,
-  changeOrderId,
   number,
   title,
   total,
@@ -71,7 +70,11 @@ export function ChangeOrderShareSheet({
   const [linkCopied, setLinkCopied] = useState(false)
   const [messageCopied, setMessageCopied] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
-  const markedRef = useRef(alreadyShared)
+  const activatingRef = useRef(false)
+  const [activated, setActivated] = useState(false)
+  const [activating, setActivating] = useState(false)
+  const [activationError, setActivationError] = useState<'conflict' | 'title' | 'failed' | null>(null)
+  const ready = alreadyShared || activated
 
   const link = typeof window === 'undefined' ? changeOrderPublicPath(shareToken) : `${window.location.origin}${changeOrderPublicPath(shareToken)}`
 
@@ -90,20 +93,25 @@ export function ChangeOrderShareSheet({
     .replace('{amount}', formatCurrency(Math.abs(total), currencyCode))
   const message = draft ?? generated
 
-  function ensureMarked() {
-    if (markedRef.current) return
-    markedRef.current = true
-    void markShared(changeOrderId)
-      .then((result) => {
-        if (result.error) {
-          markedRef.current = false
-          return
-        }
-        onShared()
-      })
-      .catch(() => {
-        markedRef.current = false
-      })
+  async function activate() {
+    if (ready || activatingRef.current) return
+    activatingRef.current = true
+    setActivating(true)
+    setActivationError(null)
+    try {
+      const result = await markShared()
+      if (!result.data) {
+        setActivationError(result.conflict ? 'conflict' : result.error === 'change_order_title_required' ? 'title' : 'failed')
+        return
+      }
+      setActivated(true)
+      onShared(result.data)
+    } catch {
+      setActivationError('failed')
+    } finally {
+      activatingRef.current = false
+      setActivating(false)
+    }
   }
 
   async function copy(text: string): Promise<boolean> {
@@ -118,21 +126,14 @@ export function ChangeOrderShareSheet({
 
   async function handleCopyLink() {
     if (!(await copy(link))) return
-    ensureMarked()
     setLinkCopied(true)
     window.setTimeout(() => setLinkCopied(false), 2500)
   }
 
   async function handleCopyMessage() {
     if (!(await copy(`${message}\n\n${link}`))) return
-    ensureMarked()
     setMessageCopied(true)
     window.setTimeout(() => setMessageCopied(false), 2500)
-  }
-
-  function handleOpen() {
-    ensureMarked()
-    window.open(link, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -153,36 +154,55 @@ export function ChangeOrderShareSheet({
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-5 pt-3.5 pb-5 sm:px-6 sm:pt-4 sm:pb-6">
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className={LABEL}>{t('Online change order')}</p>
-            <div className="flex min-w-0 flex-col gap-3 rounded-[20px] border border-border bg-muted p-3.5">
-              <p
-                data-testid="change-order-share-url"
-                className="m-0 text-[14.5px] leading-snug font-medium text-foreground [overflow-wrap:anywhere]"
-              >
-                {link}
-              </p>
-              <div className="flex gap-2">
-                <Button onClick={() => void handleCopyLink()} style={PRIMARY_STYLE} className={cn(PRIMARY_BTN, 'min-w-0 flex-1')}>
-                  {linkCopied ? <Check className="size-[18px]" /> : <Copy className="size-[18px]" />}
-                  {linkCopied ? t('Link copied') : t('Copy link')}
-                </Button>
-                <Button variant="ghost" onClick={handleOpen} className={cn(SECONDARY_BTN, 'h-[50px] shrink-0 px-[18px] text-[14.5px]')}>
-                  <Eye className="size-[18px]" />
-                  {t('Open')}
-                </Button>
+          {activationError && (
+            <p role="alert" className="text-sm text-destructive">
+              {activationError === 'conflict'
+                ? t('This change order changed. Reload it before sharing.')
+                : activationError === 'title'
+                  ? t('Enter a title before sharing this change order.')
+                  : t('Could not enable the link. Try again.')}
+            </p>
+          )}
+          {!ready && (
+            <Button onClick={() => void activate()} disabled={activating} style={PRIMARY_STYLE} className={PRIMARY_BTN}>
+              {activating ? t('Enabling link…') : t('Enable sharing')}
+            </Button>
+          )}
+          {ready && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className={LABEL}>{t('Online change order')}</p>
+              <div className="flex min-w-0 flex-col gap-3 rounded-[20px] border border-border bg-muted p-3.5">
+                <p
+                  data-testid="change-order-share-url"
+                  className="m-0 select-text text-[14.5px] leading-snug font-medium text-foreground [overflow-wrap:anywhere]"
+                >
+                  {link}
+                </p>
+                <div className="flex gap-2">
+                  <Button onClick={() => void handleCopyLink()} style={PRIMARY_STYLE} className={cn(PRIMARY_BTN, 'min-w-0 flex-1')}>
+                    {linkCopied ? <Check className="size-[18px]" /> : <Copy className="size-[18px]" />}
+                    {linkCopied ? t('Link copied') : t('Copy link')}
+                  </Button>
+                  <Button asChild variant="ghost" className={cn(SECONDARY_BTN, 'h-[50px] shrink-0 px-[18px] text-[14.5px]')}>
+                    <a href={link} target="_blank" rel="noopener noreferrer">
+                      <Eye className="size-[18px]" />
+                      {t('Open')}
+                    </a>
+                  </Button>
+                </div>
+                {linkCopied && (
+                  <p className="m-0 text-[12.5px] text-muted-foreground">{t('Paste it where you already talk to the client.')}</p>
+                )}
               </div>
-              {linkCopied && (
-                <p className="m-0 text-[12.5px] text-muted-foreground">{t('Paste it where you already talk to the client.')}</p>
-              )}
             </div>
-          </div>
+          )}
 
           <div data-testid="change-order-share-message" className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <p className={LABEL}>{t('Ready message')}</p>
               <Button
                 variant="ghost"
+                disabled={!ready}
                 onClick={() => void handleCopyMessage()}
                 className={cn(SECONDARY_BTN, 'h-10 px-3.5 text-[13.5px]')}
               >

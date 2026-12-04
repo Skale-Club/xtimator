@@ -102,12 +102,15 @@ export async function resolveEstimatePdfContext(
   if (!result || !result.company) return null
   const { estimate, project, company, signatureRow } = result
   const signature = estimate.signature ?? null
-  const signatureEvidence = signatureRow
+  const storedEvidence = signatureRow
     ? await loadSignatureEvidence(requireServiceClient(), estimate.id, signatureRow.id)
     : null
-  if (signatureRow && (!signature || !signatureEvidence || signatureEvidence.integrity === 'mismatch')) {
+  if (signatureRow && (!signature || !storedEvidence || storedEvidence.integrity === 'mismatch')) {
     throw new Error('Could not verify the estimate signature evidence for the PDF')
   }
+  const signatureEvidence = storedEvidence && signatureRow?.signed_content?.version !== 4 && estimate.attachedPhotos?.length
+    ? { ...storedEvidence, historicalAttachmentsUnverified: true }
+    : storedEvidence
 
   const rawTemplateId = (company as { estimate_template_style?: string }).estimate_template_style
   const templateId: EstimateTemplateId = isEstimateTemplateId(rawTemplateId)
@@ -186,7 +189,9 @@ export async function renderEstimatePdf(
   // below the single source of truth shared by measurement (blocksFromModel)
   // and render (the template's photoRange slice): a partial grid, correctly
   // paginated, beats a failed send.
-  const storage = serverStorage(supabase)
+  const storage = serverStorage(estimate.attachedPhotos?.some((photo) => photo.signed_sha256)
+    ? requireServiceClient()
+    : supabase)
   const attachedPhotos = await resolvePdfPhotos(estimate.attachedPhotos ?? [], storage)
 
   // Phase 190 (URL-03): company.logo_url may now be a same-origin path

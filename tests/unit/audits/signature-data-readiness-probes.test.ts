@@ -104,11 +104,12 @@ describe('Signature data readiness regressions', () => {
   })
 
   it('requires review again when the identity changes before signing', async () => {
-    const { signed } = setup()
+    const { estimate, identity } = setup()
     state.rows.estimate_signatures = null
-    expect((await getEstimateByShareToken('tok'))?.estimate.contentFingerprint).toBe(fingerprintSignedContent(signed))
+    const reviewed = buildSignableSnapshot(estimate, [], state.rows.companies as object, identity, [])
+    expect((await getEstimateByShareToken('tok'))?.estimate.contentFingerprint).toBe(fingerprintSignedContent(reviewed))
     changeParties()
-    expect((await getEstimateByPublicToken('tok'))?.estimate.contentFingerprint).not.toBe(fingerprintSignedContent(signed))
+    expect((await getEstimateByPublicToken('tok'))?.estimate.contentFingerprint).not.toBe(fingerprintSignedContent(reviewed))
   })
 
   it('rejects document loading when the signature read fails', async () => {

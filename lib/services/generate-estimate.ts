@@ -37,10 +37,10 @@ import { persistEstimateVersion } from '@/lib/services/persist-estimate-version'
 import { getPipelineRequestId } from '@/lib/observability/pipeline-request'
 import { generatePublicSlugToken } from '@/lib/estimate/public-url'
 import {
-  computeValidUntil,
   aiAuthoredFields,
   documentBlocksContext,
   initialSectionVisibility,
+  newEstimateValidity,
   resolveDocumentBlocks,
 } from '@/lib/estimate/document-blocks'
 import { buildAiMeta, type QualityBand } from '@/lib/estimate/ai-meta'
@@ -211,7 +211,7 @@ export async function generateEstimateForProject(
     supabase
       .from('companies')
       .select(
-        'industry, industries, currency_code, default_tax_rate, default_payment_terms, default_warranty_terms, default_validity_days, document_blocks, estimate_terms_enabled, estimate_terms_text, name, default_estimate_language, tax_config, city, state'
+        'industry, industries, currency_code, default_tax_rate, default_payment_terms, default_warranty_terms, default_validity_days, default_offer_time_zone, document_blocks, estimate_terms_enabled, estimate_terms_text, name, default_estimate_language, tax_config, city, state'
       )
       .eq('id', companyId)
       .single(),
@@ -739,7 +739,7 @@ export async function generateEstimateForProject(
       // SEED-056: materialised at creation (copy, not reference); legacy rows
       // keep NULL and the resolver's all-visible fallback.
       presentation_settings: { sections: initialSectionVisibility(documentBlocks) },
-      valid_until: computeValidUntil(null, company.default_validity_days),
+      ...newEstimateValidity(company.default_validity_days, company.default_offer_time_zone),
       subtotal: safeSubtotal,
       // DISC-02: persist the server-computed GLOBAL discount into the EXISTING estimates.discount_*
       // columns (no new column). At generation there is no global discount → null/0/0, byte-identical.

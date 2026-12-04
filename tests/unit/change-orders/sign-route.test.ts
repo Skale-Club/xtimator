@@ -42,6 +42,8 @@ import { POST } from '@/app/api/change-orders/[id]/sign/route'
 const PAGE_VERSION = '2026-11-17T10:00:00.000Z'
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+const OTHER_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9sAAAAASUVORK5CYII='
 const PARAMS = { params: Promise.resolve({ id: 'co-1' }) }
 
 function req(body: Record<string, unknown>): Request {
@@ -92,13 +94,14 @@ const RPC_OK = {
   title: 'Garage painting',
 }
 
-function setup(over: { co?: unknown; company?: unknown; items?: unknown; rpc?: Result } = {}) {
+function setup(over: { co?: unknown; company?: unknown; items?: unknown; rpc?: Result; signature?: unknown } = {}) {
   fake = makeFakeSupabase(
     (c: Call) => {
       if (c.table === 'change_orders') return { data: over.co === undefined ? CO_ROW : over.co }
       if (c.table === 'companies') return { data: over.company === undefined ? { digital_signature_allowed: true, digital_signature_enabled: true } : over.company }
       if (c.table === 'change_order_items') return over.items === undefined ? { data: ITEMS } : (over.items as Result)
       if (c.table === 'estimates') return { data: PARENT }
+      if (c.table === 'change_order_signatures') return { data: over.signature ? [over.signature] : [] }
     },
     () => over.rpc ?? { data: RPC_OK },
   )
@@ -266,6 +269,64 @@ describe('sign route: content version (no retry)', () => {
     expect(await json(res)).toEqual({ error: 'change_order_updated' })
     expect(fake.rpcCalls).toHaveLength(1)
     expect(mockNotify).not.toHaveBeenCalled()
+  })
+})
+
+describe('sign route: committed approval recovery', () => {
+  const accepted = { ...CO_ROW, client_response: 'accepted', updated_at: '2026-11-17T11:00:00.000Z' }
+  const signature = { signer_name: 'Bob Client', signer_email: 'Bob@Example.com', signature_data: TINY_PNG }
+
+  it.each([
+    { digital_signature_allowed: false, digital_signature_enabled: true },
+    { digital_signature_allowed: true, digital_signature_enabled: false },
+  ])('returns the same committed evidence after either online-approval switch turns off (%j)', async (company) => {
+    setup({ co: accepted, company, signature })
+    const res = await POST(req({ signerName: ' BOB CLIENT ', signerEmail: ' bob@example.com ' }), PARAMS)
+
+    expect(res.status).toBe(200)
+    expect(await json(res)).toEqual({ ok: true, alreadySigned: true })
+    expect(fake.calls.map((call) => call.table)).toEqual(['change_orders', 'change_order_signatures'])
+    expect(fake.rpcCalls).toHaveLength(0)
+    expect(mockNotify).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['different PNG', { signerEmail: 'bob@example.com', signatureData: OTHER_PNG }],
+    ['different email', { signerEmail: 'another@example.com' }],
+    ['missing email', {}],
+  ] as const)('rejects a retry with %s under both response paths', async (_scenario, body) => {
+    setup({ co: accepted, signature })
+    const alreadyAnswered = await POST(req(body), PARAMS)
+    expect(alreadyAnswered.status).toBe(409)
+    expect(await json(alreadyAnswered)).toEqual({ error: 'already_responded' })
+    expect(fake.rpcCalls).toHaveLength(0)
+
+    setup({ signature, rpc: { error: { code: 'P0015' } } })
+    const concurrent = await POST(req(body), PARAMS)
+    expect(concurrent.status).toBe(409)
+    expect(await json(concurrent)).toEqual({ error: 'already_responded' })
+    expect(fake.rpcCalls).toHaveLength(1)
+    expect(mockNotify).not.toHaveBeenCalled()
+  })
+
+  it('recovers the winning signature after one concurrent RPC conflict', async () => {
+    setup({ signature: { ...signature, signer_email: null }, rpc: { error: { code: 'P0015' } } })
+    const res = await POST(req({}), PARAMS)
+
+    expect(res.status).toBe(200)
+    expect(await json(res)).toEqual({ ok: true, alreadySigned: true })
+    expect(fake.rpcCalls).toHaveLength(1)
+    expect(mockNotify).not.toHaveBeenCalled()
+  })
+
+  it('requires the current share token even for an exact matching retry', async () => {
+    setup({ co: null, signature })
+    const res = await POST(req({ token: 'rotated-token', signerEmail: 'bob@example.com' }), PARAMS)
+
+    expect(res.status).toBe(404)
+    expect(fake.calls.map((call) => call.table)).toEqual(['change_orders'])
+    expect(filterOf(fake.calls[0], 'share_token')).toBe('rotated-token')
+    expect(fake.rpcCalls).toHaveLength(0)
   })
 })
 

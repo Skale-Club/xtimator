@@ -14,9 +14,9 @@
 // after the page was rendered: the route answers 409 and the page asks the
 // client to reload.
 //
-// The fingerprint IS the snapshot hash: both sides build the snapshot with
-// buildSignableSnapshot and hash its canonical serialization, so the value the
-// page showed equals the snapshot_sha256 recorded with the signature.
+// Both sides hash the same review snapshot. When attachments exist, the
+// committed evidence also binds the private archive ID, allocated only after
+// the reviewed fingerprint has matched.
 //
 // Server only (node:crypto). Never import this from a client component.
 import { createHash } from 'node:crypto'
@@ -31,6 +31,7 @@ import {
 } from '@/lib/estimate/signed-snapshot'
 import type { SignedDocumentIdentity } from '@/lib/estimate/signing-identity'
 import { getSigningConsent } from '@/lib/estimate/signing-consent'
+import type { SignedEstimateAttachment } from '@/lib/estimate/signed-attachment-types'
 
 /** The company columns the snapshot freezes. */
 export interface SignableCompanyTerms {
@@ -48,6 +49,7 @@ export function buildSignableSnapshot(
   sections: SnapshotSourceSection[],
   company: SignableCompanyTerms | null | undefined,
   identity?: SignedDocumentIdentity,
+  attachments?: SignedEstimateAttachment[],
 ): SignedContentSnapshot {
   return buildSignedContentSnapshot(estimate, sections, {
     companyTerms: {
@@ -58,6 +60,7 @@ export function buildSignableSnapshot(
       ? getSigningConsent('estimate', identity.language)
       : { statement: SIGN_CONSENT_STATEMENT, key: SIGN_CONSENT_KEY },
     identity,
+    attachments,
   })
 }
 
@@ -72,6 +75,7 @@ export function computeContentFingerprint(
   sections: SnapshotSourceSection[],
   company: SignableCompanyTerms | null | undefined,
   identity?: SignedDocumentIdentity,
+  attachments?: SignedEstimateAttachment[],
 ): string {
-  return fingerprintSignedContent(buildSignableSnapshot(estimate, sections, company, identity))
+  return fingerprintSignedContent(buildSignableSnapshot(estimate, sections, company, identity, attachments))
 }

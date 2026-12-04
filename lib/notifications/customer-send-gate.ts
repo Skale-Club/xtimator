@@ -73,6 +73,8 @@ function makePermit(clientId: string, channel: SendChannel): SendPermit {
 
 export interface SendGateResult {
   allowed: boolean
+  /** The contact check could not be completed. */
+  retryable?: true
   reason?:
     | 'suppressed'
     | 'no_consent'
@@ -136,12 +138,10 @@ export async function assertSendAllowed(
       .maybeSingle()
 
     if (clientError) {
-      console.warn(
-        '[notifications.customer-send-gate] clients read failed:',
-        clientError.message,
-      )
+      console.warn('[notifications.customer-send-gate] clients read failed')
+      return { allowed: false, reason: 'client_not_found', retryable: true }
     }
-    if (clientError || !client) {
+    if (!client) {
       return { allowed: false, reason: 'client_not_found' }
     }
     const clientRow = client as unknown as ClientGateRow
@@ -208,11 +208,8 @@ export async function assertSendAllowed(
 
     // 5. All clear.
     return { allowed: true, permit: makePermit(clientId, channel) }
-  } catch (e) {
-    console.warn(
-      '[notifications.customer-send-gate] unexpected:',
-      e instanceof Error ? e.message : String(e),
-    )
-    return { allowed: false, reason: 'client_not_found' }
+  } catch {
+    console.warn('[notifications.customer-send-gate] send eligibility check failed')
+    return { allowed: false, reason: 'client_not_found', retryable: true }
   }
 }

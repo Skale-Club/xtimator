@@ -28,6 +28,8 @@ export interface SignatureEvidence {
   /** SHA-256 hex recorded at signing time; null for signatures older than the hash. */
   sha256: string | null
   integrity: SignatureIntegrity
+  /** PDF note for older signatures whose visible photos have no archived evidence. */
+  historicalAttachmentsUnverified?: boolean
   /** The consent statement shown to the signer, when the snapshot recorded it. */
   consentStatement: string | null
   /** Signature image (data:image/png). */

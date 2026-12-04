@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import sharp from 'sharp'
 
 const COMPANY_PREFIX = 'Signature Launch Smoke '
 const DEMO_COMPANY_FALLBACK = '0000de00-0000-0000-0000-000000000001'
@@ -55,11 +56,15 @@ export function createSignatureFixture() {
   const projectName = 'Signature Smoke Project'
   const editedProjectName = 'Renamed Signature Project'
   const scope = 'Replace the porch rail with painted cedar'
+  const photoCaptions = ['Front door before the work', 'Back steps before the work']
+  const editedCaption = 'Changed live gallery caption'
+  const photoIds = photoCaptions.map(() => randomUUID())
+  const photoPaths = photoIds.map((id) => `${companyId}/${projectId}/${id}.webp`)
   const demoCompany = process.env.DEMO_COMPANY_ID ?? DEMO_COMPANY_FALLBACK
 
-  async function seedEstimate() {
+  async function seedEstimate(ownerId?: string) {
     const mapping = await db.from('demo_config').select('user_id').eq('company_id', demoCompany).maybeSingle()
-    const owner = mapping.data?.user_id ?? (await db.from('companies').select('user_id').eq('id', demoCompany).maybeSingle()).data?.user_id
+    const owner = ownerId ?? mapping.data?.user_id ?? (await db.from('companies').select('user_id').eq('id', demoCompany).maybeSingle()).data?.user_id
     if (!owner) throw new Error('The Supabase development project needs a seeded demo owner')
 
     const company = await db.from('companies').insert({
@@ -68,6 +73,10 @@ export function createSignatureFixture() {
       notify_on_view: false, notify_on_accept: false, notify_on_decline: false,
     })
     verifyWrite('Insert isolated signature company', company.error)
+    if (ownerId) {
+      const member = await db.from('company_members').insert({ company_id: companyId, user_id: ownerId, role: 'owner' })
+      verifyWrite('Grant the synthetic owner its isolated company', member.error)
+    }
     const client = await db.from('clients').insert({
       id: clientId, company_id: companyId, name: clientName, email: 'signature-smoke@example.invalid',
       address: '10 Test Avenue', city: 'Boston', state: 'MA', zip: '02108',
@@ -95,6 +104,49 @@ export function createSignatureFixture() {
     verifyWrite('Rename signature project', project.error)
   }
 
+  async function seedPhotos() {
+    for (const [index, photoId] of photoIds.entries()) {
+      const bytes = await sharp({
+        create: { width: 96, height: 72, channels: 3, background: index ? '#006269' : '#d17122' },
+      }).webp().toBuffer()
+      const storagePath = photoPaths[index]
+      const upload = await db.storage.from('photos').upload(storagePath, bytes, { contentType: 'image/webp' })
+      verifyWrite('Upload isolated signature fixture photo', upload.error)
+      const photo = await db.from('photos').insert({
+        id: photoId, company_id: companyId, project_id: projectId, storage_path: storagePath,
+        sort_order: index, caption: photoCaptions[index],
+      })
+      verifyWrite('Insert isolated signature fixture photo', photo.error)
+      const link = await db.from('estimate_photos').insert({
+        company_id: companyId, estimate_id: estimateId, photo_id: photoId, sort_order: index,
+      })
+      verifyWrite('Attach isolated signature fixture photo', link.error)
+    }
+  }
+
+  async function replaceLivePhotoEvidence() {
+    const edit = await db.from('photos').update({ caption: editedCaption })
+      .eq('id', photoIds[0]).eq('company_id', companyId)
+    verifyWrite('Edit the isolated source photo caption', edit.error)
+    const removal = await db.storage.from('photos').remove([photoPaths[1]])
+    verifyWrite('Remove the isolated source photo object', removal.error)
+  }
+
+  async function pauseSigning() {
+    const company = await db.from('companies').update({ digital_signature_allowed: false }).eq('id', companyId)
+    verifyWrite('Pause the isolated signing company', company.error)
+  }
+
+  async function selectTemplate(template: 'classic' | 'modern') {
+    const company = await db.from('companies').update({ estimate_template_style: template }).eq('id', companyId)
+    verifyWrite('Select the isolated company template', company.error)
+  }
+
+  async function expireEstimateLink() {
+    const estimate = await db.from('estimates').update({ share_expires_at: new Date(Date.now() - 60_000).toISOString() })
+      .eq('id', estimateId).eq('company_id', companyId)
+    verifyWrite('Expire the isolated estimate share link', estimate.error)
+  }
   async function seedOrder(number: number, total: number) {
     const id = randomUUID()
     const orderToken = randomUUID()
@@ -131,12 +183,28 @@ export function createSignatureFixture() {
     if (company.data.name !== companyName && company.data.name !== editedCompanyName) {
       throw new Error('Refusing to erase a company outside the signature fixture')
     }
+    const archived = await db.from('estimate_signature_photo_archives').select('id,photo_ids')
+      .eq('company_id', companyId).eq('estimate_id', estimateId)
+    verifyWrite('Read isolated fixture archives for cleanup', archived.error)
     const result = await db.rpc('erase_company_for_compliance', { p_company_id: companyId })
     verifyWrite('Erase isolated signature fixture', result.error)
+    const archives = archived.data ?? []
+    const archivedKeys = archives.flatMap((archive) => (archive.photo_ids as string[]).map(
+      (id) => `${companyId}/signed-estimate-photos/${estimateId}/${archive.id}/${id}`,
+    ))
+    const removal = await db.storage.from('photos').remove([...photoPaths, ...archivedKeys])
+    verifyWrite('Remove isolated fixture photo objects', removal.error)
+    if (archives.length) {
+      const rows = await db.from('estimate_signature_photo_archives').delete()
+        .eq('company_id', companyId).eq('estimate_id', estimateId).is('signature_id', null)
+      verifyWrite('Remove isolated fixture archive rows', rows.error)
+    }
   }
 
   return {
-    estimateId, token, companyName, editedCompanyName, clientName, editedClientName,
-    projectName, editedProjectName, scope, seedEstimate, editParties, seedOrder, signature, cleanup,
+    estimateId, companyId, projectId, token, companyName, editedCompanyName, clientName, editedClientName,
+    projectName, editedProjectName, scope, photoCaptions, editedCaption, seedEstimate,
+    seedPhotos, replaceLivePhotoEvidence, editParties, pauseSigning, selectTemplate, expireEstimateLink,
+    seedOrder, signature, cleanup,
   }
 }

@@ -2,7 +2,7 @@
 
 
 import { LocalizedError } from '@/components/i18n/localized-error'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -22,11 +22,14 @@ import { isSupportedLanguage } from '@/lib/i18n/resolve-estimate-language'
 import { formatCurrency } from '@/lib/utils/format'
 import { formatDate } from '@/lib/estimate/document/format'
 import type { DocumentSignature } from '@/lib/estimate/document/model'
+import type { PublicSignatureReceiptStatus } from '@/lib/estimate/public-signature-receipt'
 import { getSigningConsent } from '@/lib/estimate/signing-consent'
 import { formatPhoneForDisplay } from '@/lib/phone/format'
 import { SignaturePad } from '@/components/share/signature-pad'
+import { SignatureReceiptNotice } from '@/components/share/signature-receipt-notice'
 import { ProposalBar } from '@/components/share/proposal-bar'
-import { formatChangeOrderNumber, type ChangeOrderSigningContract, type PublicChangeOrderData } from '@/lib/change-orders/types'
+import { formatChangeOrderNumber, getChangeOrderContractAmounts, type ChangeOrderSigningContract, type PublicChangeOrderData } from '@/lib/change-orders/types'
+import { isPlaceholderName } from '@/lib/constants/project'
 
 interface ChangeOrderViewProps {
   data: PublicChangeOrderData
@@ -37,6 +40,7 @@ interface ChangeOrderViewProps {
   /** The owner (or a teammate) is previewing their own link: show a band; the
    *  page already skipped the view count. */
   ownerPreview?: boolean
+  receiptStatus?: PublicSignatureReceiptStatus | null
 }
 
 // An anonymous client's browser has no language preference, so the page is
@@ -58,10 +62,6 @@ function signedMoney(value: number, currency: string): string {
   return value < 0 ? `${MINUS}${formatCurrency(Math.abs(value), currency)}` : formatCurrency(value, currency)
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100
-}
-
 type Blocked = 'answered' | 'unavailable' | 'link_unavailable' | 'updated' | 'refreshing' | null
 
 function ChangeOrderViewInner({
@@ -70,6 +70,7 @@ function ChangeOrderViewInner({
   appName,
   whiteLabelMode = false,
   ownerPreview = false,
+  receiptStatus = null,
 }: ChangeOrderViewProps) {
   const { t } = useTranslation()
   const { changeOrder, company, estimate, contract } = data
@@ -85,6 +86,7 @@ function ChangeOrderViewInner({
   const [signedApproval, setSignedApproval] = useState<{
     signature: DocumentSignature
     signedContract: ChangeOrderSigningContract
+    receiptStatus?: PublicSignatureReceiptStatus
   } | null>(null)
 
   const [showSignaturePad, setShowSignaturePad] = useState(false)
@@ -97,10 +99,20 @@ function ChangeOrderViewInner({
   const [error, setError] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<Blocked>(data.contractActive === false ? 'unavailable' : null)
   const noticeRef = useRef<HTMLDivElement | null>(null)
+  const responseRef = useRef<HTMLHeadingElement | null>(null)
+  const signatureOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const focusDeclineResult = useRef(false)
 
   useEffect(() => {
     if (blocked) noticeRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
   }, [blocked])
+
+  useEffect(() => {
+    if (!focusDeclineResult.current) return
+    focusDeclineResult.current = false
+    const target = responseRef.current ?? noticeRef.current
+    target?.focus()
+  }, [response, blocked])
 
   const brandColor = company.brand_primary_color ?? SYSTEM_COLORS.primary
   const brandText = ensureReadableOnWhite(brandColor)
@@ -119,26 +131,25 @@ function ChangeOrderViewInner({
   const responseDate = signedApproval?.signature.signedAt ?? respondedAt
   const respondedOn = responseDate ? formatDate(responseDate, lang) : null
 
-  // For live totals, subtract an accepted change order already in the summary
-  // to get the amount before this change order.
-  const countedInSummary = contract.changeOrders.some(
-    (row) => row.id === changeOrder.id && row.status === 'accepted'
-  )
-  const liveBefore = round2(
-    countedInSummary ? contract.contractTotal - changeOrder.total : contract.contractTotal
-  )
   const hasSignature = Boolean(signedApproval || changeOrder.hasSignature || changeOrder.signature)
-  const documentContract = signedApproval
-    ? signedApproval.signedContract
-    : hasSignature ? changeOrder.signedContract : data.signingContract
-  // Legacy signatures have no historical totals to display.
-  const currentContract = documentContract?.before ?? (hasSignature ? null : liveBefore)
-  const newTotal = documentContract?.after ?? (hasSignature ? null : round2(liveBefore + changeOrder.total))
+  const { before: currentContract, after: newTotal } = getChangeOrderContractAmounts(
+    {
+      ...changeOrder,
+      client_response: response,
+      hasSignature,
+      signedContract: signedApproval?.signedContract ?? changeOrder.signedContract,
+    },
+    contract.contractTotal,
+    changeOrder.total,
+    data.signingContract,
+  )
+  const projectName = isPlaceholderName(estimate.projectName) ? t('Untitled project') : estimate.projectName
   const extraDays = changeOrder.extra_days && changeOrder.extra_days > 0 ? changeOrder.extra_days : null
   const pdfHref = `/api/change-orders/${changeOrder.id}/pdf?token=${encodeURIComponent(token)}`
 
-  function openSignature() {
+  function openSignature(event: MouseEvent<HTMLButtonElement>) {
     if (!canRespond) return
+    signatureOpenerRef.current = event.currentTarget
     setSignatureData(null)
     setError(null)
     setConfirmingDecline(false)
@@ -148,6 +159,8 @@ function ChangeOrderViewInner({
   function resetSignatureSheet() {
     setShowSignaturePad(false)
     setSignatureData(null)
+    setSignerName('')
+    setSignerEmail('')
     setError(null)
   }
 
@@ -162,20 +175,23 @@ function ChangeOrderViewInner({
     try {
       const result = await declineChangeOrder(token)
       if (result.success) {
+        focusDeclineResult.current = true
         setResponse('declined')
         setRespondedAt(new Date().toISOString())
         setConfirmingDecline(false)
       } else if (result.error === 'already_responded') {
+        focusDeclineResult.current = true
         setBlocked('answered')
         setConfirmingDecline(false)
       } else if (result.error === 'contract_not_accepted') {
+        focusDeclineResult.current = true
         setBlocked('unavailable')
         setConfirmingDecline(false)
       } else {
         setError(result.error ?? 'Something went wrong')
       }
     } catch {
-      setError('Something went wrong')
+      setError('Something went wrong. Please try again.')
     } finally {
       setDeclining(false)
     }
@@ -211,6 +227,7 @@ function ChangeOrderViewInner({
         alreadySigned?: boolean
         signature?: DocumentSignature
         signedContract?: ChangeOrderSigningContract | null
+        receiptStatus?: PublicSignatureReceiptStatus
       } | null = await res.json().catch(() => null)
       if (!res.ok) {
         if (res.status === 409) {
@@ -246,7 +263,7 @@ function ChangeOrderViewInner({
         window.location.reload()
         return
       }
-      setSignedApproval({ signature, signedContract })
+      setSignedApproval({ signature, signedContract, receiptStatus: body?.receiptStatus })
       setResponse('accepted')
     } catch {
       setError('Something went wrong. Please try again.')
@@ -294,7 +311,7 @@ function ChangeOrderViewInner({
         estimateNumber={estimate.estimateNumber}
         estimateDate=""
         subtitle={t('Change order {number}').replace('{number}', number)}
-        totalLabel={t('This change order')}
+        totalLabel={t('Change order amount')}
         total={signedMoney(changeOrder.total, currency)}
         brandText={brandText}
         showAccept={false}
@@ -311,24 +328,21 @@ function ChangeOrderViewInner({
               .replace('{estimate}', estimate.estimateNumber)}
           </p>
           <h1 className="text-2xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-3xl">
-            {estimate.projectName}
+            {changeOrder.title || projectName}
           </h1>
           <p className="text-sm text-slate-600 sm:text-base">
             {acceptedOn
-              ? t('{company} asks for your approval of a change to the work accepted on {date}.')
-                  .replace('{company}', company.name)
-                  .replace('{date}', acceptedOn)
-              : t('{company} asks for your approval of a change to the accepted work.').replace(
-                  '{company}',
-                  company.name
-                )}
+              ? `${t('To estimate')} ${estimate.estimateNumber}, ${t('accepted on')} ${acceptedOn}`
+              : t('To the accepted estimate')}
           </p>
+          <p className="break-words text-sm text-slate-600">{[projectName, estimate.clientName].filter(Boolean).join(' · ')}</p>
         </header>
 
         {(blocked === 'updated' || blocked === 'link_unavailable') && !answered && (
           <div
             ref={noticeRef}
             role="alert"
+            tabIndex={-1}
             data-testid={blocked === 'updated' ? 'change-order-updated-notice' : 'change-order-link-unavailable-notice'}
             className="flex flex-col items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900 sm:flex-row sm:justify-between sm:text-left"
           >
@@ -345,6 +359,7 @@ function ChangeOrderViewInner({
           <div
             ref={noticeRef}
             role="alert"
+            tabIndex={-1}
             data-testid="change-order-answered-notice"
             className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900"
           >
@@ -355,6 +370,7 @@ function ChangeOrderViewInner({
           <div
             ref={noticeRef}
             role="alert"
+            tabIndex={-1}
             data-testid="change-order-unavailable-notice"
             className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900"
           >
@@ -378,13 +394,13 @@ function ChangeOrderViewInner({
             data-testid="response-status"
             className={`${card} ${isApproved ? 'border-green-300' : 'border-red-300'}`}
           >
-            <div className="flex items-center gap-2">
+            <div role="status" className="flex items-center gap-2">
               {isApproved ? (
                 <CheckCircle className="h-5 w-5 shrink-0 text-green-600" />
               ) : (
                 <XCircle className="h-5 w-5 shrink-0 text-red-500" />
               )}
-              <h2 className="text-base font-semibold">
+              <h2 ref={responseRef} tabIndex={-1} className="text-base font-semibold">
                 {isApproved ? t('Change order approved') : t('Change order declined')}
               </h2>
             </div>
@@ -404,6 +420,9 @@ function ChangeOrderViewInner({
                 <p className="text-sm font-medium">{signature.signerName}</p>
               </div>
             )}
+            {isApproved && !hasSignature && (
+              <p className="mt-1 text-sm text-muted-foreground">{t('Approval recorded by the contractor')}</p>
+            )}
           </section>
         )}
 
@@ -416,9 +435,8 @@ function ChangeOrderViewInner({
           </section>
         )}
 
-        <section className={card} data-testid="change-order-lines">
-          <h2 className={eyebrow}>{t('What changes')}</h2>
-          {changeOrder.title && <p className="mt-1 text-sm font-medium">{changeOrder.title}</p>}
+        {changeOrder.items.length > 0 && <section className={card} data-testid="change-order-lines">
+          <h2 className={eyebrow}>{t('Items and credits')}</h2>
           <ul className="mt-3 divide-y divide-border">
             {changeOrder.items.map((item) => {
               const credit = item.total < 0
@@ -443,19 +461,19 @@ function ChangeOrderViewInner({
               )
             })}
           </ul>
-        </section>
+        </section>}
 
         <section className={card} data-testid="change-order-totals">
           <dl className="space-y-2 text-sm">
             {currentContract !== null && (
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">{t('Current contract')}</dt>
+                <dt className="text-muted-foreground">{t(hasSignature ? 'Contract before this change' : 'Current contract')}</dt>
                 <dd className="tabular-nums">{formatCurrency(currentContract, currency)}</dd>
               </div>
             )}
             <div className="flex items-start justify-between gap-4">
               <dt className="text-muted-foreground">
-                {t('This change order')}
+                {t('Change order amount')}
                 {changeOrder.tax_amount !== 0 && (
                   <span className="block text-xs">
                     {t('Includes tax of {amount}').replace(
@@ -481,7 +499,7 @@ function ChangeOrderViewInner({
             )}
             {newTotal !== null && (
               <div className="flex items-center justify-between gap-4 border-t-2 border-foreground/80 pt-3 text-base font-semibold">
-                <dt>{t('New total')}</dt>
+                <dt>{t(hasSignature ? 'Total after this change' : 'Contract total if approved')}</dt>
                 <dd className="tabular-nums" style={{ color: brandText }}>
                   {formatCurrency(newTotal, currency)}
                 </dd>
@@ -552,6 +570,12 @@ function ChangeOrderViewInner({
             {t('Download PDF')}
           </a>
         </nav>
+        {isApproved && signature && (
+          <div className="space-y-1 px-1 text-sm text-slate-200">
+            <p>{t('Save a copy for your records. If this link expires, contact {company} for a copy.').replace('{company}', company.name)}</p>
+            <SignatureReceiptNotice status={receiptStatus ?? signedApproval?.receiptStatus ?? null} />
+          </div>
+        )}
 
         {/* Actions. One element: a fixed bottom bar on phones (thumb reach), the
             same buttons inline under the cards from sm up. */}
@@ -568,7 +592,7 @@ function ChangeOrderViewInner({
             {confirmingDecline ? (
               <div className="mx-auto max-w-2xl space-y-2 text-center" data-testid="decline-confirm">
                 <p className="text-sm font-medium">{t('Decline this change order?')}</p>
-                {error && <p className="text-sm text-red-600"><LocalizedError message={error} /></p>}
+                {error && <p role="alert" className="text-sm text-red-600"><LocalizedError message={error} /></p>}
                 <div className="flex gap-2 sm:justify-center">
                   <Button
                     variant="outline"
@@ -643,11 +667,17 @@ function ChangeOrderViewInner({
               the light scope so it does not turn dark around the white canvas. */}
           <BottomSheetContent
             data-theme="light"
+            lang={lang === 'pt' ? 'pt-BR' : lang}
             desktopClassName="sm:max-w-xl"
             className="text-foreground"
             onOpenAutoFocus={(e) => {
               e.preventDefault()
               ;(e.currentTarget as HTMLElement | null)?.focus()
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              const target = responseRef.current ?? noticeRef.current ?? signatureOpenerRef.current
+              target?.focus()
             }}
           >
             <DialogHeader

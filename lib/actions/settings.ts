@@ -18,6 +18,7 @@ import { sendProfileUpdatedEmail, diffProfileFields } from '@/lib/email/account-
 import { isEstimateTemplateId, DEFAULT_ESTIMATE_TEMPLATE_ID } from '@/lib/estimate/templates/registry'
 import { blockFlagForTextChange, mergeDocumentBlocks } from '@/lib/estimate/document-blocks-store'
 import { hasText, type DocumentBlocksRaw } from '@/lib/estimate/document-blocks'
+import { isEstimateOfferTimeZone } from '@/lib/estimate/offer-expiry'
 
 // Product rule 2026-11-20: a paywalled company is read-only everywhere, and
 // that includes its business settings (company details, defaults, terms,
@@ -301,6 +302,7 @@ export async function updateDefaults(data: {
   defaultPaymentTerms: string
   defaultWarrantyTerms: string
   defaultValidityDays: number
+  defaultOfferTimeZone?: string
   emailDeliveryEnabled?: boolean
 }) {
   const ctx = await getAuthContext()
@@ -313,6 +315,9 @@ export async function updateDefaults(data: {
   }
   if (data.defaultValidityDays < 1) {
     return { error: 'Validity period must be at least 1 day.' }
+  }
+  if (data.defaultOfferTimeZone !== undefined && !isEstimateOfferTimeZone(data.defaultOfferTimeZone)) {
+    return { error: 'Select a valid estimate time zone.' }
   }
 
   // SEED-056: the block flag follows the text. Read the previous text first so
@@ -330,6 +335,7 @@ export async function updateDefaults(data: {
       default_payment_terms: data.defaultPaymentTerms || null,
       default_warranty_terms: data.defaultWarrantyTerms || null,
       default_validity_days: data.defaultValidityDays,
+      ...(data.defaultOfferTimeZone !== undefined && { default_offer_time_zone: data.defaultOfferTimeZone }),
       ...(data.emailDeliveryEnabled !== undefined && {
         email_delivery_enabled: data.emailDeliveryEnabled,
       }),

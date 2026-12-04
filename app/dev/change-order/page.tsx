@@ -74,7 +74,10 @@ function fakeActions(): Partial<ChangeOrderActions> {
       const subtotal = input.items.reduce((s, i) => s + Math.round(i.quantity * i.unit_price * 100) / 100, 0)
       return { data: { updated_at: new Date().toISOString(), subtotal, tax_amount: 0, total: subtotal } }
     },
-    markChangeOrderShared: async () => ({ data: { sent_at: new Date().toISOString() } }),
+    markChangeOrderShared: async () => {
+      const now = new Date().toISOString()
+      return { data: { sent_at: now, updated_at: now } }
+    },
     deleteChangeOrder: async (id) => ({ data: { id } }),
     recordChangeOrderResponse: async (_id, response) => ({
       data: { client_response: response, responded_at: response ? new Date().toISOString() : null, updated_at: new Date().toISOString() },

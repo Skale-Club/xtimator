@@ -77,7 +77,7 @@ interface SendCustomerMessageContent {
   reviewedDestination?: string
   /** Exactly one of template | freeform must be provided. */
   template?: { eventType: CustomerEventType; vars: CustomerCopyContext }
-  freeform?: { subject?: string; body: string; attachments?: CustomerEmailAttachment[] }
+  freeform?: { subject?: string; body: string; text?: string; attachments?: CustomerEmailAttachment[] }
 }
 
 export type SendCustomerMessageParams = SendCustomerMessageContent & (
@@ -121,6 +121,7 @@ export async function sendCustomerMessage(
   params: SendCustomerMessageParams,
 ): Promise<SendCustomerMessageResult> {
   const channel = params.permit.channel
+  const receipt = params.triggerSource === 'signature-receipt' ? params.emailDelivery : null
   let dispatched = false
   const refusal = (error: string): SendCustomerMessageResult => ({
     ok: false, channel, error, ...(params.reviewedDestination !== undefined ? { beforeDispatch: true } : {}),
@@ -153,6 +154,7 @@ export async function sendCustomerMessage(
       .maybeSingle()
 
     if (clientError) {
+      if (receipt) return refusal('contact_read_failed')
       console.warn('[customer-send] clients read failed:', clientError.message)
     }
     const clientRow = client as unknown as ClientContactRow | null
@@ -171,7 +173,6 @@ export async function sendCustomerMessage(
       return refusal('no_recipient_phone')
     }
 
-    const receipt = params.triggerSource === 'signature-receipt' ? params.emailDelivery : null
     const receiptEmail = receipt ? clientRow?.email?.trim().toLowerCase() : undefined
     if (
       receipt &&
@@ -214,7 +215,7 @@ export async function sendCustomerMessage(
         businessName: params.businessName,
         subject: subject ?? `A message from ${params.businessName}`,
         html: body,
-        text: stripHtmlTags(body),
+        text: (!params.template && params.freeform?.text) || stripHtmlTags(body),
         ...(params.freeform?.attachments?.length ? { attachments: params.freeform.attachments } : {}),
         ...(receipt ? { idempotencyKey: receipt.idempotencyKey } : {}),
         meta: { companyId: params.companyId, purpose: 'customer_message', billable: !receipt },
@@ -227,7 +228,10 @@ export async function sendCustomerMessage(
       }, ...(params.reviewedDestination !== undefined ? [true] as const : []))
     }
 
-    if (params.reviewedDestination !== undefined && dispatchResult.ok && !dispatchResult.id && !dispatchResult.sid) {
+    if (dispatchResult.ok && (
+      (receipt && !dispatchResult.id?.trim()) ||
+      (params.reviewedDestination !== undefined && !dispatchResult.id && !dispatchResult.sid)
+    )) {
       dispatchResult = { ok: false, error: 'provider_acceptance_unverified' }
     }
 
@@ -261,7 +265,7 @@ export async function sendCustomerMessage(
   } catch (e) {
     console.warn(
       '[customer-send] unexpected:',
-      e instanceof Error ? e.message : String(e),
+      receipt ? 'signature receipt attempt failed' : e instanceof Error ? e.message : String(e),
     )
     return dispatched ? { ok: false, channel, error: 'unexpected_error' } : refusal('unexpected_error')
   }

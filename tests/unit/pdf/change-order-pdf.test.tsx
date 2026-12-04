@@ -25,8 +25,8 @@ describe('ChangeOrderPDF content', () => {
     expect(t).toContain('-$400.00')
     expect(t).toContain('Current contract')
     expect(t).toContain('$10,000.00')
-    expect(t).toContain('This change order')
-    expect(t).toContain('New total')
+    expect(t).toContain('Change order amount')
+    expect(t).toContain('Contract total if approved')
     expect(t).toContain('$11,100.00')
     expect(t).toContain('+3 days')
     expect(t).not.toContain('Approved and signed by')
@@ -44,12 +44,26 @@ describe('ChangeOrderPDF content', () => {
     expect(t).toContain('Jane Doe')
   })
 
+  it('shows historical signed amounts instead of the live contract balance', () => {
+    const data = buildChangeOrderData({
+      status: 'accepted', client_response: 'accepted', hasSignature: true, signature: SIGNED,
+      signedContract: { before: 10000, after: 11100, revision: 'signed-revision' },
+    })
+    data.contract.contractTotal = 11300
+    const t = texts(data)
+    expect(t).toContain('Contract before this change')
+    expect(t).toContain('Total after this change')
+    expect(t).toContain('$10,000.00')
+    expect(t).toContain('$11,100.00')
+    expect(t).not.toContain('$11,300.00')
+  })
+
   it('follows the estimate language', () => {
     const data = buildChangeOrderData()
     data.estimate.language = 'pt'
     const t = texts(data)
     expect(t).toContain('ADITIVO #1')
-    expect(t).toContain('Novo total')
+    expect(t).toContain('Total do contrato se aprovado')
   })
 })
 

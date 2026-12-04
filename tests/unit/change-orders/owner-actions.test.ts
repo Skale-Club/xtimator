@@ -49,6 +49,7 @@ const ROW = {
   project_id: 'proj-1',
   estimate_id: 'est-1',
   number: 1,
+  title: 'Describe the change',
   total: 250,
   status: 'draft',
   sent_at: null as string | null,
@@ -73,7 +74,7 @@ describe('guards (every write action)', () => {
     ['createChangeOrder', (m) => m.createChangeOrder('est-1')],
     ['saveChangeOrder', (m) => m.saveChangeOrder({ id: 'co-1', title: 't', reason: null, extra_days: null, items: [] })],
     ['deleteChangeOrder', (m) => m.deleteChangeOrder('co-1')],
-    ['markChangeOrderShared', (m) => m.markChangeOrderShared('co-1')],
+    ['markChangeOrderShared', (m) => m.markChangeOrderShared('co-1', ROW.updated_at)],
     ['recordChangeOrderResponse', (m) => m.recordChangeOrderResponse('co-1', 'accepted')],
   ]
 
@@ -258,26 +259,47 @@ describe('deleteChangeOrder', () => {
 })
 
 describe('markChangeOrderShared', () => {
+  it.each([
+    { title: '  \t ', version: ROW.updated_at, error: 'change_order_title_required' },
+    { title: ROW.title, version: '2026-11-17T09:00:00Z', error: 'change_order_updated' },
+  ])('rejects invalid or stale first sharing with $error', async ({ title, version, error }) => {
+    setup((c) => c.table === 'change_orders' ? { data: { ...ROW, title } } : undefined)
+    const { markChangeOrderShared } = await actions()
+    expect(await markChangeOrderShared('co-1', version)).toMatchObject({ error })
+    expect(fake.calls.some((c) => c.op === 'update' || c.op === 'insert')).toBe(false)
+  })
+
+  it('reports conflicts without recording activity when another tab wins the update', async () => {
+    setup((c) => {
+      if (c.table === 'change_orders' && c.op === 'select') return { data: ROW }
+      if (c.table === 'change_orders' && c.op === 'update') return { data: [] }
+    })
+    const { markChangeOrderShared } = await actions()
+    expect(await markChangeOrderShared('co-1', ROW.updated_at)).toMatchObject({ conflict: true })
+    expect(fake.calls.some((c) => c.op === 'insert')).toBe(false)
+  })
+
   it('first share sets sent_at once, status draft -> sent, only while sent_at is still null', async () => {
     setup((c) => {
       if (c.table === 'change_orders' && c.op === 'select') return { data: ROW }
-      if (c.table === 'change_orders' && c.op === 'update') return { data: [{ id: 'co-1', sent_at: '2026-11-17T10:30:00Z' }] }
+      if (c.table === 'change_orders' && c.op === 'update') return { data: [{ sent_at: '2026-11-17T10:30:00Z', updated_at: '2026-11-17T10:30:00Z' }] }
     })
     const { markChangeOrderShared } = await actions()
-    expect(await markChangeOrderShared('co-1')).toEqual({ data: { sent_at: '2026-11-17T10:30:00Z' } })
+    expect(await markChangeOrderShared('co-1', ROW.updated_at)).toEqual({ data: { sent_at: '2026-11-17T10:30:00Z', updated_at: '2026-11-17T10:30:00Z' } })
     const upd = fake.calls.find((c) => c.op === 'update')!
     expect(upd.payload).toMatchObject({ status: 'sent' })
     expect((upd.payload as { sent_at: string }).sent_at).toBeTruthy()
-    expect(upd.filters).toEqual(expect.arrayContaining([['is', 'sent_at', null]]))
+    expect(upd.filters).toEqual(expect.arrayContaining([['is', 'sent_at', null], ['eq', 'updated_at', ROW.updated_at]]))
     expect(fake.calls.find((c) => c.table === 'estimate_activity')!.payload).toMatchObject({
       event_type: 'change_order_sent',
+      metadata: { change_order_id: 'co-1', number: 1 },
     })
   })
 
   it('is idempotent: a second share writes nothing, so updated_at (the client version) never moves', async () => {
-    setup((c) => (c.table === 'change_orders' ? { data: { ...ROW, status: 'sent', sent_at: '2026-11-17T10:30:00Z' } } : undefined))
+    setup((c) => (c.table === 'change_orders' ? { data: { ...ROW, status: 'sent', sent_at: '2026-11-17T10:30:00Z', updated_at: '2026-11-17T10:30:00Z' } } : undefined))
     const { markChangeOrderShared } = await actions()
-    expect(await markChangeOrderShared('co-1')).toEqual({ data: { sent_at: '2026-11-17T10:30:00Z' } })
+    expect(await markChangeOrderShared('co-1', '2026-11-17T10:30:00Z')).toEqual({ data: { sent_at: '2026-11-17T10:30:00Z', updated_at: '2026-11-17T10:30:00Z' } })
     expect(fake.calls.some((c) => c.op === 'update' || c.op === 'insert')).toBe(false)
   })
 
@@ -287,7 +309,7 @@ describe('markChangeOrderShared', () => {
       if (c.table === 'change_orders' && c.op === 'update') return { data: [{ id: 'co-1', sent_at: 'T' }] }
     })
     const { markChangeOrderShared } = await actions()
-    await markChangeOrderShared('co-1')
+    await markChangeOrderShared('co-1', ROW.updated_at)
     expect(fake.calls.find((c) => c.op === 'update')!.payload).not.toHaveProperty('status')
   })
 })

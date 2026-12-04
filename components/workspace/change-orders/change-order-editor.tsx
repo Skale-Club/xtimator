@@ -1,7 +1,7 @@
 'use client'
 
 import { localizedNotice } from '@/lib/i18n/localized-notice'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { FileText, Minus, Plus, Receipt, Share2, Trash2 } from 'lucide-react'
@@ -23,6 +23,7 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 import { cn } from '@/lib/utils'
 import {
   computeChangeOrderTotals,
+  getChangeOrderContractAmounts,
   formatChangeOrderNumber,
   formatTaxRatePercent,
   type ChangeOrder,
@@ -47,6 +48,7 @@ import {
 } from './change-order-lines'
 import { deriveChangeOrderStatus, formatSigned } from './change-order-utils'
 import { usePaywallReadOnly } from '@/components/billing/paywall-read-only'
+import { isPlaceholderName } from '@/lib/constants/project'
 
 const AUTOSAVE_MS = 1500
 
@@ -96,7 +98,7 @@ function parseExtraDays(value: string): number | null {
 }
 
 const PAPER_INPUT =
-  'w-full rounded-md border border-transparent bg-transparent px-2 py-1.5 text-neutral-900 outline-none placeholder:text-neutral-400 hover:border-neutral-200 focus:border-[hsl(var(--primary))] focus:bg-white focus:ring-2 focus:ring-[hsl(var(--primary)/0.25)] disabled:border-transparent disabled:px-0 disabled:opacity-100'
+  'w-full rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-[hsl(var(--primary))] focus:ring-2 focus:ring-[hsl(var(--primary)/0.25)] disabled:border-transparent disabled:px-0 disabled:opacity-100'
 
 /**
  * Owner-side change order editor: top bar, the paper (company header, reference
@@ -106,7 +108,11 @@ const PAPER_INPUT =
  */
 export function ChangeOrderEditor({ changeOrder, contract, project, company, invoicing, actions }: ChangeOrderEditorProps) {
   const router = useRouter()
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
+  const titleId = useId()
+  const reasonId = useId()
+  const titleRef = useRef<HTMLInputElement>(null)
+  const [titleRequired, setTitleRequired] = useState(false)
   const api = useMemo<ChangeOrderActions>(() => ({ ...realChangeOrderActions, ...actions }), [actions])
   const apiRef = useRef(api)
   apiRef.current = api
@@ -152,6 +158,11 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
   const updatedAtRef = useRef(changeOrder.updated_at)
   const [dirtyVersion, setDirtyVersion] = useState(0)
   const [savedVersion, setSavedVersion] = useState(0)
+  const [savedTotals, setSavedTotals] = useState(() => ({
+    subtotal: changeOrder.subtotal,
+    tax_amount: changeOrder.tax_amount,
+    total: changeOrder.total,
+  }))
   const dirtyVersionRef = useRef(0)
   const savedVersionRef = useRef(0)
   const savingRef = useRef(false)
@@ -193,8 +204,9 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
     })
     if (changeOrder.client_response === null && !changeOrder.hasSignature) setLockedByServer(false)
     const hasUnsaved = dirtyVersionRef.current > savedVersionRef.current
-    if (!hasUnsaved || pausedRef.current) {
+    if (!hasUnsaved || pausedRef.current || changeOrder.client_response !== null || changeOrder.hasSignature) {
       setFields(fieldsFromChangeOrder(changeOrder))
+      setSavedTotals({ subtotal: changeOrder.subtotal, tax_amount: changeOrder.tax_amount, total: changeOrder.total })
       updatedAtRef.current = changeOrder.updated_at
       dirtyVersionRef.current = 0
       savedVersionRef.current = 0
@@ -217,7 +229,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
       const result = await apiRef.current.saveChangeOrder({
         id: changeOrder.id,
         expectedUpdatedAt: updatedAtRef.current,
-        title: f.title,
+        title: f.title.trim(),
         reason: f.reason.trim() === '' ? null : f.reason,
         extra_days: parseExtraDays(f.extraDays),
         items: f.lines
@@ -241,6 +253,10 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
           return false
         }
         setSaveStatus('error')
+        if (result.error === 'change_order_title_required') {
+          setTitleRequired(true)
+          return false
+        }
         if (result.conflict) {
           pausedRef.current = true
           setPaused(true)
@@ -260,6 +276,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         return false
       }
       updatedAtRef.current = result.data.updated_at
+      setSavedTotals({ subtotal: result.data.subtotal, tax_amount: result.data.tax_amount, total: result.data.total })
       // Edits made while the request was in flight stay dirty and save next.
       savedVersionRef.current = startedVersion
       setSavedVersion(startedVersion)
@@ -309,8 +326,9 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
   const taxRate = Number(changeOrder.tax_rate) || 0
   const currency = changeOrder.currency_code
   const totals = useMemo(
-    () =>
-      computeChangeOrderTotals(
+    () => !isDirty
+      ? savedTotals
+      : computeChangeOrderTotals(
         fields.lines.map((l) => ({
           quantity: Number(l.quantity) || 0,
           unit_price: lineUnitPrice(l),
@@ -318,9 +336,10 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
         })),
         taxRate,
       ),
-    [fields.lines, taxRate],
+    [fields.lines, taxRate, isDirty, savedTotals],
   )
-  const documentNumber = contract ? formatChangeOrderNumber(contract.estimateNumber, changeOrder.number) : null
+  const estimateNumber = changeOrder.signedEstimate?.number ?? contract?.estimateNumber
+  const documentNumber = estimateNumber ? formatChangeOrderNumber(estimateNumber, changeOrder.number) : null
 
   // ---- Handlers -----------------------------------------------------------
   const [statusOpen, setStatusOpen] = useState(false)
@@ -397,46 +416,46 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
   }, [changeOrder.id, project.id, router, t])
 
   const handlePdf = useCallback(async () => {
-    if (dirtyVersionRef.current > savedVersionRef.current) await runSave()
+    if (dirtyVersionRef.current > savedVersionRef.current && !(await runSave())) return
+    if (dirtyVersionRef.current > savedVersionRef.current) return
     window.open(`/api/change-orders/${changeOrder.id}/pdf`, '_blank', 'noopener')
   }, [changeOrder.id, runSave])
 
   const handleShare = useCallback(async () => {
+    if (!meta.sent_at && !fieldsRef.current.title.trim()) {
+      setTitleRequired(true)
+      titleRef.current?.focus()
+      return
+    }
     if (dirtyVersionRef.current > savedVersionRef.current && !(await runSave())) return
+    if (dirtyVersionRef.current > savedVersionRef.current) return
     setShareOpen(true)
-  }, [runSave])
+  }, [meta.sent_at, runSave])
 
-  const handleShared = useCallback(() => {
-    setMeta((m) => ({ ...m, sent_at: m.sent_at ?? new Date().toISOString() }))
+  const handleShared = useCallback((data: { sent_at: string; updated_at: string }) => {
+    updatedAtRef.current = data.updated_at
+    setMeta((m) => ({ ...m, sent_at: data.sent_at }))
     router.refresh()
   }, [router])
 
   // ---- Render -------------------------------------------------------------
   const readOnly = locked
   const brand = company.brand_primary_color || '#0f172a'
-  const acceptedLabel = contract?.acceptedAt ? formatDate(contract.acceptedAt) : ''
-  const referenceText = [
-    contract?.estimateNumber ? `${t('To estimate')} ${contract.estimateNumber}` : t('To the accepted estimate'),
-    project.name,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const referenceTail = acceptedLabel
-    ? `, ${t('accepted on')} ${acceptedLabel}${project.clientName ? ` ${t('by')} ${project.clientName}` : ''}`
-    : ''
-  // An approved change order is already inside contract.contractTotal: take it
-  // back out so "Current contract" means "before this change order" in every
-  // state, and "New total" never counts it twice.
-  const alreadyCounted =
-    contract?.changeOrders.find((row) => row.id === changeOrder.id && row.status === 'accepted')?.total ?? 0
-  const baseContract = contract ? contract.contractTotal - alreadyCounted : null
-  const newTotal = baseContract !== null ? baseContract + totals.total : null
+  const acceptedAt = changeOrder.signedEstimate ? changeOrder.signedEstimate.acceptedAt : contract?.acceptedAt
+  const estimateReference = estimateNumber ? `${t('To estimate')} ${estimateNumber}` : t('To the accepted estimate')
+  const referenceTail = acceptedAt ? `, ${t('accepted on')} ${formatDate(acceptedAt, language)}` : ''
+  const projectName = isPlaceholderName(project.name) ? t('Untitled project') : project.name
+  const { before: baseContract, after: newTotal } = getChangeOrderContractAmounts(
+    { ...changeOrder, client_response: meta.client_response },
+    contract?.contractTotal ?? null,
+    totals.total,
+  )
 
   return (
     <div ref={editorRef} data-testid="change-order-editor" className="flex min-h-full flex-1 flex-col">
       <ChangeOrderTopBar
         projectId={project.id}
-        projectName={project.name}
+        projectName={projectName}
         documentNumber={documentNumber}
         number={changeOrder.number}
         total={totals.total}
@@ -487,25 +506,38 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
                 data-testid="change-order-reference"
                 className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-[13.5px] text-neutral-600"
               >
-                {referenceText}
-                {referenceTail}
+                <p>{estimateReference}{referenceTail}</p>
+                <p className="mt-1 break-words">{[projectName, project.clientName].filter(Boolean).join(' · ')}</p>
               </div>
 
               <div className="flex flex-col gap-3">
+                <label htmlFor={titleId} className="text-sm font-medium text-neutral-700">{t('Change title')}</label>
                 <input
+                  id={titleId}
+                  ref={titleRef}
                   value={fields.title}
-                  onChange={(e) => edit((f) => ({ ...f, title: e.target.value }))}
+                  onChange={(e) => {
+                    edit((f) => ({ ...f, title: e.target.value }))
+                    if (e.target.value.trim()) setTitleRequired(false)
+                  }}
                   disabled={readOnly}
-                  aria-label={t('Title')}
-                  placeholder={t('What is this change?')}
+                  maxLength={200}
+                  aria-invalid={titleRequired}
+                  aria-describedby={titleRequired ? `${titleId}-error` : undefined}
+                  placeholder={readOnly ? undefined : t('e.g. Paint the garage')}
                   className={cn(PAPER_INPUT, 'text-xl font-semibold sm:text-2xl')}
                 />
+                {titleRequired && (
+                  <p id={`${titleId}-error`} role="alert" className="text-sm text-red-700">
+                    {t('Enter a title before sharing this change order.')}
+                  </p>
+                )}
+                <label htmlFor={reasonId} className="text-sm font-medium text-neutral-700">{t('Reason for the change (optional)')}</label>
                 <textarea
+                  id={reasonId}
                   value={fields.reason}
                   onChange={(e) => edit((f) => ({ ...f, reason: e.target.value }))}
                   disabled={readOnly}
-                  aria-label={t('Reason')}
-                  placeholder={t('Why the work changed (optional)')}
                   rows={2}
                   className={cn(PAPER_INPUT, 'resize-none text-base text-neutral-600 [field-sizing:content] min-h-[4.25rem]')}
                 />
@@ -516,7 +548,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
               className="px-5 py-2 text-sm font-semibold tracking-wide text-white sm:px-8"
               style={{ backgroundColor: brand }}
             >
-              {t('What changes')}
+              {t('Items and credits')}
             </div>
 
             <div className="flex flex-col gap-3 px-5 py-4 sm:px-8">
@@ -571,14 +603,14 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
               {/* Totals */}
               <div data-testid="change-order-totals" className="ml-auto w-full rounded-xl bg-neutral-50 p-4 md:w-80">
                 <dl className="flex flex-col gap-1.5 text-sm">
-                  {contract && (
+                  {baseContract !== null && (
                     <div className="flex justify-between gap-3">
-                      <dt className="text-neutral-600">{t('Current contract')}</dt>
-                      <dd className="font-medium tabular-nums">{formatCurrency(baseContract ?? 0, currency)}</dd>
+                      <dt className="text-neutral-600">{t(signedOnline ? 'Contract before this change' : 'Current contract')}</dt>
+                      <dd className="font-medium tabular-nums">{formatCurrency(baseContract, currency)}</dd>
                     </div>
                   )}
                   <div className="flex justify-between gap-3">
-                    <dt className="text-neutral-600">{t('This change order')}</dt>
+                    <dt className="text-neutral-600">{t(totals.tax_amount !== 0 ? 'Subtotal' : 'Change order amount')}</dt>
                     <dd
                       data-testid="change-order-subtotal"
                       className={cn('font-medium tabular-nums', totals.subtotal < 0 && 'text-red-600')}
@@ -586,7 +618,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
                       {formatSigned(totals.subtotal, currency)}
                     </dd>
                   </div>
-                  {taxRate > 0 && (
+                  {totals.tax_amount !== 0 && (
                     <div className="flex justify-between gap-3">
                       <dt className="text-neutral-600">{`${t('Tax')} (${formatTaxRatePercent(taxRate)})`}</dt>
                       <dd data-testid="change-order-tax" className={cn('font-medium tabular-nums', totals.tax_amount < 0 && 'text-red-600')}>
@@ -594,9 +626,15 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
                       </dd>
                     </div>
                   )}
+                  {totals.tax_amount !== 0 && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-neutral-600">{t('Change order amount')}</dt>
+                      <dd className="font-medium tabular-nums">{formatSigned(totals.total, currency)}</dd>
+                    </div>
+                  )}
                   {newTotal !== null && (
                     <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-neutral-200 pt-2">
-                      <dt className="text-base font-bold">{t('New total')}</dt>
+                      <dt className="text-base font-bold">{t(signedOnline ? 'Total after this change' : 'Contract total if approved')}</dt>
                       <dd data-testid="change-order-new-total" className="text-xl font-extrabold tabular-nums text-[hsl(var(--primary))]">
                         {formatCurrency(newTotal, currency)}
                       </dd>
@@ -613,7 +651,7 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={signature.signature_data} alt={t('Client signature')} className="h-16 w-auto max-w-[260px] object-contain object-left" />
                   <p className="text-sm font-semibold">{signature.signer_name}</p>
-                  <p className="text-xs text-neutral-500">{formatDate(signature.signed_at)}</p>
+                  <p className="text-xs text-neutral-500">{formatDate(signature.signed_at, language)}</p>
                 </div>
               ) : (
                 <p className="text-sm text-neutral-500">
@@ -708,16 +746,15 @@ export function ChangeOrderEditor({ changeOrder, contract, project, company, inv
       <ChangeOrderShareSheet
         open={shareOpen}
         onOpenChange={setShareOpen}
-        changeOrderId={changeOrder.id}
         number={changeOrder.number}
         title={fields.title}
         total={totals.total}
         currencyCode={currency}
-        projectName={project.name}
+        projectName={projectName}
         clientName={project.clientName}
         shareToken={changeOrder.share_token}
         alreadyShared={!!meta.sent_at}
-        markShared={(id) => apiRef.current.markChangeOrderShared(id)}
+        markShared={() => apiRef.current.markChangeOrderShared(changeOrder.id, updatedAtRef.current)}
         onShared={handleShared}
       />
 

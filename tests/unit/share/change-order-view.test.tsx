@@ -41,8 +41,9 @@ describe('ChangeOrderView - content', () => {
   it('shows the kicker, project, reason, lines with credit signs and the totals', () => {
     renderView()
     expect(screen.getByTestId('change-order-kicker').textContent).toBe('Change order #1 · estimate SK-1045')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kitchen remodel')
-    expect(screen.getByText(/asks for your approval of a change to the work accepted on January 10, 2026/)).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Garage painting')
+    expect(screen.getByText('To estimate SK-1045, accepted on January 10, 2026')).toBeTruthy()
+    expect(screen.getByText(/Kitchen remodel ·/)).toBeTruthy()
     expect(screen.getByText('The client asked to paint the garage too.')).toBeTruthy()
 
     const amounts = screen.getAllByTestId('line-amount')
@@ -52,8 +53,8 @@ describe('ChangeOrderView - content', () => {
 
     const totals = screen.getByTestId('change-order-totals')
     expect(within(totals).getByText('Current contract').nextSibling?.textContent).toBe('$10,000.00')
-    expect(totals.textContent).toContain('This change order$1,100.00')
-    expect(within(totals).getByText('New total').nextSibling?.textContent).toBe('$11,100.00')
+    expect(totals.textContent).toContain('Change order amount$1,100.00')
+    expect(within(totals).getByText('Contract total if approved').nextSibling?.textContent).toBe('$11,100.00')
     expect(totals.textContent).toContain('+3 days')
   })
 
@@ -72,7 +73,7 @@ describe('ChangeOrderView - content', () => {
       items: [{ id: 'i2', description: 'Credit', quantity: 1, unit: null, unit_price: -400, total: -400, taxable: false, sort_order: 0 }],
     })
     const totals = screen.getByTestId('change-order-totals')
-    expect(within(totals).getByText('New total').nextSibling?.textContent).toBe('$9,600.00')
+    expect(within(totals).getByText('Contract total if approved').nextSibling?.textContent).toBe('$9,600.00')
     expect(totals.textContent).toContain('−$400.00')
   })
 
@@ -138,6 +139,17 @@ describe('ChangeOrderView - approve and decline', () => {
     expect(within(bar).getByRole('button', { name: /approve and sign/i }).className).toContain('min-h-11')
   })
 
+  it('sets the portal language and returns focus to the approval button on cancellation', async () => {
+    const { estimate } = buildChangeOrderData()
+    renderView({}, {}, {}, { estimate: { ...estimate, language: 'es' } })
+    const opener = screen.getByRole('button', { name: 'Aprobar y firmar' })
+    fireEvent.click(opener)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.getAttribute('lang')).toBe('es')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(document.activeElement).toBe(opener))
+  })
+
   it('submits the rendered version and fingerprint, then shows the committed evidence', async () => {
     const signature = {
       signerName: 'Committed Signer',
@@ -150,6 +162,7 @@ describe('ChangeOrderView - approve and decline', () => {
       json: async () => ({
         signature,
         signedContract: { before: 10200, after: 11300, revision: 'committed-revision' },
+        receiptStatus: 'unavailable',
       }),
     })
     globalThis.fetch = fetchMock as unknown as typeof fetch
@@ -158,7 +171,7 @@ describe('ChangeOrderView - approve and decline', () => {
       signingContract: { before: 10100, after: 11200, revision: 'reviewed-revision' },
     })
     const totals = within(screen.getByTestId('change-order-totals'))
-    expect(totals.getByText('New total').nextSibling?.textContent).toBe('$11,200.00')
+    expect(totals.getByText('Contract total if approved').nextSibling?.textContent).toBe('$11,200.00')
     await openAndSign()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
     const [url, init] = fetchMock.mock.calls[0]
@@ -172,13 +185,18 @@ describe('ChangeOrderView - approve and decline', () => {
       contentFingerprint: 'reviewed-fingerprint',
     })
     expect(await screen.findByText('Change order approved')).toBeTruthy()
+    expect(screen.getByText('Email delivery of your signed copy is unavailable.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Download PDF' })).toBeTruthy()
+    const approved = within(screen.getByTestId('response-status')).getByRole('status')
+    const heading = within(approved).getByRole('heading', { name: 'Change order approved' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
     const signatureBlock = within(screen.getByTestId('approved-signature'))
     expect(signatureBlock.getByText(signature.signerName)).toBeTruthy()
     expect(signatureBlock.getByRole('img').getAttribute('src')).toBe(signature.signatureDataUrl)
     expect(screen.getByTestId('response-status').textContent).toContain('Approved on February 3, 2026')
     expect(screen.queryByTestId('change-order-actions')).toBeNull()
-    expect(totals.getByText('Current contract').nextSibling?.textContent).toBe('$10,200.00')
-    expect(totals.getByText('New total').nextSibling?.textContent).toBe('$11,300.00')
+    expect(totals.getByText('Contract before this change').nextSibling?.textContent).toBe('$10,200.00')
+    expect(totals.getByText('Total after this change').nextSibling?.textContent).toBe('$11,300.00')
   })
 
   it('409 change_order_updated closes the dialog and shows the reload notice', async () => {
@@ -263,8 +281,8 @@ describe('ChangeOrderView - answered states', () => {
     expect(screen.getByTestId('approved-signature').textContent).toContain('Jane Doe')
     expect(screen.queryByTestId('change-order-actions')).toBeNull()
     const totals = screen.getByTestId('change-order-totals')
-    expect(within(totals).getByText('Current contract').nextSibling?.textContent).toBe('$10,000.00')
-    expect(within(totals).getByText('New total').nextSibling?.textContent).toBe('$11,100.00')
+    expect(within(totals).getByText('Contract before this change').nextSibling?.textContent).toBe('$10,000.00')
+    expect(within(totals).getByText('Total after this change').nextSibling?.textContent).toBe('$11,100.00')
   })
 
   it('declined: declined card, no actions', () => {

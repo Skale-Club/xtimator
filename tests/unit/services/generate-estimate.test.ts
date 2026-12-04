@@ -329,7 +329,7 @@ describe('generateEstimateForProject', () => {
   it('SEED-056: materialises presentation_settings at creation (summary on for AI, everything else off, even payment / warranty with text) and valid_until', async () => {
     // 2026-11-18: payment / warranty blocks start off until the company switches them on.
     const { fromMock, rpc, estimatesInsertSpy } = makeSupabaseMock({
-      companyExtra: { default_validity_days: 14 },
+      companyExtra: { default_validity_days: 14, default_offer_time_zone: 'America/Los_Angeles' },
     })
     vi.mocked(requireServiceClient).mockReturnValue({ from: fromMock, rpc } as never)
 
@@ -338,6 +338,7 @@ describe('generateEstimateForProject', () => {
     const payload = estimatesInsertSpy.mock.calls[0][0] as {
       presentation_settings: { sections: Record<string, boolean> }
       valid_until: string | null
+      valid_until_time_zone: string
     }
     expect(payload.presentation_settings.sections).toEqual({
       summary: true,
@@ -351,6 +352,7 @@ describe('generateEstimateForProject', () => {
       valid_until: false,
     })
     expect(payload.valid_until).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(payload.valid_until_time_zone).toBe('America/Los_Angeles')
   })
 
   it('SEED-056: a company with no payment / warranty text and "AI summary" off starts with a bare document', async () => {

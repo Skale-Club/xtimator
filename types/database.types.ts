@@ -727,6 +727,7 @@ export type Database = {
           default_payment_terms: string | null
           default_tax_rate: number | null
           default_validity_days: number | null
+          default_offer_time_zone: string
           default_warranty_terms: string | null
           document_blocks: Json | null
           demo_estimate_quota: number | null
@@ -811,6 +812,7 @@ export type Database = {
           default_payment_terms?: string | null
           default_tax_rate?: number | null
           default_validity_days?: number | null
+          default_offer_time_zone?: string
           default_warranty_terms?: string | null
           document_blocks?: Json | null
           demo_estimate_quota?: number | null
@@ -895,6 +897,7 @@ export type Database = {
           default_payment_terms?: string | null
           default_tax_rate?: number | null
           default_validity_days?: number | null
+          default_offer_time_zone?: string
           default_warranty_terms?: string | null
           document_blocks?: Json | null
           demo_estimate_quota?: number | null
@@ -1723,6 +1726,7 @@ export type Database = {
           total: number | null
           updated_at: string
           valid_until: string | null
+          valid_until_time_zone: string
           version: number
           view_count: number
           viewed_at: string | null
@@ -1776,6 +1780,7 @@ export type Database = {
           total?: number | null
           updated_at?: string
           valid_until?: string | null
+          valid_until_time_zone?: string
           version?: number
           view_count?: number
           viewed_at?: string | null
@@ -1829,6 +1834,7 @@ export type Database = {
           total?: number | null
           updated_at?: string
           valid_until?: string | null
+          valid_until_time_zone?: string
           version?: number
           view_count?: number
           viewed_at?: string | null

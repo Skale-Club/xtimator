@@ -615,6 +615,13 @@ const MUTATION_BOUNDARY_MANIFEST: Coverage[] = [
   ...guarded('app/api/chat/route.ts', 'demoGuardResponse', ['POST']),
   ...excepted('app/api/clients/route.ts', 'read-only', READ_AUTHORITY, READ_REASON, ['GET']),
   ...excepted(
+    'app/api/estimates/[id]/attachments/[photoId]/route.ts',
+    'read-only',
+    READ_AUTHORITY,
+    'Requires an authorized share link and serves only an attached image whose digest matches the reviewed document.',
+    ['GET'],
+  ),
+  ...excepted(
     'app/api/cron/cleanup-orphan-projects/route.ts',
     'machine-signed',
     MACHINE_AUTHORITY,

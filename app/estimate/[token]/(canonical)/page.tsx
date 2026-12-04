@@ -13,6 +13,7 @@ import { EstimateUnlockForm } from '@/components/share/estimate-unlock-form'
 import { getBranding } from '@/lib/platform-config'
 import { hexToHslTriplet } from '@/lib/color'
 import { SYSTEM_COLORS } from '@/lib/system-colors'
+import { readPublicSignatureReceiptStatus } from '@/lib/estimate/public-signature-receipt'
 
 interface SharePageProps {
   params: Promise<{ token: string }>
@@ -73,6 +74,9 @@ export default async function SharePage({ params }: SharePageProps) {
   })
 
   const alreadyResponded = !!data.estimate.client_response
+  const receiptStatus = data.estimate.client_response === 'accepted' && data.estimate.signedAt
+    ? await readPublicSignatureReceiptStatus({ kind: 'estimate', documentId: data.estimate.id, companyId: data.estimate.company_id })
+    : null
   // Change orders + contract total, only for an accepted estimate.
   const { contract, contractLinks } = await loadPublicContract(
     data.estimate.id,
@@ -105,6 +109,7 @@ export default async function SharePage({ params }: SharePageProps) {
           token={token}
           preparedBy={data.preparedBy}
           alreadyResponded={alreadyResponded}
+          receiptStatus={receiptStatus}
           appName={branding.appName}
           whiteLabelMode={isWhiteLabel}
           ownerPreview={ownerPreview}

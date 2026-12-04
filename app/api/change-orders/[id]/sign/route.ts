@@ -26,8 +26,9 @@ import {
 /**
  * Public online signature of a change order. Mirrors
  * app/api/estimates/[id]/sign/route.ts: rate limit first, then body + field
- * validation, then the share-token lookup, demo guard, online-approval check,
- * the content-version check and the atomic RPC. NO retry on a version conflict:
+ * validation, then the share-token lookup and committed-result recovery.
+ * New signatures still require the demo and online-approval checks, reviewed
+ * content and the atomic RPC. NO retry on a version conflict:
  * re-reading and re-signing would sign content the client never saw; the client
  * page reloads instead.
  *
@@ -68,6 +69,7 @@ const SIGN_RPC_CONFLICT = 'P0012'
 const SIGN_RPC_NOT_FOUND = 'P0013'
 const SIGN_RPC_CONTRACT_NOT_ACCEPTED = 'P0014'
 const SIGN_RPC_ALREADY_RESPONDED = 'P0015'
+const SIGN_RPC_DISABLED = 'P0027'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -132,6 +134,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'This change order has not been sent yet' }, { status: 409 })
     }
 
+    // A matching lost-reply retry retrieves the stored approval under the
+    // current share token, even after online approval is turned off.
+    const recoverCommittedSignature = async () => {
+      const matches = await isSameSignerRetry(
+        supabase, 'change_order_signatures', changeOrder.id, trimmedName, signerEmailValue, signatureData,
+      )
+      return matches
+        ? NextResponse.json(await committedSigningResult(supabase, 'change_order', id, changeOrder.company_id, true))
+        : null
+    }
+    if (changeOrder.client_response === 'accepted') {
+      const committed = await recoverCommittedSignature()
+      if (committed) return committed
+    }
+
     const blocked = await demoGuardResponse({ companyId: changeOrder.company_id })
     if (blocked) return blocked
 
@@ -145,16 +162,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Digital signature not enabled' }, { status: 403 })
     }
 
-    // Answered already (a second tap, or the owner recorded it): say so before
-    // the version check, which would otherwise report a restamped updated_at.
+    // A distinct response must still report an answered change order instead
+    // of a version conflict caused by the response changing updated_at.
     if (changeOrder.client_response) {
-      // Lost-reply retry by the same signer: success, not a 409.
-      if (
-        changeOrder.client_response === 'accepted' &&
-        (await isSameSignerRetry(supabase, 'change_order_signatures', changeOrder.id, trimmedName, signerEmailValue))
-      ) {
-        return NextResponse.json(await committedSigningResult(supabase, 'change_order', id, changeOrder.company_id, true))
-      }
       return NextResponse.json({ error: 'already_responded' }, { status: 409 })
     }
 
@@ -217,14 +227,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (rpcError) {
       const code = (rpcError as { code?: string }).code
+      if (code === SIGN_RPC_DISABLED) {
+        return NextResponse.json({ error: 'Digital signature not enabled' }, { status: 403 })
+      }
       if (code === SIGN_RPC_NOT_FOUND) {
         return NextResponse.json({ error: 'Change order not found' }, { status: 404 })
       }
       if (code === SIGN_RPC_ALREADY_RESPONDED) {
-        if (await isSameSignerRetry(supabase, 'change_order_signatures', changeOrder.id, trimmedName, signerEmailValue)) {
-          return NextResponse.json(await committedSigningResult(supabase, 'change_order', id, changeOrder.company_id, true))
-        }
-        return NextResponse.json({ error: 'already_responded' }, { status: 409 })
+        return (await recoverCommittedSignature())
+          ?? NextResponse.json({ error: 'already_responded' }, { status: 409 })
       }
       if (code === SIGN_RPC_CONFLICT) {
         return NextResponse.json({ error: 'change_order_updated' }, { status: 409 })

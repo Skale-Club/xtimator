@@ -82,6 +82,7 @@ export interface DocumentLabels {
   /** Signature certificate page (last page of a signed estimate's PDF). */
   certTitle: string
   certIntro: string
+  certHistoricalAttachments: string
   certEmail: string
   certNotProvided: string
   certSignedOn: string
@@ -119,6 +120,7 @@ export const LABELS: Record<EstimateLanguage, DocumentLabels> = {
     deleteSection: 'Delete section', rowActions: 'Line actions', sectionActions: 'Section actions',
     continued: '(cont.)',
     certTitle: 'Signature certificate', certIntro: 'This page records how and when this estimate was signed online.',
+    certHistoricalAttachments: 'Photo evidence was unavailable when this signature was recorded. Photos in this copy reflect the current gallery.',
     certEmail: 'Email', certNotProvided: 'Not provided', certSignedOn: 'Signed on', certIpAddress: 'IP address',
     certNotRecorded: 'Not recorded', certDevice: 'Device', certAmountSigned: 'Amount signed', certSignature: 'Signature',
     certIntegrity: 'Integrity', certIntegrityVerified: 'Stored snapshot matches its fingerprint',
@@ -143,6 +145,7 @@ export const LABELS: Record<EstimateLanguage, DocumentLabels> = {
     deleteSection: 'Excluir seção', rowActions: 'Ações da linha', sectionActions: 'Ações da seção',
     continued: '(cont.)',
     certTitle: 'Certificado de assinatura', certIntro: 'Esta página registra como e quando este orçamento foi assinado online.',
+    certHistoricalAttachments: 'O registro desta assinatura não inclui evidências das fotos. As fotos desta cópia refletem a galeria atual.',
     certEmail: 'E-mail', certNotProvided: 'Não informado', certSignedOn: 'Assinado em', certIpAddress: 'Endereço IP',
     certNotRecorded: 'Não registrado', certDevice: 'Dispositivo', certAmountSigned: 'Valor assinado', certSignature: 'Assinatura',
     certIntegrity: 'Integridade', certIntegrityVerified: 'A cópia armazenada corresponde à sua impressão digital',
@@ -167,6 +170,7 @@ export const LABELS: Record<EstimateLanguage, DocumentLabels> = {
     deleteSection: 'Eliminar sección', rowActions: 'Acciones de línea', sectionActions: 'Acciones de sección',
     continued: '(cont.)',
     certTitle: 'Certificado de firma', certIntro: 'Esta página registra cómo y cuándo se firmó este presupuesto en línea.',
+    certHistoricalAttachments: 'El registro de esta firma no incluye evidencia de las fotos. Las fotos de esta copia reflejan la galería actual.',
     certEmail: 'Correo electrónico', certNotProvided: 'No proporcionado', certSignedOn: 'Firmado el', certIpAddress: 'Dirección IP',
     certNotRecorded: 'No registrado', certDevice: 'Dispositivo', certAmountSigned: 'Monto firmado', certSignature: 'Firma',
     certIntegrity: 'Integridad', certIntegrityVerified: 'La copia almacenada coincide con su huella digital',

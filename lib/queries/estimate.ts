@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Photo } from './photo'
 import { getEstimatePhotos } from './estimate-photo'
+import { loadArchivedEstimatePhotos } from '@/lib/estimate/signed-attachments'
+import { serverStorage } from '@/lib/storage/server'
 import type { PresentationSettings } from '@/lib/estimate/presentation-settings'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { loadLatestSignedSnapshot } from '@/lib/queries/estimate-signature'
@@ -23,6 +25,7 @@ export interface Estimate {
   estimate_date: string | null
   /** SEED-056 (D4): YYYY-MM-DD, set at creation = date + company validity days. */
   valid_until?: string | null
+  valid_until_time_zone?: string
   /**
    * SEED-057: the AI's assumptions / exclusions / open questions and structure
    * verdict (estimates.ai_meta, JSONB). ADMIN-ONLY: read it through parseAiMeta,
@@ -245,20 +248,23 @@ async function fetchEstimateWithSections(
   // getCurrentEstimate gets both hasSignature and the full signature-display
   // fields for free, matching the "one shared query, no duplicated logic"
   // discipline Plan 01 established for the signed-content overlay.
-  const [{ data: sectionsData, error: sectionsError }, attachedPhotos, signatureRow] = await Promise.all([
+  const [{ data: sectionsData, error: sectionsError }, signatureRow] = await Promise.all([
     supabase
       .from('estimate_sections')
       .select('*, items:estimate_items(*)')
       .eq('estimate_id', estimate.id)
       .order('sort_order', { ascending: true })
       .order('sort_order', { foreignTable: 'estimate_items', ascending: true }),
-    getEstimatePhotos(supabase, estimate.id),
     // requireServiceClient() (not this function's `supabase` param, which may
     // be an authenticated non-service client) — mirrors
     // render-estimate-pdf.ts's exact pattern for the same query.
     loadLatestSignedSnapshot(requireServiceClient(), estimate.id),
   ])
   if (sectionsError) throw new Error('Could not load the estimate sections', { cause: sectionsError })
+  const snapshot = signatureRow?.signed_content
+  const attachedPhotos = snapshot?.version === 4
+    ? (snapshot.attachments?.length ? await loadArchivedEstimatePhotos(serverStorage(requireServiceClient()), estimate, snapshot) : [])
+    : await getEstimatePhotos(supabase, estimate.id)
 
   const sections = (sectionsData ?? []) as unknown as (EstimateSection & {
     items: EstimateItem[] | null

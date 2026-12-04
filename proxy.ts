@@ -41,7 +41,7 @@ const TELEGRAM_BLOG_WEBHOOK = '/api/blog/telegram/webhook'
 
 /** Token-authenticated client endpoints (exact shapes only, uuid ids). */
 const PUBLIC_SIGNING_ROUTE =
-  /^\/api\/(?:estimates\/[0-9a-f-]{36}\/(?:sign|pdf)|change-orders\/[0-9a-f-]{36}\/(?:sign|pdf))$/i
+  /^\/api\/(?:estimates\/[0-9a-f-]{36}\/(?:sign|pdf|attachments\/[0-9a-f-]{36})|change-orders\/[0-9a-f-]{36}\/(?:sign|pdf))$/i
 
 const PUBLIC_PREFIXES = ['/icon', '/apple-icon', '/manifest.webmanifest'] as const
 
