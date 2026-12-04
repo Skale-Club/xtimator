@@ -20,6 +20,10 @@ This app's history (what it does, how each part was built, decisions and release
 Journal records are in English. No secrets.
 <!-- /journal-protocol -->
 
+## Public documentation
+
+Every product update or upgrade ships with a customer-facing entry in Xtimator Documentation under **What’s new**. Update affected guides in the same change and verify them against the released behavior. Publish the documentation with the corresponding release and record it in the Journal. See [the documentation release process](docs/documentation-release.md).
+
 <!-- universal-rules:v1 -->
 ## Universal rules (read first)
 
