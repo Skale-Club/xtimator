@@ -90,9 +90,9 @@ export function NotificationFilters({
   return (
     <div
       data-testid="notification-filters"
-      className="flex flex-col gap-3"
+      className="flex min-w-0 items-start gap-2.5"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain p-1 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
         <button
           type="button"
           aria-pressed={category === null}
@@ -146,11 +146,12 @@ export function NotificationFilters({
 
       <Input
         type="search"
+        aria-label={t('Search notifications…')}
         placeholder={t('Search notifications…')}
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
         data-testid="filter-search"
-        className="max-w-md"
+        className="h-9 w-1/3 min-w-28 max-w-48 shrink-0"
       />
     </div>
   )
