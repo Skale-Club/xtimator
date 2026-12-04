@@ -8,6 +8,11 @@ import { NextRequest } from 'next/server'
  * confirmation, or on a decline. Owner-only, live Pro only, idempotent.
  */
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn(),
+}))
+
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/lib/billing/stripe-client', () => ({ getStripeClient: vi.fn() }))
 vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: vi.fn() }))
@@ -88,7 +93,10 @@ function post(body: object) {
 
 const REQ = 'req-12345678'
 
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+
 beforeEach(() => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'open', canPurchase: true })
   vi.clearAllMocks()
   vi.mocked(createClient).mockResolvedValue(supabaseWith(PRO) as never)
   vi.mocked(getActiveCompanyId).mockResolvedValue('co_1')
@@ -218,5 +226,56 @@ describe('POST /api/billing/buy-credits', () => {
     expect((await post({ packIndex: 9, requestId: REQ })).status).toBe(400)
     expect((await post({ packIndex: 1 })).status).toBe(400)
     expect(piCreate).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('SaaS sales restrictions', () => {
+  it('suppresses pack offers and rejects new credit charges before contacting Stripe', async () => {
+    vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'closed', canPurchase: false })
+    expect(await (await GET()).json()).toMatchObject({ eligible: false, reason: 'sales_closed' })
+    const result = await post({ packIndex: 0, requestId: REQ })
+    expect(result.status).toBe(403)
+    expect(await result.json()).toMatchObject({ code: 'sales_closed' })
+    expect(getStripeClient).not.toHaveBeenCalled()
+  })
+
+  it('exposes an existing reservation while closed without creating a replacement payment', async () => {
+    vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'closed', canPurchase: false })
+    const { findPendingCreditPurchase } = await import('@/lib/billing/operations')
+    vi.mocked(findPendingCreditPurchase).mockResolvedValue({
+      id: 'op_pending', company_id: PRO.id, request_key: REQ, status: 'pending', stripe_object_id: null,
+      request: { packIndex: 0, pack: PACKS[0], cardId: CARD.id }, created_at: new Date().toISOString(),
+    } as never)
+    try {
+      expect(await (await GET()).json()).toMatchObject({ pendingPurchase: { requestId: REQ } })
+      expect(getStripeClient).not.toHaveBeenCalled()
+      const result = await post({ packIndex: 2, requestId: 'new-request-identifier' })
+      expect(result.status).toBe(202)
+      expect(await result.json()).toMatchObject({ mode: 'pending' })
+      expect(piCreate).not.toHaveBeenCalled()
+      expect(sessionCreate).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(findPendingCreditPurchase).mockResolvedValue(null)
+    }
+  })
+
+  it('grants credits from an existing paid Checkout session while closed', async () => {
+    vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'closed', canPurchase: false })
+    const { findPendingCreditPurchase } = await import('@/lib/billing/operations')
+    vi.mocked(findPendingCreditPurchase).mockResolvedValueOnce({
+      id: 'op_paid', company_id: PRO.id, request_key: REQ, status: 'checkout', stripe_object_id: 'cs_paid',
+      request: { packIndex: 0, pack: PACKS[0], card: null, useOtherCard: true },
+      created_at: new Date().toISOString(),
+    } as never)
+    const retrieve = vi.fn().mockResolvedValue({ id: 'cs_paid', payment_status: 'paid' })
+    vi.mocked(getStripeClient).mockResolvedValue({ checkout: { sessions: { retrieve, create: sessionCreate } } } as never)
+
+    const result = await post({ packIndex: 0, requestId: REQ })
+    expect(result.status).toBe(200)
+    expect(await result.json()).toMatchObject({ mode: 'charged', credits: PACKS[0].credits, granted: true })
+    expect(retrieve).toHaveBeenCalledWith('cs_paid')
+    expect(grantCredits).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: 'topup:cs_paid' }))
+    expect(sessionCreate).not.toHaveBeenCalled()
   })
 })

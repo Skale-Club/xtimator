@@ -7,6 +7,7 @@ import { BILLING_SETTINGS_PATH, type BillingWallCode } from '@/lib/billing/block
 import { useIsTwa } from '@/components/pwa/twa-provider'
 import { TWA_OUT_OF_CREDITS_COPY } from '@/lib/pwa/twa-signal'
 import { openBuyCredits } from '@/components/billing/buy-credits'
+import { SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales-shared'
 
 /**
  * SEED-055 Phase D: persistent, NON-dismissable top banner for a company whose
@@ -20,11 +21,13 @@ import { openBuyCredits } from '@/components/billing/buy-credits'
 export function PaywallBanner({
   state,
   priceLabel,
+  canPurchase = true,
   logoUrl,
   appName,
 }: {
   state: BillingWallCode
   priceLabel: string
+  canPurchase?: boolean
   /** Platform branding, the same logo the sidebar shows. */
   logoUrl?: string | null
   appName?: string
@@ -46,6 +49,26 @@ export function PaywallBanner({
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {t(TWA_OUT_OF_CREDITS_COPY)}
         </span>
+      </div>
+    )
+  }
+
+  if (!canPurchase) {
+    return (
+      <div
+        role="status"
+        data-testid="paywall-banner"
+        data-state={state}
+        className="flex items-center gap-3 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-sm md:px-6"
+      >
+        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+        <p className="min-w-0 flex-1">
+          <span className="font-semibold">{t(state === 'paywalled' ? 'Your free credits are used up' : "You're out of credits")}</span>
+          {' '}{t(SAAS_SALES_CLOSED_MESSAGE)}
+        </p>
+        <Link href={BILLING_SETTINGS_PATH} className="shrink-0 font-medium underline underline-offset-2">
+          {t('View billing')}
+        </Link>
       </div>
     )
   }

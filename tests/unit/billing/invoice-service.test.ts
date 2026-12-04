@@ -215,18 +215,61 @@ describe('Fix 2: invoice-before-item ordering (double-charge guard)', () => {
 describe('recovering an existing connected invoice without a replacement', () => {
   const remote = (status: string) => ({ id: 'in_original', customer: 'cus_original', status,
     hosted_invoice_url: 'https://invoice.stripe.com/original', invoice_pdf: null })
-  it('persists the remote id before a lost send response and resumes the same open invoice', async () => {
+  it('records delivery before sending and retries the identical request after a lost response', async () => {
     const { createConnectInvoice } = await import('@/lib/billing/invoice-service')
     const onProgress = vi.fn()
+    const onSendRequested = vi.fn(async (requestedAt: string) => requestedAt)
     invoicesSendInvoice.mockRejectedValueOnce(new Error('Response lost'))
-    await expect(createConnectInvoice(baseOpts({ onProgress }))).rejects.toThrow('Response lost')
+    await expect(createConnectInvoice(baseOpts({ onProgress, onSendRequested }))).rejects.toThrow('Response lost')
     expect(onProgress).toHaveBeenCalledWith({ stripeInvoiceId: 'in_123', stripeCustomerId: 'cus_new_123' })
-    invoicesRetrieve.mockResolvedValue(remote('open'))
-    expect(await createConnectInvoice(baseOpts({ existingInvoiceId: 'in_original' }))).toMatchObject({
-      stripeInvoiceId: 'in_original', hostedInvoiceUrl: 'https://invoice.stripe.com/original' })
+    expect(onSendRequested.mock.invocationCallOrder[0]).toBeLessThan(invoicesSendInvoice.mock.invocationCallOrder[0])
+    invoicesRetrieve.mockResolvedValue({ ...remote('open'), id: 'in_123' })
+    await createConnectInvoice(baseOpts({ existingInvoiceId: 'in_123', sendRequestedAt: onSendRequested.mock.calls[0][0] }))
     expect(invoicesCreate).toHaveBeenCalledTimes(1)
     expect(invoiceItemsCreate).toHaveBeenCalledTimes(1)
-    expect(invoicesSendInvoice).toHaveBeenCalledTimes(1)
+    expect(invoicesSendInvoice).toHaveBeenCalledTimes(2)
+    expect(invoicesSendInvoice.mock.calls[0]).toEqual(invoicesSendInvoice.mock.calls[1])
+  })
+
+  it('sends the same remote invoice when recovery finds a just-finalized invoice', async () => {
+    const { createConnectInvoice } = await import('@/lib/billing/invoice-service')
+    const createdAt = new Date().toISOString()
+    const onSendRequested = vi.fn(async (requestedAt: string) => requestedAt)
+    invoicesRetrieve.mockResolvedValue(remote('open'))
+
+    await createConnectInvoice(baseOpts({ existingInvoiceId: 'in_original', createdAt, onSendRequested }))
+
+    expect(onSendRequested).toHaveBeenCalledWith(createdAt)
+    expect(invoicesSendInvoice).toHaveBeenCalledWith('in_original', {}, {
+      stripeAccount: 'acct_abc123', idempotencyKey: expect.stringMatching(/_send$/),
+    })
+    expect(invoicesCreate).not.toHaveBeenCalled()
+    expect(invoiceItemsCreate).not.toHaveBeenCalled()
+  })
+
+  it('keeps a finalized invoice unsent until delivery progress can be stored', async () => {
+    const { createConnectInvoice } = await import('@/lib/billing/invoice-service')
+    const onSendRequested = vi.fn().mockRejectedValue(new Error('Database unavailable'))
+    invoicesRetrieve.mockResolvedValue(remote('open'))
+
+    await expect(createConnectInvoice(baseOpts({
+      existingInvoiceId: 'in_original', createdAt: new Date().toISOString(), onSendRequested,
+    }))).rejects.toThrow('Database unavailable')
+
+    expect(invoicesSendInvoice).not.toHaveBeenCalled()
+  })
+
+  it.each(['legacy marker absent', 'expired marker'])('holds an old open invoice for verification when %s', async (scenario) => {
+    const { createConnectInvoice } = await import('@/lib/billing/invoice-service')
+    const old = new Date(Date.now() - 25 * 3600_000).toISOString()
+    invoicesRetrieve.mockResolvedValue(remote('open'))
+    await expect(createConnectInvoice(baseOpts({
+      existingInvoiceId: 'in_original',
+      createdAt: old,
+      sendRequestedAt: scenario === 'expired marker' ? old : null,
+    }))).rejects.toThrow('delivery needs support verification')
+    expect(invoicesSendInvoice).not.toHaveBeenCalled()
+    expect(invoicesCreate).not.toHaveBeenCalled()
   })
   it('never creates a replacement when an old unknown invoice cannot be found', async () => {
     const { createConnectInvoice } = await import('@/lib/billing/invoice-service')

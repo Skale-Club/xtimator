@@ -111,7 +111,7 @@ export interface ContractChangeOrderRow {
 }
 
 /** A change order's own invoice, as the owner editor and client page see it. */
-export type ChangeOrderInvoiceStatus = 'open' | 'paid'
+export type ChangeOrderInvoiceStatus = 'open' | 'paid' | 'uncollectible'
 
 export interface ChangeOrderInvoice {
   id: string

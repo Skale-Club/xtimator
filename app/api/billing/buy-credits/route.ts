@@ -6,6 +6,7 @@ import { getStripeClient } from '@/lib/billing/stripe-client'
 import { isTwaRequest, TWA_PURCHASE_BLOCKED_BODY } from '@/lib/pwa/twa-context'
 import { demoGuardResponse } from '@/lib/demo/guard'
 import { getBillingConfig } from '@/lib/billing/billing-config'
+import { getSaasSalesAvailability, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales'
 import { rateLimit } from '@/lib/ratelimit'
 import { resolveBillingCurrency, resolvePackPrice } from '@/lib/billing/billing-currency'
 import { isTopupEligible, TOPUP_REQUIRES_SUBSCRIPTION_BODY } from '@/lib/billing/topup-eligibility'
@@ -87,10 +88,31 @@ export async function GET() {
   if (!ctx.ok) return ctx.response
   const { company } = ctx
 
-  const [cfg, access, pending] = await Promise.all([getBillingConfig(), getAccessState(company.id), findPendingCreditPurchase(company.id)])
-  if (!eligible(company) && !pending) {
-    return NextResponse.json({ eligible: false, reason: 'subscribe', balance: access.balance })
+  const [access, pending, sales] = await Promise.all([
+    getAccessState(company.id),
+    findPendingCreditPurchase(company.id),
+    getSaasSalesAvailability(company.id),
+  ])
+  if (pending) {
+    return NextResponse.json({
+      eligible: true,
+      balance: access.balance,
+      pendingPurchase: {
+        requestId: pending.request_key,
+        packIndex: pending.request.packIndex,
+        useOtherCard: pending.request.useOtherCard,
+        returnTo: pending.request.returnTo,
+      },
+    })
   }
+  if (!sales.canPurchase || !eligible(company)) {
+    return NextResponse.json({
+      eligible: false,
+      reason: sales.canPurchase ? 'subscribe' : 'sales_closed',
+      balance: access.balance,
+    })
+  }
+  const cfg = await getBillingConfig()
   const currency = resolveBillingCurrency({ currency_code: company.currency_code }, cfg.brlPricingEnabled === true)
   const stripe = await getStripeClient()
   const card = await resolveSavedCard(stripe, company.stripe_customer_id, company.stripe_subscription_id)
@@ -98,7 +120,7 @@ export async function GET() {
 
   return NextResponse.json({
     eligible: true,
-    pendingPurchase: pending ? { requestId: pending.request_key, packIndex: pending.request.packIndex, useOtherCard: pending.request.useOtherCard, returnTo: pending.request.returnTo } : null,
+    pendingPurchase: null,
     balance: access.balance,
     expiryMonths: cfg.topupExpiryMonths,
     packs,
@@ -119,17 +141,24 @@ export async function POST(request: NextRequest) {
       { status: 429, headers: { 'Retry-After': String(rl.retryAfter ?? 3600) } }
     )
   }
-  const pending = await findPendingCreditPurchase(company.id)
+  const [pending, sales] = await Promise.all([
+    findPendingCreditPurchase(company.id),
+    getSaasSalesAvailability(company.id),
+  ])
   if (pending) {
     try {
-      const result = await resumeCreditPurchase(await getStripeClient(), pending)
+      const result = await resumeCreditPurchase(await getStripeClient(), pending, { recoveryOnly: !sales.canPurchase })
       const access = await getAccessState(company.id)
       return NextResponse.json({ ...result, balance: access.balance }, { status: result.mode === 'pending' ? 202 : 200 })
     } catch (err) {
-      if (err instanceof PaymentClosedError) return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
+      if (err instanceof PaymentClosedError) return NextResponse.json({ error: err.message, code: err.code, salesClosed: !sales.canPurchase }, { status: 409 })
       return NextResponse.json(PAYMENT_PENDING, { status: 202 })
     }
   }
+  if (!sales.canPurchase) {
+    return NextResponse.json({ error: SAAS_SALES_CLOSED_MESSAGE, code: 'sales_closed' }, { status: 403 })
+  }
+
   if (!eligible(company)) return NextResponse.json(TOPUP_REQUIRES_SUBSCRIPTION_BODY, { status: 403 })
 
   const body = (await request.json().catch(() => null)) as

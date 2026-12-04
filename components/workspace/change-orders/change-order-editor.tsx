@@ -68,7 +68,7 @@ export interface ChangeOrderEditorProps {
   company: ChangeOrderEditorCompany
   /**
    * Invoicing of this change order on its own: whether the company can take
-   * payments, and its live invoice (open or paid) when there is one.
+   * payments, and its issued invoice while it still reserves contract value.
    */
   invoicing?: { paymentsEnabled: boolean; invoice: ChangeOrderInvoice | null }
   /** Defaults to the real server actions; tests and the dev fixture inject fakes. */

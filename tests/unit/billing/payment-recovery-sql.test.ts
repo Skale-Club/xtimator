@@ -29,6 +29,8 @@ beforeAll(async () => {
     '20261121200000_invoice_refunds.sql',
     '20261123130000_payment_recovery.sql',
     '20261123133000_legacy_refund_watermarks.sql',
+    '20261204124000_stripe_reconciliation_state.sql',
+    '20261204125000_stripe_event_recovery_context.sql',
   ]) await db.exec(migration(file))
 }, 60_000)
 afterAll(async () => { await db?.close() })
@@ -69,6 +71,20 @@ describe('payment recovery SQL', () => {
     await scalar("SELECT finish_stripe_event('evt_fail',$1,false)", [first.token])
     expect((await scalar("SELECT claim_stripe_event('evt_fail') AS r"))!.r.state).toBe('acquired')
   })
+  it('records verified event context once and rejects a change of account or environment', async () => {
+    const claim = (await scalar(
+      "SELECT claim_verified_stripe_event('evt_context','acct_connected',false,'invoice.paid','2026-12-04T10:00Z') AS r",
+    ))!.r
+    expect(claim.state).toBe('acquired')
+    expect(await scalar("SELECT stripe_livemode,stripe_event_type,stripe_account_id FROM processed_stripe_events WHERE event_id='evt_context'"))
+      .toEqual({ stripe_livemode: false, stripe_event_type: 'invoice.paid', stripe_account_id: 'acct_connected' })
+    await expect(scalar(
+      "SELECT claim_verified_stripe_event('evt_context','acct_connected',true,'invoice.paid','2026-12-04T10:00Z')",
+    )).rejects.toThrow('scope mismatch')
+    await expect(scalar(
+      "SELECT claim_verified_stripe_event('evt_context',NULL,false,'invoice.paid','2026-12-04T10:00Z')",
+    )).rejects.toThrow('scope mismatch')
+  })
   it('reuses an unresolved purchase across request ids and preserves original price/card snapshot', async () => {
     const first = (await scalar("SELECT reserve_billing_operation($1,'credit_purchase','first',$2) AS r", [company, '{"price":1000,"card":"pm_original"}']))!.r
     const second = (await scalar("SELECT reserve_billing_operation($1,'credit_purchase','second',$2) AS r", [company, '{"price":5000,"card":"pm_new"}']))!.r
@@ -107,6 +123,10 @@ describe('payment recovery SQL', () => {
     await db.exec('SET ROLE authenticated')
     await expect(scalar("SELECT claim_stripe_event('forged')")).rejects.toThrow('permission denied')
     await expect(scalar('SELECT * FROM billing_operations')).rejects.toThrow('permission denied')
+    await expect(scalar('SELECT * FROM stripe_reconciliation_state')).rejects.toThrow('permission denied')
+    await expect(scalar(
+      "SELECT claim_verified_stripe_event('evt_denied',NULL,false,'invoice.paid','2026-12-04T10:00Z')",
+    )).rejects.toThrow('permission denied')
     await db.exec('RESET ROLE')
   })
   it('invoice refunds cannot regress under an older concurrent snapshot', async () => {

@@ -16,6 +16,7 @@ import { MobileHeader } from '@/components/app-shell/mobile-header'
 import { PaywallBanner } from '@/components/billing/paywall-banner'
 import { BillingStateProvider } from '@/components/billing/billing-state-context'
 import { getPaywallContext } from '@/lib/billing/access-guard'
+import { getSaasSalesAvailability } from '@/lib/billing/saas-sales'
 import { DemoBanner } from '@/components/demo/demo-banner'
 import { isDemoCompany } from '@/lib/demo/config'
 import { academyEntryPointVisible } from '@/lib/academy/access'
@@ -188,7 +189,7 @@ export default async function AppShellLayout({
   const isDemo = isDemoCompany(activeCompanyId)
 
   const supabase = await createClient()
-  const [branding, adminRow, billingRow, memberships, { data: userData }, grantedThisCycle, paywall, academyAvailable] =
+  const [branding, adminRow, billingRow, memberships, { data: userData }, grantedThisCycle, paywall, academyAvailable, sales] =
     await Promise.all([
       brandingPromise, // already in flight
       requireServiceClient()
@@ -220,6 +221,7 @@ export default async function AppShellLayout({
       // Academy entry point: true only when a published course is visible for this
       // app (cached ~5 min, never throws, always false for the demo).
       academyEntryPointVisible(isDemo),
+      isTwa || isDemo ? null : getSaasSalesAvailability(activeCompanyId),
     ])
   const isAdmin = !!adminRow.data
 
@@ -275,6 +277,7 @@ export default async function AppShellLayout({
             {paywall.state !== 'active' && (
               <PaywallBanner
                 state={paywall.state}
+                canPurchase={sales?.canPurchase}
                 priceLabel={isTwa ? '' : paywall.priceLabel}
                 logoUrl={branding.logoUrl}
                 appName={branding.appName}
@@ -295,7 +298,7 @@ export default async function AppShellLayout({
           <NewProjectDialog />
           <EstimateCreationPopup />
           <BackgroundGenerationWatcher />
-          <UpgradeModal />
+          <UpgradeModal canPurchase={sales?.canPurchase} />
           {/* Credits plan 2026-11-20: one buy dialog for every "Buy credits",
               and the Stripe return toast on whichever page Checkout comes back to. */}
           {!isDemo && <BuyCreditsProvider />}

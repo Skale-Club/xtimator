@@ -5,54 +5,61 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/i18n/use-translation'
-import { BILLING_SESSION_ERRORS, pickUiError } from '@/lib/i18n/ui-error-message'
 import { useIsTwa } from '@/components/pwa/twa-provider'
+import { CheckoutSwitch, showCheckoutFailure } from './checkout-switch'
+import type { OutstandingCheckout } from '@/lib/billing/subscription-checkout'
 
-export function UpgradeButtons() {
+export function UpgradeButtons({ canPurchase = true }: { canPurchase?: boolean }) {
   const { t } = useTranslation()
   const isTwa = useIsTwa()
-  const [loading, setLoading] = useState<'pro' | 'business' | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [outstanding, setOutstanding] = useState<OutstandingCheckout | null>(null)
 
-  async function handleUpgrade(plan: 'pro' | 'business') {
-    setLoading(plan)
+  async function handleUpgrade(replaceOperationId?: string) {
+    setLoading(true)
     try {
       const res = await fetch('/api/billing/create-checkout-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan: 'pro', billingInterval: 'month', replaceOperationId }),
       })
       const data = await res.json()
+      if (res.status === 409 && data.code === 'checkout_conflict' && data.outstanding) {
+        setOutstanding(data.outstanding)
+        return
+      }
+      setOutstanding(null)
       if (!res.ok || !data.url) {
-        toast.error(localizedNotice(t, pickUiError(data?.error, BILLING_SESSION_ERRORS, 'Could not start checkout. Please try again.')))
+        showCheckoutFailure(t, data)
         return
       }
       window.location.href = data.url
     } catch {
       toast.error(localizedNotice(t, 'Could not start checkout. Please try again.'))
     } finally {
-      setLoading(null)
+      setLoading(false)
     }
   }
 
   // Android TWA (Google Play): purchase-free mode - never render a purchase control.
-  if (isTwa) return null
+  if (isTwa || !canPurchase) return null
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
+    <div className="flex flex-col gap-2">
+      {outstanding && (
+        <CheckoutSwitch
+          outstanding={outstanding}
+          nextInterval="month"
+          disabled={loading}
+          onConfirm={() => handleUpgrade(outstanding.operationId)}
+          onDismiss={() => setOutstanding(null)}
+        />
+      )}
       <Button
-        onClick={() => handleUpgrade('pro')}
-        disabled={loading !== null}
-        className="flex-1"
+        onClick={() => handleUpgrade()}
+        disabled={loading}
       >
-        {loading === 'pro' ? t('Redirecting...') : t('Upgrade to Pro')}
-      </Button>
-      <Button
-        onClick={() => handleUpgrade('business')}
-        disabled={loading !== null}
-        variant="outline"
-        className="flex-1"
-      >
-        {loading === 'business' ? t('Redirecting...') : t('Upgrade to Business')}
+        {loading ? t('Redirecting...') : t('Upgrade to Pro')}
       </Button>
     </div>
   )

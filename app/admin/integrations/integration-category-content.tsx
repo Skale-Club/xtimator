@@ -30,6 +30,8 @@ import { PriceResearchConfigForm } from './price-research-config-form'
 import { DEFAULT_BILLING_CONFIG, getBillingConfig } from '@/lib/billing/billing-config'
 import { aggregateAiCostByOperation, type OpCostStat } from '@/lib/billing/calibration'
 import { BillingConfigForm } from './billing-config-form'
+import { SaasSalesForm } from './saas-sales-form'
+import { getSaasSalesConfig } from '@/lib/billing/saas-sales'
 import { MeasuredCostCard } from './measured-cost-card'
 import { isLiveStripeEnvironment } from '@/lib/billing/stripe-environment'
 
@@ -209,6 +211,8 @@ export async function IntegrationCategoryContent({
     costStats = await aggregateAiCostByOperation()
   }
 
+  const saasSales = category.showBillingConfig ? await getSaasSalesConfig() : null
+
   return (
     <div className="flex flex-col gap-6">
       {category.slug === 'stripe' && (
@@ -302,6 +306,8 @@ export async function IntegrationCategoryContent({
       {category.showPriceResearchConfig && (
         <PriceResearchConfigForm current={priceResearch} />
       )}
+
+      {saasSales && <SaasSalesForm current={saasSales} />}
 
       {category.showBillingConfig && (
         <>

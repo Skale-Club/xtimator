@@ -12,7 +12,7 @@ import {
  * Implementation under test:
  *   - app/api/webhooks/stripe/route.ts (top-level branch on event.account)
  *   - lib/billing/connect-webhook.ts   (handleConnectEvent — switch on type)
- *   - lib/email/payment-emails.ts      (2 Resend helpers, never throw)
+ *   - lib/email/payment-emails.ts      (durable owner and customer receipts)
  *
  * Primary coverage is the Connect `invoice.paid` path (D-20/D-21): a real
  * Stripe Invoice issued on the connected account is paid, we match our
@@ -86,6 +86,7 @@ const invoiceUpdate = vi.fn()
 const recordInvoiceRefund = vi.fn()
 const invoiceUpdateEq = vi.fn()
 const invoiceUpdateEq2 = vi.fn()
+const invoiceUpdateIn = vi.fn()
 const invoiceUpdateSelect = vi.fn()
 const invoiceUpdateSingle = vi.fn()
 
@@ -140,6 +141,7 @@ function resetSupabaseMocks() {
   invoiceUpdate.mockReset()
   invoiceUpdateEq.mockReset()
   invoiceUpdateEq2.mockReset()
+  invoiceUpdateIn.mockReset()
   invoiceUpdateSelect.mockReset()
   invoiceUpdateSingle.mockReset()
   invoiceSelect.mockReset()
@@ -172,11 +174,13 @@ function resetSupabaseMocks() {
   invoiceUpdate.mockReturnValue({ eq: invoiceUpdateEq })
   invoiceUpdateEq.mockReturnValue({ eq: invoiceUpdateEq2 })
   invoiceUpdateEq2.mockImplementation(() => {
-    const result: Promise<{ error: null }> & { select?: typeof invoiceUpdateSelect } =
+    const result: Promise<{ error: null }> & { select?: typeof invoiceUpdateSelect; in?: typeof invoiceUpdateIn } =
       Promise.resolve({ error: null })
     result.select = invoiceUpdateSelect
+    result.in = invoiceUpdateIn
     return result
   })
+  invoiceUpdateIn.mockResolvedValue({ error: null })
   // handleInvoicePaid reads the updated row with .maybeSingle(); keep .single()
   // pointing at the same mock so both shapes stay configurable from one place.
   invoiceUpdateSelect.mockReturnValue({ single: invoiceUpdateSingle, maybeSingle: invoiceUpdateSingle })
@@ -351,6 +355,17 @@ beforeEach(() => {
 })
 
 describe('stripe connect webhook — invoice.paid (INVOICE-05)', () => {
+  it('keeps the signed event retryable after a receipt failure and still attempts both recipients', async () => {
+    const event = makeConnectInvoiceEvent('invoice.paid')
+    mockConstructEvent.mockReturnValue(event)
+    sendPaymentReceivedEmail.mockRejectedValueOnce(new Error('Receipt unavailable'))
+
+    expect((await POST(makeRequest())).status).toBe(500)
+    expect(sendPaymentReceivedEmail).toHaveBeenCalledTimes(1)
+    expect(sendPaymentReceiptEmail).toHaveBeenCalledTimes(1)
+    expect(dedupDeleteEq).toHaveBeenCalledWith('event_id', event.id)
+  })
+
   it('routes invoice.paid (event.account present) to the Connect handler and marks the invoices row paid', async () => {
     const event = makeConnectInvoiceEvent('invoice.paid')
     expect(event.account).toBe('acct_test_123') // fixture sanity — discriminator
@@ -479,6 +494,7 @@ describe('stripe connect webhook — invoice.paid (INVOICE-05)', () => {
 
   it('treats invoice.paid missing metadata.invoice_id as a safe no-op', async () => {
     // Invoice with no metadata.invoice_id — handler should warn + return.
+    invoiceSelectMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
     const event = makeConnectInvoiceEvent('invoice.paid', { metadata: {} })
     mockConstructEvent.mockReturnValue(event)
 
@@ -490,22 +506,7 @@ describe('stripe connect webhook — invoice.paid (INVOICE-05)', () => {
     expect(sendPaymentReceiptEmail).not.toHaveBeenCalled()
   })
 
-  it('does not blow up when the invoices row is missing (update returns no data)', async () => {
-    // Row not found (e.g. already-deleted estimate cascade) — handler returns
-    // gracefully without firing emails/notifications.
-    invoiceUpdateSingle.mockResolvedValueOnce({ data: null, error: null })
 
-    const event = makeConnectInvoiceEvent('invoice.paid')
-    mockConstructEvent.mockReturnValue(event)
-
-    const res = await POST(makeRequest())
-    expect(res.status).toBe(200)
-
-    expect(invoiceUpdate).toHaveBeenCalledTimes(1)
-    expect(sendPaymentReceivedEmail).not.toHaveBeenCalled()
-    expect(sendPaymentReceiptEmail).not.toHaveBeenCalled()
-    expect(notify).not.toHaveBeenCalled()
-  })
 })
 
 describe('stripe connect webhook — account.application.deauthorized (unchanged)', () => {
@@ -672,6 +673,7 @@ describe('stripe connect webhook — invoice.voided / invoice.marked_uncollectib
     expect(invoiceUpdate).toHaveBeenCalledTimes(1)
     const payload = invoiceUpdate.mock.calls[0][0]
     expect(payload).toMatchObject({ status: 'void' })
+    expect(invoiceUpdateIn).toHaveBeenCalledWith('status', ['draft', 'open', 'uncollectible'])
     expect(typeof payload.updated_at).toBe('string')
     expect(invoiceUpdateEq).toHaveBeenCalledWith('id', 'inv_row_fixture_1')
     expect(invoiceUpdateEq2).toHaveBeenCalledWith('company_id', 'co_fixture_1')
@@ -692,6 +694,7 @@ describe('stripe connect webhook — invoice.voided / invoice.marked_uncollectib
     expect(invoiceUpdate).toHaveBeenCalledTimes(1)
     const payload = invoiceUpdate.mock.calls[0][0]
     expect(payload).toMatchObject({ status: 'uncollectible' })
+    expect(invoiceUpdateIn).toHaveBeenCalledWith('status', ['draft', 'open'])
     expect(invoiceUpdateEq).toHaveBeenCalledWith('id', 'inv_row_fixture_1')
     expect(invoiceUpdateEq2).toHaveBeenCalledWith('company_id', 'co_fixture_1')
 
@@ -700,7 +703,8 @@ describe('stripe connect webhook — invoice.voided / invoice.marked_uncollectib
     expect(notify).not.toHaveBeenCalled()
   })
 
-  it('treats invoice.voided missing metadata.invoice_id as a safe no-op', async () => {
+  it('treats an unrelated invoice.voided as a safe no-op', async () => {
+    invoiceSelectMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
     const event = makeConnectInvoiceEvent('invoice.voided', { metadata: {} })
     mockConstructEvent.mockReturnValue(event)
 
@@ -743,7 +747,8 @@ describe('stripe connect webhook — invoice.payment_failed', () => {
     warnSpy.mockRestore()
   })
 
-  it('treats invoice.payment_failed missing metadata.invoice_id as a safe no-op', async () => {
+  it('treats an unrelated invoice.payment_failed as a safe no-op', async () => {
+    invoiceSelectMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
     const event = makeConnectInvoiceEvent('invoice.payment_failed', { metadata: {} })
     mockConstructEvent.mockReturnValue(event)
 
@@ -949,7 +954,7 @@ describe("stripe connect webhook — Fix 3: DB errors on the event's purpose thr
   })
 
   it('invoice.voided: a DB error marking the invoice void returns 500 and clears the dedup row', async () => {
-    invoiceUpdateEq2.mockResolvedValueOnce({ error: { message: 'db down' } })
+    invoiceUpdateIn.mockResolvedValueOnce({ error: { message: 'db down' } })
     const event = makeConnectInvoiceEvent('invoice.voided')
     mockConstructEvent.mockReturnValue(event)
 
@@ -961,7 +966,7 @@ describe("stripe connect webhook — Fix 3: DB errors on the event's purpose thr
   })
 
   it('invoice.marked_uncollectible: a DB error returns 500 and clears the dedup row', async () => {
-    invoiceUpdateEq2.mockResolvedValueOnce({ error: { message: 'db down' } })
+    invoiceUpdateIn.mockResolvedValueOnce({ error: { message: 'db down' } })
     const event = makeConnectInvoiceEvent('invoice.marked_uncollectible')
     mockConstructEvent.mockReturnValue(event)
 
@@ -1013,7 +1018,7 @@ describe('invoice.paid for a change order invoice (XTM-CONTRACT-CO-01 delivery 3
 })
 
 describe('invoice.paid with no matching invoices row', () => {
-  it('acknowledges with 200, alerts ops once (deduped by event id) and records nothing', async () => {
+  it('retries a missing invoice update, alerts ops and records nothing', async () => {
     invoiceUpdateSingle.mockResolvedValueOnce({ data: null, error: null })
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const event = makeConnectInvoiceEvent('invoice.paid')
@@ -1021,14 +1026,30 @@ describe('invoice.paid with no matching invoices row', () => {
 
     const res = await POST(makeRequest())
 
-    expect(res.status).toBe(200)
-    expect(dedupDelete).not.toHaveBeenCalled() // not retried: the row will never appear
+    expect(res.status).toBe(500)
+    expect(dedupDelete).toHaveBeenCalled()
     const unmatched = vi.mocked(notifyOps).mock.calls.filter(([a]) => a.kind === 'invoice_paid_unmatched')
     expect(unmatched).toHaveLength(1)
     expect(unmatched[0][0]).toMatchObject({ severity: 'error', dedupeKey: event.id })
     expect(sendPaymentReceivedEmail).not.toHaveBeenCalled()
     expect(notify).not.toHaveBeenCalled()
     errSpy.mockRestore()
+  })
+
+  it('retries an attributed event until its app invoice row can be resolved', async () => {
+    invoiceSelectMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
+    mockConstructEvent.mockReturnValue(makeConnectInvoiceEvent('invoice.paid'))
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(500)
+    expect(invoiceUpdate).not.toHaveBeenCalled()
+  })
+
+  it('finds a legacy issued invoice by the stored Stripe id when metadata is absent', async () => {
+    mockConstructEvent.mockReturnValue(makeConnectInvoiceEvent('invoice.paid', { metadata: {} }))
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(200)
+    expect(invoiceSelectEq).toHaveBeenCalledWith('stripe_invoice_id', 'in_test_connect_123')
+    expect(invoiceUpdateEq).toHaveBeenCalledWith('stripe_invoice_id', 'in_test_connect_123')
   })
 
   it('still throws (500, retried) on a real database error', async () => {
@@ -1068,12 +1089,12 @@ describe('invoice events from a previously connected account (invoices.stripe_ac
       expect.objectContaining({ kind: 'stripe_connect_account_mismatch', severity: 'error' }),
     )
 
-  it('accepts the current account (no invoice row lookup needed)', async () => {
+  it('accepts the current account and checks the invoice identity', async () => {
     companyNowOn('acct_test_123')
     mockConstructEvent.mockReturnValue(makeConnectInvoiceEvent('invoice.paid'))
     await POST(makeRequest())
     expect(invoiceUpdate).toHaveBeenCalledTimes(1)
-    expect(invoiceSelect).not.toHaveBeenCalled()
+    expect(invoiceSelectEq).toHaveBeenCalledWith('id', 'inv_row_fixture_1')
   })
 
   it('accepts a previous account when the invoice row of that company carries that account', async () => {
@@ -1140,6 +1161,7 @@ describe('invoice events from a previously connected account (invoices.stripe_ac
   it('drops the event when the row does not exist', async () => {
     companyNowOn('acct_new')
     invoiceSelectMaybeSingle.mockResolvedValue({ data: null, error: null })
+    companySelectMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
     mockConstructEvent.mockReturnValue(makeConnectInvoiceEvent('invoice.paid'))
     await POST(makeRequest())
     expect(invoiceUpdate).not.toHaveBeenCalled()

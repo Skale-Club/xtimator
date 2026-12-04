@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Check } from 'lucide-react'
 import { useTranslation } from '@/lib/i18n/use-translation'
+import type { TranslationValues } from '@/lib/i18n/translator'
 
 export type Tier = 'free' | 'pro' | 'business'
 
@@ -30,6 +31,7 @@ interface TierCardProps {
   showName?: boolean
   /** Small line under the button (e.g. "Cancel anytime."). */
   ctaNote?: string
+  ctaNoteValues?: TranslationValues
 }
 
 /**
@@ -61,6 +63,7 @@ export function TierCard({
   savePct,
   showName = true,
   ctaNote,
+  ctaNoteValues,
 }: TierCardProps) {
   const { t } = useTranslation()
   const buttonVariant =
@@ -111,7 +114,7 @@ export function TierCard({
           {current ? t(currentLabel) : ctaLabel}
         </Button>
         {ctaNote && !current && (
-          <p className="-mt-2 text-center text-xs text-muted-foreground">{t(ctaNote)}</p>
+          <p className="-mt-2 text-center text-xs text-muted-foreground">{t(ctaNote, ctaNoteValues)}</p>
         )}
       </div>
 

@@ -703,7 +703,7 @@ function ChangeOrderViewInner({
               brandColor={brandColor}
             />
             {error && <p role="alert" className="text-sm text-red-600"><LocalizedError message={error} /></p>}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-foreground">
               {consent.statement}
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">

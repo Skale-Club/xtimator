@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { requireCompanyOwner } from '@/lib/auth/require-company-role'
 import { getStripeClient } from '@/lib/billing/stripe-client'
-import { portalConfigurationParam } from '@/lib/billing/stripe-portal-config'
+import { portalConfigurationParam, resolveManagementPortalConfigurationId } from '@/lib/billing/stripe-portal-config'
+import { getSaasSalesAvailability, SAAS_MANAGEMENT_PORTAL_UNAVAILABLE_MESSAGE } from '@/lib/billing/saas-sales'
 import { isTwaRequest, TWA_PURCHASE_BLOCKED_BODY } from '@/lib/pwa/twa-context'
 import { demoGuardResponse } from '@/lib/demo/guard'
 import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
@@ -68,10 +69,17 @@ export async function POST(_request: NextRequest) {
     )
   }
 
-  const stripe = await getStripeClient()
+  const [stripe, sales] = await Promise.all([getStripeClient(), getSaasSalesAvailability(company.id)])
+  const configuration = sales.canPurchase
+    ? await portalConfigurationParam(stripe)
+    : { configuration: await resolveManagementPortalConfigurationId(stripe) }
+
+  if (!sales.canPurchase && !configuration.configuration) {
+    return NextResponse.json({ error: SAAS_MANAGEMENT_PORTAL_UNAVAILABLE_MESSAGE }, { status: 503 })
+  }
 
   const session = await stripe.billingPortal.sessions.create({
-    ...(await portalConfigurationParam(stripe)),
+    ...configuration,
     customer: company.stripe_customer_id,
     return_url: `${getCanonicalBaseUrl()}/settings/billing`,
   })

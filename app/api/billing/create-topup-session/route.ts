@@ -6,6 +6,7 @@ import { getStripeClient } from '@/lib/billing/stripe-client'
 import { isTwaRequest, TWA_PURCHASE_BLOCKED_BODY } from '@/lib/pwa/twa-context'
 import { demoGuardResponse } from '@/lib/demo/guard'
 import { getBillingConfig } from '@/lib/billing/billing-config'
+import { getSaasSalesAvailability, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales'
 import { buyCreditPack, resumeCreditPurchase, PAYMENT_PENDING, PaymentClosedError } from '@/lib/billing/credit-purchase'
 import { findPendingCreditPurchase } from '@/lib/billing/operations'
 import { ensureStripeCustomer } from '@/lib/billing/stripe-customer'
@@ -82,15 +83,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Company not found' }, { status: 400 })
   }
 
-  const pending = await findPendingCreditPurchase(company.id)
+  const [pending, sales] = await Promise.all([
+    findPendingCreditPurchase(company.id),
+    getSaasSalesAvailability(company.id),
+  ])
   if (pending) {
     try {
-      const result = await resumeCreditPurchase(await getStripeClient(), pending)
+      const result = await resumeCreditPurchase(await getStripeClient(), pending, { recoveryOnly: !sales.canPurchase })
       return NextResponse.json(result, { status: result.mode === 'pending' ? 202 : 200 })
     } catch (err) {
       if (err instanceof PaymentClosedError) return NextResponse.json({ error: err.message, code: err.code }, { status: 409 })
       return NextResponse.json(PAYMENT_PENDING, { status: 202 })
     }
+  }
+
+  if (!sales.canPurchase) {
+    return NextResponse.json({ error: SAAS_SALES_CLOSED_MESSAGE, code: 'sales_closed' }, { status: 403 })
   }
 
   // SEED-055 Phase C: top-ups are sold to Pro companies with a live

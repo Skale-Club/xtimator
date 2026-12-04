@@ -12,6 +12,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  * are in range — before ever persisting auto_topup_enabled: true.
  */
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn(),
+}))
+
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: vi.fn() }))
 vi.mock('@/lib/auth/require-company-role', () => ({ requireCompanyOwner: vi.fn() }))
@@ -59,7 +64,10 @@ function makeSupabaseMock(claims: { sub: string } | null) {
   }
 }
 
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+
 beforeEach(() => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'open', canPurchase: true })
   vi.clearAllMocks()
 
   vi.mocked(createClient).mockResolvedValue(makeSupabaseMock({ sub: 'user-1' }) as never)

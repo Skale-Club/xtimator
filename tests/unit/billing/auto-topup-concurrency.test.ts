@@ -19,6 +19,11 @@ let rpcShouldError = false
 let rpcShouldReject = false
 const releaseCalls: string[] = []
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn().mockResolvedValue({ mode: 'open', canPurchase: true }),
+}))
+
 vi.mock('@/lib/supabase/service', () => ({
   requireServiceClient: () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {

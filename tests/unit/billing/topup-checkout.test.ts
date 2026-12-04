@@ -19,6 +19,11 @@ import { NextRequest } from 'next/server'
  * No real secrets — placeholder ids only.
  */
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn(),
+}))
+
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/lib/billing/stripe-client', () => ({ getStripeClient: vi.fn() }))
 vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: vi.fn() }))
@@ -98,7 +103,10 @@ function makeSupabaseMock(
 
 const mockSessionCreate = vi.fn()
 
+const { getSaasSalesAvailability } = await import('@/lib/billing/saas-sales')
+
 beforeEach(() => {
+  vi.mocked(getSaasSalesAvailability).mockResolvedValue({ mode: 'open', canPurchase: true })
   vi.clearAllMocks()
   vi.mocked(getActiveCompanyId).mockResolvedValue('co_1')
   vi.mocked(getBillingConfig).mockResolvedValue({ topUpPacks: TOPUP_PACKS } as never)

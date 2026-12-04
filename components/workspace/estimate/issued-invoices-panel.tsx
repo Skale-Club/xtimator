@@ -44,7 +44,7 @@ const STATUS_LABELS: Record<InvoiceRow['status'], string> = {
 type VoidResult = { error: string } | { success: true }
 
 /**
- * "Void" button + confirmation for one open invoice. Shared by the estimate
+ * "Void" button + confirmation for an open or uncollectible invoice. Shared by the estimate
  * editor's panel and the change order invoice row. `onVoid` defaults to the real
  * server action so callers (and tests) can inject a fake.
  */
@@ -205,7 +205,7 @@ export function IssuedInvoicesPanel({ invoices }: IssuedInvoicesPanelProps) {
                       {t('PDF')}
                     </a>
                   )}
-                  {inv.status === 'open' && <VoidInvoiceButton invoiceId={inv.id} />}
+                  {(inv.status === 'open' || inv.status === 'uncollectible') && <VoidInvoiceButton invoiceId={inv.id} />}
                 </div>
               </li>
             )

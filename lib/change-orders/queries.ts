@@ -23,8 +23,8 @@ import { buildChangeOrderSnapshot, hashChangeOrderSnapshot } from './snapshot'
 import type { ChangeOrderInvoice, ContractSummary, PublicChangeOrderData } from './types'
 
 /**
- * The change order's own live invoice (open or paid), safe fields only: never
- * the Stripe customer or invoice ids. Paid wins over a newer open one.
+ * The change order's own issued invoice that still reserves contract value, safe fields only.
+ * If a historical replacement exists, show a paid invoice first, then open.
  */
 export async function loadChangeOrderInvoice(
   supabase: SupabaseClient,
@@ -34,18 +34,18 @@ export async function loadChangeOrderInvoice(
     .from('invoices')
     .select('id, status, amount_cents, currency_code, hosted_invoice_url, paid_at, refunded_cents, created_at')
     .eq('change_order_id', changeOrderId)
-    .in('status', ['open', 'paid'])
+    .in('status', ['open', 'paid', 'uncollectible'])
     .order('created_at', { ascending: false })
   const rows = (data ?? []) as Array<{
     id: string
-    status: 'open' | 'paid'
+    status: ChangeOrderInvoice['status']
     amount_cents: number
     currency_code: string
     hosted_invoice_url: string | null
     paid_at: string | null
     refunded_cents: number | null
   }>
-  const row = rows.find((r) => r.status === 'paid') ?? rows[0]
+  const row = rows.find((r) => r.status === 'paid') ?? rows.find((r) => r.status === 'open') ?? rows[0]
   if (!row) return null
   return {
     id: row.id,

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
+vi.mock('@/lib/billing/saas-sales', () => ({
+  getSaasSalesAvailability: vi.fn().mockResolvedValue({ mode: 'open', canPurchase: true }),
+}))
 vi.mock('@/lib/billing/subscription-checkout', () => ({
   createSubscriptionCheckout: async (stripe: any, companyId: string, params: unknown) =>
     (await stripe.checkout.sessions.create(params, { idempotencyKey: `subscription-checkout:${companyId}` })).url,

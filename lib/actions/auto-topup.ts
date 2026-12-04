@@ -7,6 +7,7 @@ import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { requireCompanyOwner } from '@/lib/auth/require-company-role'
 import { assertWritable } from '@/lib/demo/guard'
 import { getBillingConfig } from '@/lib/billing/billing-config'
+import { getSaasSalesAvailability, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales'
 import { getStripeClient } from '@/lib/billing/stripe-client'
 import { isTopupEligible } from '@/lib/billing/topup-eligibility'
 import { resolveBillingCurrency, resolvePackPrice } from '@/lib/billing/billing-currency'
@@ -52,6 +53,10 @@ export async function saveAutoTopupSettings(input: {
 }): Promise<{ success: true } | { error: string }> {
   const ctx = await getAuthContext()
   if ('error' in ctx) return ctx
+
+  if (!(await getSaasSalesAvailability(ctx.companyId)).canPurchase) {
+    return { error: SAAS_SALES_CLOSED_MESSAGE }
+  }
 
   const cfg = await getBillingConfig()
   if (!cfg.autoTopupEnabled) {

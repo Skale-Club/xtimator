@@ -183,8 +183,14 @@ test('[QA:IDENTITY-DENIAL] rejects invalid authorization and disabled invite and
       await page.goto(path)
       await expect(page).toHaveURL(new URL('/dashboard', origin).href)
     }
-    await page.goto('/update-password')
-    await expect(page).toHaveURL(new URL('/settings/account', origin).href)
+    // Keep this independent redirect check clear of work still running on the dashboard tab.
+    const passwordPage = await page.context().newPage()
+    try {
+      await passwordPage.goto('/update-password')
+      await expect(passwordPage).toHaveURL(new URL('/settings/account', origin).href)
+    } finally {
+      await passwordPage.close()
+    }
     expect(await tenant.readMemberships()).toEqual(memberships)
   } finally {
     try { await page.close() } finally { await tenant.cleanup() }

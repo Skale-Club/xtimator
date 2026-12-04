@@ -85,6 +85,9 @@ test('[QA:FIRST-COMPANY-ONBOARDING] resumes and completes the first company afte
     expect(credits.ledger).toMatchObject([{ idempotency_key: `signup:${company.id}`, reason: 'grant',
       delta_credits: allowance, lot_id: credits.lots[0].id }])
 
+    // Let the dashboard's first owner-device registration finish before reloading.
+    // WebKit reports an interrupted Server Action as a fetch rejection during reload.
+    await expect.poll(async () => (await page.context().cookies()).some(cookie => cookie.name === 'xt_owner_device')).toBe(true)
     expect((await page.reload())?.status()).toBe(200)
     await page.goto('/onboarding')
     await expect(page).toHaveURL(`${origin}/dashboard`)

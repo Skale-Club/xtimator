@@ -9,6 +9,9 @@ import { isDemoCompany } from '@/lib/demo/config'
 import { getCreditOverview, getLiveGrantedCredits, getLiveCreditLots } from '@/lib/queries/credits'
 import { isTopupEligible } from '@/lib/billing/topup-eligibility'
 import { getBillingConfig } from '@/lib/billing/billing-config'
+import { getSaasSalesAvailability, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales'
+import { findPendingCreditPurchase } from '@/lib/billing/operations'
+import { CheckCreditPurchaseButton } from '@/components/billing/buy-credits'
 import { getStripeDisplayPrices } from '@/lib/billing/stripe-display-prices'
 import { getStripeClient } from '@/lib/billing/stripe-client'
 import { resolveSavedCard, savedCardLabel } from '@/lib/billing/saved-card'
@@ -70,7 +73,7 @@ export default async function BillingPage() {
 
   // Billing data, credits, and config are independent of one another once the
   // company id is known — fetch them in parallel.
-  const [data, credits, cfg, stripePrices, grantedThisCycle, lots, paywall, branding] = await Promise.all([
+  const [data, credits, cfg, stripePrices, grantedThisCycle, lots, paywall, branding, sales, pendingPurchase] = await Promise.all([
     getBillingData(company.id),
     getCreditOverview(company.id),
     getBillingConfig(),
@@ -84,6 +87,8 @@ export default async function BillingPage() {
     // gone, read-only) or out_of_credits (paid, balance at zero).
     getPaywallContext(company.id),
     getCachedBranding(),
+    getSaasSalesAvailability(company.id),
+    !isTwa && isOwner ? findPendingCreditPurchase(company.id).catch(() => null) : null,
   ])
 
   if (!data) {
@@ -137,14 +142,14 @@ export default async function BillingPage() {
   // Credits plan 2026-11-20: the card a buy (one click or auto top-up) charges -
   // the subscription's card, resolved the same way the buy route does.
   // Never 500 the page on a Stripe hiccup: no card simply means "Checkout".
-  const savedCard = topupEligible && !isTwa
+  const savedCard = topupEligible && sales.canPurchase && !isTwa
     ? await getStripeClient()
         .then((stripe) => resolveSavedCard(stripe, data.stripeCustomerId, data.stripeSubscriptionId))
         .catch(() => null)
     : null
   const autoTopupPaymentMethodLabel: string | null = savedCardLabel(savedCard)
 
-  if (cfg.autoTopupEnabled && topupEligible) {
+  if (!isTwa && ((cfg.autoTopupEnabled && topupEligible) || (!sales.canPurchase && isOwner))) {
     const svc = requireServiceClient()
     const { data: autoTopupRow } = await svc
       .from('companies')
@@ -247,6 +252,7 @@ export default async function BillingPage() {
       currentTier={data.tier as 'free' | 'trial' | 'pro' | 'business'}
       currentInterval={data.stripeSubscriptionInterval ?? undefined}
       isOwner={isOwner}
+      canPurchase={sales.canPurchase}
       pendingCancel={!!data.tierCancelledAt}
       annualPrices={annualPrices}
       monthlyPricesCents={monthlyPricesCents}
@@ -260,6 +266,12 @@ export default async function BillingPage() {
         title={<T>Plan and billing</T>}
         description={<T>Your plan and credits.</T>}
       />
+
+      {!isTwa && !sales.canPurchase && !blocked && (
+        <p role="status" className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">
+          <T text={SAAS_SALES_CLOSED_MESSAGE} />
+        </p>
+      )}
 
       {isPastDue && (
         <div
@@ -339,7 +351,7 @@ export default async function BillingPage() {
             balance={credits.balance}
             lots={lots}
             topupEligible={topupEligible}
-            hidePurchase={isTwa}
+            hidePurchase={isTwa || !sales.canPurchase}
             paywalled={blocked}
             showCaption={isPaid}
           />
@@ -358,6 +370,24 @@ export default async function BillingPage() {
         >
           <T>Manage your plan on xtimator.com from a web browser.</T>
         </p>
+      ) : !sales.canPurchase ? (
+        (pendingPurchase || autoTopupCompany?.auto_topup_enabled) && <SettingsCard id="topup-packs" title={<T>Credits</T>} bodyClassName="space-y-4">
+          {pendingPurchase && <CheckCreditPurchaseButton />}
+          {autoTopupCompany?.auto_topup_enabled && (
+            <AutoTopupCard
+              enabled
+              paused
+              packAmount={null}
+              thresholdAmount={null}
+              paymentMethodLabel={null}
+              lastFailed={false}
+              packs={[]}
+              currentThresholdCredits={null}
+              currentPackIndex={null}
+              isOwner={isOwner}
+            />
+          )}
+        </SettingsCard>
       ) : topupEligible ? (
         <SettingsCard
           id="topup-packs"
@@ -408,7 +438,7 @@ export default async function BillingPage() {
 
       {/* A Pro company keeps the offer at the end: switching between monthly
           and annual, or resuming a cancellation. */}
-      {!isTwa && isPaid && proOffer}
+      {!isTwa && isPaid && sales.canPurchase && proOffer}
     </div>
   )
 }

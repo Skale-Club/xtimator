@@ -11,8 +11,11 @@ import { demoGuardResponse } from '@/lib/demo/guard'
 import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
 import { rateLimit } from '@/lib/ratelimit'
 import { resolveTierFromPriceId } from '@/lib/billing/stripe-price-map'
-import { createSubscriptionCheckout } from '@/lib/billing/subscription-checkout'
+import {
+  CHECKOUT_ALREADY_SUBSCRIBED_MESSAGE, createSubscriptionCheckout, SubscriptionCheckoutError,
+} from '@/lib/billing/subscription-checkout'
 import { portalConfigurationParam } from '@/lib/billing/stripe-portal-config'
+import { getSaasSalesAvailability, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales'
 
 const RATE_LIMITED_RESPONSE = (retryAfter: number | undefined) =>
   NextResponse.json(
@@ -43,7 +46,17 @@ export async function POST(request: NextRequest) {
   const blocked = await demoGuardResponse()
   if (blocked) return blocked
 
-  const body = await request.json() as { plan?: string; billingInterval?: string }
+  const body = await request.json().catch(() => null) as {
+    plan?: string
+    billingInterval?: string
+    replaceOperationId?: string
+  } | null
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      (body.billingInterval !== undefined && !['month', 'year'].includes(body.billingInterval)) ||
+      (body.replaceOperationId !== undefined &&
+        (typeof body.replaceOperationId !== 'string' || body.replaceOperationId.length > 100))) {
+    return NextResponse.json({ error: 'Invalid checkout selection' }, { status: 400 })
+  }
   // Pro is the only plan offered to customers. Business is configured but
   // hidden from every customer surface, so it is rejected, not coerced.
   if (body.plan !== undefined && body.plan !== 'pro') {
@@ -80,6 +93,10 @@ export async function POST(request: NextRequest) {
 
   if (!company?.id) {
     return NextResponse.json({ error: 'Company not found' }, { status: 400 })
+  }
+
+  if (!(await getSaasSalesAvailability(company.id)).canPurchase) {
+    return NextResponse.json({ error: SAAS_SALES_CLOSED_MESSAGE, code: 'sales_closed' }, { status: 403 })
   }
 
   // Prefer the panel-managed Stripe Price id from billing_config (provisioned by
@@ -124,12 +141,13 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const stripe = await getStripeClient()
+  let stripe: Stripe | undefined
 
   // Upgrade/downgrade safety net: a company that already has a live subscription
   // must NEVER get a second one from a fresh Checkout (double billing). Route it
   // through the Customer Portal update flow instead.
   if (company.stripe_subscription_id) {
+    stripe = await getStripeClient()
     let sub: Stripe.Subscription | null = null
     try {
       sub = await stripe.subscriptions.retrieve(company.stripe_subscription_id)
@@ -143,6 +161,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (sub && sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
+      if (body.replaceOperationId) {
+        // A stale checkout confirmation cannot authorize a subscription change.
+        return NextResponse.json({
+          error: CHECKOUT_ALREADY_SUBSCRIBED_MESSAGE,
+          code: 'subscription_exists',
+        }, { status: 409 })
+      }
       // WP-L extra fix (1): seat billing adds a SECOND item to the same
       // subscription and Stripe does not guarantee list ordering — blindly
       // trusting items.data[0] can select the SEAT item instead of the plan
@@ -209,6 +234,7 @@ export async function POST(request: NextRequest) {
 
   // The database reservation outlives the request and the minute boundary.
   try {
+    stripe ??= await getStripeClient()
     const url = await createSubscriptionCheckout(stripe, company.id,
     {
       mode: 'subscription',
@@ -225,9 +251,17 @@ export async function POST(request: NextRequest) {
       subscription_data: {
         metadata: { companyId: company.id, plan, billing_interval: billingInterval },
       },
-    })
+    }, body.replaceOperationId)
     return NextResponse.json({ url })
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not prepare checkout. Please try again.' }, { status: 503 })
+    if (err instanceof SubscriptionCheckoutError) {
+      return NextResponse.json({
+        error: err.message,
+        code: err.code,
+        ...(err.outstanding ? { outstanding: err.outstanding } : {}),
+      }, { status: err.code === 'checkout_pending' ? 503 : 409 })
+    }
+    console.error('[create-checkout-session] checkout unavailable:', err)
+    return NextResponse.json({ error: 'Could not prepare checkout. Please try again.' }, { status: 503 })
   }
 }

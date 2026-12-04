@@ -2,6 +2,7 @@ import 'server-only'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { getStripeClient } from '@/lib/billing/stripe-client'
 import { getBillingConfig } from '@/lib/billing/billing-config'
+import { getSaasSalesAvailability } from '@/lib/billing/saas-sales'
 import { buyCreditPack, CreditDeliveryPendingError } from '@/lib/billing/credit-purchase'
 import { isTopupEligible } from '@/lib/billing/topup-eligibility'
 import { resolveBillingCurrency, resolvePackPrice } from '@/lib/billing/billing-currency'
@@ -137,6 +138,8 @@ export async function triggerAutoTopupIfNeeded(input: {
     if (!lockAcquired) return // another concurrent debit already holds the lock — skip
 
     try {
+      if (!(await getSaasSalesAvailability(input.companyId)).canPurchase) return
+
       // Stamp the attempt BEFORE charging (success or failure) so the cooldown
       // applies even if the process crashes mid-charge or Stripe is slow.
       await svc

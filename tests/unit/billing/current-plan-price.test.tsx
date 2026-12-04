@@ -9,6 +9,11 @@ const state = vi.hoisted(() => ({
   businessYear: 109500 as number | null,
 }))
 
+vi.mock('@/lib/billing/saas-sales', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/billing/saas-sales')>(),
+  getSaasSalesAvailability: vi.fn().mockResolvedValue({ mode: 'open', canPurchase: true }),
+}))
+
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
 vi.mock('@/lib/queries/auth', () => ({ getAuthClaims: async () => ({ sub: 'owner' }) }))
 vi.mock('@/lib/pwa/twa-context', () => ({ isTwaRequest: async () => false }))

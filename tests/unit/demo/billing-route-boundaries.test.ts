@@ -50,6 +50,9 @@ vi.mock('@/lib/billing/subscription-checkout', () => ({
   createSubscriptionCheckout: async (stripe: any, _company: string, params: unknown) =>
     (await stripe.checkout.sessions.create(params, { idempotencyKey: 'subscription-checkout:fixture' })).url,
 }))
+vi.mock('@/lib/billing/saas-sales', () => ({
+  getSaasSalesAvailability: vi.fn().mockResolvedValue({ mode: 'open', canPurchase: true }),
+}))
 
 vi.mock('@/lib/billing/operations', () => ({
   findPendingCreditPurchase: vi.fn().mockResolvedValue(null),
@@ -182,6 +185,15 @@ const routeCases: RouteCase[] = [
       }),
     unauthenticatedStatus: 401,
     effects: [billingFrom, getStripeClient, stripeCheckoutCreate],
+    prepare: () => {
+      billingMaybeSingle.mockResolvedValueOnce({
+        data: {
+          id: 'company-id', stripe_customer_id: 'cus_test', stripe_subscription_id: 'sub_test',
+          tier: 'pro', stripe_subscription_status: 'active',
+        },
+      })
+      getBillingConfig.mockResolvedValueOnce({ autoTopupEnabled: true })
+    },
     assertNormalEffect: () => expect(stripeCheckoutCreate).toHaveBeenCalledOnce(),
   },
   {
@@ -282,7 +294,12 @@ beforeEach(() => {
   stripeSubscriptionRetrieve.mockResolvedValue(null)
   getStripeClient.mockResolvedValue({
     checkout: { sessions: { create: stripeCheckoutCreate } },
-    billingPortal: { sessions: { create: stripePortalCreate } },
+    billingPortal: {
+      sessions: { create: stripePortalCreate },
+      configurations: {
+        list: vi.fn().mockResolvedValue({ data: [{ id: 'bpc_xtimator', metadata: { app: 'xtimator' } }] }),
+      },
+    },
     subscriptions: { retrieve: stripeSubscriptionRetrieve },
   })
   serviceSingle.mockResolvedValue({

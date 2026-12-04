@@ -64,19 +64,13 @@ Xtimator uses one URL for two separate Stripe webhook endpoints. Each endpoint h
 1. In the Stripe dashboard, open **Developers, Webhooks** and add a NEW endpoint (do not edit the existing platform one).
 2. Endpoint URL: `https://xtimator.com/api/webhooks/stripe`.
 3. Choose to listen to events on **connected accounts** (not "your account").
-4. Select exactly these events. They are the ones the code resolves to a company:
-   - `invoice.paid`
-   - `invoice.voided`
-   - `invoice.marked_uncollectible`
-   - `invoice.payment_failed`
-   - `charge.refunded`
-   - `account.updated`
-   - `account.application.deauthorized`
-   - `checkout.session.completed`
-   - `checkout.session.async_payment_succeeded`
+4. Select the events required by the deployed version's list in `lib/billing/connect-readiness.ts`.
+   - `invoice.paid`, `invoice.voided`, `invoice.marked_uncollectible`, `invoice.payment_failed`
+   - `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`
+   - `account.updated`, `account.application.deauthorized`
 
-   The last two belong to the older estimate checkout flow, which no longer exists in the app. They are still handled so that old payments are recorded, and are harmless to keep. The invoice flow itself needs `invoice.paid` (marks the invoice paid and sends the emails), `charge.refunded` (refund notification and the refund record on the invoice row), and `account.updated` plus `account.application.deauthorized` (keeps connection health in sync and handles a company disconnecting from the Stripe side).
-5. API version caveat. The refund handler in `lib/billing/connect-webhook.ts` reads the `invoice` field of the charge. Newer Stripe API versions no longer send that field. Until that handler is changed to resolve the invoice through the invoice payment instead (this needs a real Stripe test account to verify), create the endpoint with an API version that still includes `charge.invoice`. If you use a newer version, a refund will not match the invoice: it is neither recorded on the invoice row nor notified (the paid status is not affected).
+   Keep legacy Checkout events if the destination was already configured for historical estimate payments.
+5. Confirm the snapshot API version in Stripe and verify a partial and full refund in sandbox. The current handler resolves modern invoice links through Stripe Invoice Payments and also handles legacy Charge payloads.
 6. Copy the signing secret of this endpoint, in the form `whsec_<your-secret>`.
 7. In Coolify, open the Xtimator application, go to Environment Variables, add `STRIPE_CONNECT_WEBHOOK_SECRET` with that value, save, and redeploy the application. The variable is only read at start, so the redeploy is required.
 
@@ -169,7 +163,7 @@ Use a test company, never a real customer.
 | Issuing an invoice says to turn on online payments | The owner switch is off. |
 | Webhook returns 400 for every event | Neither signing secret matches. Compare both secrets in Coolify with the endpoints in Stripe. |
 | Webhook returns 503 | The platform Stripe secret key is not configured in `/admin/integrations`. |
-| Refund happened but no refund notification, and the invoice shows no Refunded label | The endpoint uses a newer API version without `charge.invoice` (step 7, item 5). |
+| Refund happened but no refund notification, and the invoice shows no Refunded label | Verify Stripe delivered the refund event and that the Invoice Payment belongs to the invoice on its issuing account. Compare the recorded refund total and check the payment recovery alerts. |
 | Refund notification arrived but the invoice shows no Refunded label | The migration `20261121200000_invoice_refunds.sql` was not applied to this database, or the deploy is older than the refund recording. Apply the migration and check the delivery log: a failed write returns an error and Stripe retries it. |
 | The Void button says the invoice was issued on an account that is no longer connected | The company switched Stripe accounts after issuing it. Void it in that Stripe account's dashboard. |
 | The Void button says a paid invoice cannot be voided | Paid invoices cannot be voided. Refund the payment in Stripe instead. |

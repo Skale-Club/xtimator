@@ -8,6 +8,8 @@ import { isTwaRequest, TWA_PURCHASE_BLOCKED_BODY } from '@/lib/pwa/twa-context'
 import { demoGuardResponse } from '@/lib/demo/guard'
 import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
 import { rateLimit } from '@/lib/ratelimit'
+import { getBillingConfig } from '@/lib/billing/billing-config'
+import { getSaasSalesAvailability, SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales'
 import { isTopupEligible, TOPUP_REQUIRES_SUBSCRIPTION_BODY } from '@/lib/billing/topup-eligibility'
 
 const RATE_LIMITED_RESPONSE = (retryAfter: number | undefined) =>
@@ -81,6 +83,13 @@ export async function POST(request: NextRequest) {
       company.stripe_subscription_id as string | null,
     )) {
     return NextResponse.json(TOPUP_REQUIRES_SUBSCRIPTION_BODY, { status: 403 })
+  }
+
+  if (!(await getSaasSalesAvailability(company.id)).canPurchase) {
+    return NextResponse.json({ error: SAAS_SALES_CLOSED_MESSAGE, code: 'sales_closed' }, { status: 403 })
+  }
+  if (!(await getBillingConfig()).autoTopupEnabled) {
+    return NextResponse.json({ error: 'Auto top-up is not available right now.' }, { status: 403 })
   }
 
   const stripe = await getStripeClient()

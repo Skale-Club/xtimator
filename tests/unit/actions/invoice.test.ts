@@ -110,18 +110,25 @@ const invoicesSelectResult: { data: Array<Record<string, unknown>>; error: null 
 }
 function invoicesSelectChain() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let voidExcluded = false
   const chain: any = {
     eq: (...args: unknown[]) => {
       invoicesSelectEq(...args)
       return chain
     },
     not: () => chain,
+    neq: (column: string, value: string) => {
+      voidExcluded = column === 'status' && value === 'void'
+      return chain
+    },
     is: () => chain,
     maybeSingle: async () => ({ data: null, error: null }),
     order: () => chain,
     limit: () => chain,
     then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-      Promise.resolve(invoicesSelectResult).then(resolve, reject),
+      Promise.resolve(voidExcluded
+        ? { ...invoicesSelectResult, data: invoicesSelectResult.data.filter((row) => row.status !== 'void') }
+        : invoicesSelectResult).then(resolve, reject),
   }
   return chain
 }
@@ -588,12 +595,13 @@ describe('Fix 2: overlap guard — cannot invoice beyond the estimate total', ()
     expect(createConnectInvoice).not.toHaveBeenCalled()
   })
 
-  it('allows a full invoice when only void/uncollectible invoices exist for the estimate', async () => {
-    // The real query filters status NOT IN (void, uncollectible) server-side;
-    // this test exercises the guard logic with an empty active set (as the
-    // filtered query would return), proving the happy path still proceeds.
-    configureSupabase({ existingInvoices: [] })
+  it('keeps an uncollectible invoice reserved and permits replacement after it is void', async () => {
+    configureSupabase({ existingInvoices: [{ status: 'uncollectible', amount_cents: 100000 }] })
     const { generateInvoice } = await import('@/lib/actions/invoice')
+    expect(await generateInvoice('est_1', { kind: 'full' })).toHaveProperty('error')
+    expect(createConnectInvoice).not.toHaveBeenCalled()
+
+    configureSupabase({ existingInvoices: [{ status: 'void', amount_cents: 100000 }] })
 
     const result = await generateInvoice('est_1', { kind: 'full' })
     expect(result).toHaveProperty('data')

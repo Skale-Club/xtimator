@@ -557,6 +557,7 @@ describe('BILLCFG-03: getBillingConfig consumed ONLY by the reader + credit-ledg
       process.cwd(),
       'app/api/billing/create-topup-session/route.ts'
     )
+    const AUTO_TOPUP_SETUP_PATH = resolve(process.cwd(), 'app/api/billing/create-autotopup-setup-session/route.ts')
     // Phase 114 (estimate payment fee): the generateInvoice action reads
     // estimateFeePct/estimateFeeMinCents to compute the Connect-invoice
     // application_fee_amount (FEE-03), and the Settings → Payments disclosure
@@ -704,6 +705,7 @@ describe('BILLCFG-03: getBillingConfig consumed ONLY by the reader + credit-ledg
       CREDIT_LEDGER_PATH,
       STRIPE_WEBHOOK_PATH,
       TOPUP_SESSION_PATH,
+      AUTO_TOPUP_SETUP_PATH,
       INVOICE_ACTION_PATH,
       PAYMENTS_PAGE_PATH,
       PLATFORM_FEATURE_STATE_PATH,

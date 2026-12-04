@@ -169,13 +169,12 @@ beforeEach(() => {
   // Default: dedup insert succeeds (not a redelivery).
   mockInsert.mockResolvedValue({ error: null })
   mockDedupDeleteEq.mockResolvedValue({ error: null })
-  mockIs.mockResolvedValue({ error: null, data: null })
-  mockEq.mockImplementation(() => {
-    const result: Promise<{ error: null; data: null }> & { is?: typeof mockIs } =
-      Promise.resolve({ error: null, data: null })
-    result.is = mockIs
-    return result
-  })
+  const guarded = { select: () => ({ maybeSingle: async () => ({ error: null, data: { id: 'updated' } }) }) }
+  mockIs.mockReturnValue(guarded)
+  mockEq.mockImplementation(() => Object.assign(Promise.resolve({ error: null }), guarded, {
+    is: mockIs,
+    eq: vi.fn(() => guarded),
+  }))
   mockUpdate.mockReturnValue({ eq: mockEq })
   // companies select('id, tier').eq('stripe_subscription_id', ...).maybeSingle()
   mockCompanyMaybeSingle.mockResolvedValue({ data: { id: 'co_1', tier: 'pro' } })
@@ -186,6 +185,7 @@ beforeEach(() => {
   // Fix 1: current_period_end lives on the PLAN subscription item, not the
   // Subscription itself (API version 2026-04-22.dahlia) — see readPeriodEnd.
   mockSubscriptionsRetrieve.mockResolvedValue({
+    status: 'active',
     items: { data: [{ current_period_end: 1900000000, price: {}, metadata: {} }] },
   })
   // getBillingConfig resolves the DEFAULT_BILLING_CONFIG-shaped tier grants.
@@ -233,9 +233,10 @@ describe('TOPUP-01 — invoice.paid monthly credit grant (SEED-055 Phase C)', ()
     }))
 
     expect((await POST(makeRequest())).status).toBe(200)
-    expect(mockUpdate).toHaveBeenCalledWith({ tier, stripe_subscription_status: 'active', stripe_subscription_interval: interval })
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_subscription_id: 'sub_test' })
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_customer_id: 'cus_first_paid' })
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      tier, stripe_subscription_status: 'active', stripe_subscription_interval: interval,
+      stripe_subscription_id: 'sub_test', stripe_customer_id: 'cus_first_paid',
+    }))
     expect(mockIs).toHaveBeenCalledWith('stripe_subscription_id', null)
     expect(grantMonthlyLot).toHaveBeenCalledWith(expect.objectContaining({
       companyId: 'co_1', credits: TEST_CONFIG.tiers[tier].monthlyCreditGrant,
@@ -296,7 +297,7 @@ describe('TOPUP-01 — invoice.paid monthly credit grant (SEED-055 Phase C)', ()
   })
 
   it('does not grant when the subscription retrieve produced no period end', async () => {
-    mockSubscriptionsRetrieve.mockResolvedValue({ items: { data: [] } })
+    mockSubscriptionsRetrieve.mockResolvedValue({ status: 'active', items: { data: [] } })
     mockConstructEvent.mockReturnValue(invoiceEvent('evt_np', 'subscription_cycle'))
     await POST(makeRequest())
     expect(grantMonthlyLot).not.toHaveBeenCalled()
@@ -381,14 +382,10 @@ describe('TOPUP-01 — invoice.paid monthly credit grant (SEED-055 Phase C)', ()
     const res = await POST(makeRequest())
 
     expect(res.status).toBe(200)
-    // Updated BY ID (not by stripe_subscription_id — that column is exactly
-    // what's missing in this race).
-    expect(mockUpdate).toHaveBeenCalledWith({ tier_renews_at: expect.any(String) })
-    // Mapping backfill so future events for this subscription hit the fast path.
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_subscription_id: 'sub_fallback' })
-    expect(mockUpdate).toHaveBeenCalledWith({ stripe_customer_id: 'cus_fallback' })
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      tier_renews_at: expect.any(String), stripe_subscription_id: 'sub_fallback', stripe_customer_id: 'cus_fallback',
+    }))
     expect(mockIs).toHaveBeenCalledWith('stripe_subscription_id', null)
-    expect(mockIs).toHaveBeenCalledWith('stripe_customer_id', null)
     // Grant — the window key is shared with checkout.session.completed and the
     // daily cron (see credit-grant-no-double.test.ts).
     expect(grantMonthlyLot).toHaveBeenCalledWith(
@@ -679,7 +676,9 @@ describe('SEED-055 Phase C - subscription lifecycle closes the monthly lot', () 
   it.each(['canceled', 'unpaid'])(
     'customer.subscription.updated with status=%s closes the monthly lot',
     async (status) => {
-      mockConstructEvent.mockReturnValue(subEvent('customer.subscription.updated', status))
+      const update = subEvent('customer.subscription.updated', status)
+      mockSubscriptionsRetrieve.mockResolvedValue(update.data.object)
+      mockConstructEvent.mockReturnValue(update)
 
       const res = await POST(makeRequest())
 
@@ -692,7 +691,9 @@ describe('SEED-055 Phase C - subscription lifecycle closes the monthly lot', () 
   it.each(['past_due', 'active', 'trialing', 'incomplete'])(
     'customer.subscription.updated with status=%s keeps the lot (past_due = Stripe dunning)',
     async (status) => {
-      mockConstructEvent.mockReturnValue(subEvent('customer.subscription.updated', status))
+      const update = subEvent('customer.subscription.updated', status)
+      mockSubscriptionsRetrieve.mockResolvedValue(update.data.object)
+      mockConstructEvent.mockReturnValue(update)
 
       const res = await POST(makeRequest())
 

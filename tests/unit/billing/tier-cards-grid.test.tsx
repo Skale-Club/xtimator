@@ -80,6 +80,29 @@ describe('TierCardsGrid — interval-aware current (switch monthly<->annual)', (
       })
     ))
   })
+
+  it('shows the existing price and cadence before sending explicit switch confirmation', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({ code: 'checkout_conflict', outstanding: {
+        operationId: 'op_month', amountDue: 2900, currency: 'usd', interval: 'month',
+      } }),
+    } as Response).mockResolvedValueOnce({
+      ok: false, status: 409, json: async () => ({ error: 'Your subscription is being confirmed. Refresh billing before trying again.' }),
+    } as Response)
+    render(<TierCardsGrid currentTier="free" monthlyPricesCents={{ pro: 2900 }} annualPrices={{ pro: 29000 }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Annual' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe to Pro' }))
+    await screen.findByText('Billed monthly')
+    expect(screen.getByText('Due today in your open checkout: $29.00')).not.toBeNull()
+    expect(fetch).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to annual' }))
+    await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/billing/create-checkout-session',
+      expect.objectContaining({ body: JSON.stringify({ plan: 'pro', billingInterval: 'year', replaceOperationId: 'op_month' }) }),
+    ))
+  })
 })
 
 describe('TierCardsGrid — isOwner', () => {

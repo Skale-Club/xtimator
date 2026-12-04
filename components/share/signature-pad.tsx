@@ -361,7 +361,7 @@ export function SignaturePad({
               className="block h-auto w-full rounded-[var(--radius-md)] border border-border bg-white"
             />
           ) : (
-            <p className="text-xs text-muted-foreground">{t('Enter your full name to preview your signature.')}</p>
+            <p className="text-xs text-foreground">{t('Enter your full name to preview your signature.')}</p>
           )}
         </div>
       ) : (
@@ -396,7 +396,7 @@ export function SignaturePad({
             />
           </div>
           {isEmpty && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-foreground">
               {t('Draw your signature above using your finger or mouse.')}
             </p>
           )}

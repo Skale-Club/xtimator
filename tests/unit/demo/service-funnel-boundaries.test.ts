@@ -503,7 +503,7 @@ describe('SAFE-02: signed Stripe webhook authority order', () => {
     const companyGuard = source.indexOf(
       'assertCompanyWritable(resolvedCompanyId)',
     )
-    const idempotency = source.indexOf('claimStripeEvent(svc, event)')
+    const idempotency = source.indexOf('claimStripeEvent(svc, received)')
     const connectDispatch = source.indexOf('handleConnectEvent(event')
 
     expect(signature).toBeGreaterThan(-1)

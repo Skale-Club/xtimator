@@ -49,6 +49,13 @@ beforeEach(() => {
 })
 
 describe('PaywallBanner', () => {
+  it.each(['paywalled', 'out_of_credits'] as const)('shows closed sales guidance for %s', (state) => {
+    render(<PaywallBanner state={state} priceLabel="$29" canPurchase={false} />)
+    expect(screen.getByText(/New billing purchases are temporarily unavailable/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'View billing' }).getAttribute('href')).toBe('/settings/billing')
+    expect(screen.queryByText(/\$29/)).toBeNull()
+  })
+
   it('paywalled: persistent alert with the configured price and a Subscribe link to the offer', () => {
     render(<PaywallBanner state="paywalled" priceLabel="$29" />)
     const banner = screen.getByTestId('paywall-banner')
