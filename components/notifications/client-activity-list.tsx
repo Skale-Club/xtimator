@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { useRelativeLabel } from '@/components/projects/estimate-list-status'
+import { projectEstimateHref } from '@/lib/projects/estimate-href'
 import { cn } from '@/lib/utils'
 import type { ClientActivityKind, ClientActivityRow } from '@/lib/queries/client-activity'
 
@@ -39,8 +40,8 @@ const ICON: Record<ClientActivityKind, { Icon: LucideIcon; tone: string }> = {
   declined: { Icon: XCircle, tone: 'bg-[hsl(var(--destructive-text)/0.12)] text-[hsl(var(--destructive-text))]' },
 }
 
-export function clientActivityHref(projectId: string): string {
-  return `/projects/${projectId}?analytics=1`
+export function clientActivityHref(projectId: string, estimateId: string): string {
+  return `${projectEstimateHref(projectId, estimateId)}&analytics=1`
 }
 
 /** Renders the translated sentence with the client and project names in bold. */
@@ -65,7 +66,7 @@ function ActivityRow({ row }: { row: ClientActivityRow }) {
   return (
     <li>
       <Link
-        href={clientActivityHref(row.projectId)}
+        href={clientActivityHref(row.projectId, row.estimateId)}
         data-testid="client-activity-row"
         className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >

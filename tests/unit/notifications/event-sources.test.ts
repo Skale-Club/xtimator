@@ -132,6 +132,7 @@ describe('estimate.viewed instrumentation', () => {
     const viewedCall = calls.find((c) => (c[0] as { eventType: string }).eventType === 'estimate.viewed')
     expect(viewedCall).toBeDefined()
     const params = viewedCall![0] as Record<string, unknown>
+    expect(params.linkUrl).toBe('/projects/proj_1?tab=estimate&estimate=est_1')
     expect((params.metadata as { dedupe_key?: string } | undefined)?.dedupe_key).toMatch(/estimate-viewed-est_1/)
 
     // Phase 174 (TNT-01): copyContext wiring — verify the ctx passed to

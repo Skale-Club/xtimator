@@ -7,6 +7,7 @@ import { buildNotificationCopy } from '@/lib/notifications/copy'
 import { formatMinorUnits } from '@/lib/money/currency'
 import { getCanonicalBaseUrl } from '@/lib/utils/site-url'
 import { buildEstimatePublicPath } from '@/lib/estimate/public-url'
+import { projectEstimateHref } from '@/lib/projects/estimate-href'
 import { changeOrderPublicPath } from '@/lib/change-orders/types'
 import { assertCompanyWritable } from '@/lib/demo/guard'
 
@@ -469,7 +470,7 @@ async function handleCheckoutSessionCompleted(
       title: copy.title,
       body: copy.body,
       copyContext: ctx,
-      linkUrl: `/projects/${updated.project_id}/estimates/${updated.id}`,
+      linkUrl: projectEstimateHref(updated.project_id, updated.id),
       resourceType: 'estimate',
       resourceId: updated.id,
       channels: { inApp: true, email: true },
@@ -705,7 +706,7 @@ async function handleInvoicePaid(
       linkUrl: estimate?.project_id
         ? updated.change_order_id
           ? `/projects/${estimate.project_id}/change-orders/${updated.change_order_id}`
-          : `/projects/${estimate.project_id}/estimates/${updated.estimate_id}`
+          : projectEstimateHref(estimate.project_id, updated.estimate_id)
         : undefined,
       resourceType: 'invoice',
       resourceId: updated.id,
@@ -937,7 +938,7 @@ async function handleChargeRefunded(
       title: copy.title,
       body: copy.body,
       copyContext: ctx,
-      linkUrl: `/projects/${est.project_id}/estimates/${est.id}`,
+      linkUrl: projectEstimateHref(est.project_id, est.id),
       resourceType: 'estimate',
       resourceId: est.id,
       channels: { inApp: true, email: true },

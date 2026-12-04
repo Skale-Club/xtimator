@@ -46,14 +46,14 @@ describe('ClientActivityList', () => {
     render(<ClientActivityList rows={[row(1, { hot: true }), row(2, { kind: 'accepted', device: null })]} />)
     const rows = screen.getAllByTestId('client-activity-row')
     expect(rows).toHaveLength(2)
-    expect(rows[0].getAttribute('href')).toBe('/projects/p1?analytics=1')
+    expect(rows[0].getAttribute('href')).toBe('/projects/p1?tab=estimate&estimate=e1&analytics=1')
     expect(rows[0].textContent).toContain('Client 1')
     expect(rows[0].textContent).toContain('opened')
     expect(rows[0].textContent).toContain('Project 1')
     expect(rows[0].textContent).toContain('phone')
     expect(rows[1].textContent).toContain('accepted')
     expect(screen.getAllByTestId('client-activity-hot')).toHaveLength(1)
-    expect(clientActivityHref('abc')).toBe('/projects/abc?analytics=1')
+    expect(clientActivityHref('abc', 'def')).toBe('/projects/abc?tab=estimate&estimate=def&analytics=1')
   })
 
   it('falls back to "A client" without a client name', () => {

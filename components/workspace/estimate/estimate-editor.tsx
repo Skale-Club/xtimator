@@ -30,6 +30,7 @@ import { useReviewSummary } from './use-review-summary'
 import { mergeReviewQuestions, useSharedEditHint } from './shared-edit-hint'
 import type { ReadyToSendReview } from '@/components/workspace/send/ready-to-send-check'
 import { editEstimateHref } from '@/lib/estimate/creation-href'
+import { projectEstimateHref } from '@/lib/projects/estimate-href'
 import {
   registerRefineEditor,
   consumePendingRefinement,
@@ -218,6 +219,7 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'dirty' | 'error'
 interface EstimateEditorProps {
   estimate: EstimateWithSections
   versions: Estimate[]
+  followsEstimateLink?: boolean
   /** Phase 94 (D-19) — issued invoices for this estimate (frozen snapshot amounts). */
   issuedInvoices: InvoiceRow[]
   /**
@@ -298,6 +300,7 @@ function focusFirstReviewRow() {
 export function EstimateEditor({
   estimate,
   versions,
+  followsEstimateLink = false,
   issuedInvoices,
   paymentsEnabled,
   projectId,
@@ -644,6 +647,10 @@ export function EstimateEditor({
       toast.error(localizedNotice(tRef.current, pickUiError(created.error, [], 'Failed to create new version')))
       return
     }
+    if (followsEstimateLink) {
+      router.push(projectEstimateHref(projectId, created.data.estimateId), { scroll: false })
+      return
+    }
     const loaded = await getEstimateByIdAction(created.data.estimateId)
     if (loaded.error || !loaded.data) {
       toast.error(localizedNotice(tRef.current, 'Failed to load new version'))
@@ -657,7 +664,7 @@ export function EstimateEditor({
     setNotCurrentByServer(false)
     resetSaveFailures()
     router.refresh()
-  }, [projectId, dispatch, router, resetSaveFailures])
+  }, [projectId, followsEstimateLink, dispatch, router, resetSaveFailures])
 
   // `baselineUpdatedAt` is for "Keep my changes" only: the version just read from
   // the server. Every other save compares against the version the editor holds.
@@ -1272,6 +1279,11 @@ export function EstimateEditor({
 
   const handleVersionChange = useCallback(async (estimateId: string) => {
     if (estimateId === currentVersionId) return
+    if (followsEstimateLink) {
+      // The linked route loads the version and the related invoices together.
+      router.push(projectEstimateHref(projectId, estimateId), { scroll: false })
+      return
+    }
     const result = await getEstimateByIdAction(estimateId).catch(() => null)
     if (!result?.data) { toast.error(localizedNotice(tRef.current, 'Failed to load version')); return }
     setCurrentVersionId(estimateId)
@@ -1287,7 +1299,7 @@ export function EstimateEditor({
     setConflictPending(false)
     setNotCurrentByServer(false)
     resetSaveFailures()
-  }, [currentVersionId, dispatch, resetSaveFailures])
+  }, [currentVersionId, followsEstimateLink, projectId, router, dispatch, resetSaveFailures])
 
   // Push version chrome up to the page header via context
   const { setSlot } = useEstimateVersionSlot()

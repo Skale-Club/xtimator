@@ -167,17 +167,23 @@ export async function getCurrentEstimate(
 
 export async function getEstimateById(
   supabase: SupabaseClient,
-  estimateId: string
+  estimateId: string,
+  scope?: { projectId: string; companyId: string },
 ): Promise<EstimateWithSections | null> {
-  return (await loadEstimateById(supabase, estimateId))?.estimate ?? null
+  return (await loadEstimateById(supabase, estimateId, scope))?.estimate ?? null
 }
 
-async function loadEstimateById(supabase: SupabaseClient, estimateId: string) {
-  const { data: estimate, error } = await supabase
+async function loadEstimateById(
+  supabase: SupabaseClient,
+  estimateId: string,
+  scope?: { projectId: string; companyId: string },
+) {
+  let query = supabase
     .from('estimates')
     .select('*')
     .eq('id', estimateId)
-    .single()
+  if (scope) query = query.eq('project_id', scope.projectId).eq('company_id', scope.companyId)
+  const { data: estimate, error } = await query.single()
 
   if (error && error.code !== 'PGRST116') throw new Error('Could not load the estimate', { cause: error })
   if (!estimate || estimate.generation_staged === true) return null

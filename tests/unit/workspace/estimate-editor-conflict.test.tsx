@@ -203,7 +203,7 @@ function buildEstimate(overrides: Record<string, unknown> = {}): EstimateWithSec
   return { ...base, ...overrides } as unknown as EstimateWithSections
 }
 
-function renderEditor(overrides?: Record<string, unknown>, onSend?: () => void) {
+function renderEditor(overrides?: Record<string, unknown>, onSend?: () => void, followsEstimateLink = false) {
   const estimate = buildEstimate(overrides)
   const company: DocumentCompany = {
     name: 'Acme Co',
@@ -225,6 +225,7 @@ function renderEditor(overrides?: Record<string, unknown>, onSend?: () => void) 
     <EstimateEditor
       estimate={estimate}
       versions={[]}
+      followsEstimateLink={followsEstimateLink}
       issuedInvoices={[]}
       paymentsEnabled={false}
       projectId="proj-1"
@@ -575,6 +576,25 @@ describe('EstimateEditor — conflict/not-current UX (SAVE-05) + dirty-epoch (SA
       await vi.advanceTimersByTimeAsync(3000)
     })
     expect(mockSaveEstimate).toHaveBeenCalledTimes(1)
+  })
+
+  it('navigates to the new version when recovering from a superseded linked estimate', async () => {
+    vi.useFakeTimers()
+    mockSaveEstimate.mockResolvedValue({ error: 'estimate_not_current' })
+    mockCreateBlankEstimate.mockResolvedValue({ data: { estimateId: 'new-estimate' } })
+    renderEditor(undefined, undefined, true)
+
+    fireEvent.click(screen.getByTestId('edit-btn'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create new version' }))
+    })
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/projects/proj-1?tab=estimate&estimate=new-estimate', { scroll: false })
+    expect(mockRouterRefresh).not.toHaveBeenCalled()
+    expect(mockGetEstimateByIdAction).not.toHaveBeenCalled()
   })
 
   it('an edit landing mid-save keeps the editor dirty (epoch mismatch) and re-saves once the in-flight save resolves', async () => {

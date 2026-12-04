@@ -1,11 +1,13 @@
 import { getPausedCaptures } from '@/lib/queries/credit-pauses'
 import { Suspense } from 'react'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getProjectById, getProjectActivity, getProjectQuickStats } from '@/lib/queries/project'
 import { getProjectRecordings } from '@/lib/queries/recording'
 import { getProjectPhotos } from '@/lib/queries/photo'
-import { getCurrentEstimate, getProjectEstimates } from '@/lib/queries/estimate'
+import { getCurrentEstimate, getEstimateById, getProjectEstimates, type EstimateWithSections } from '@/lib/queries/estimate'
+import { isEstimateLinkId } from '@/lib/projects/estimate-href'
 import { getInvoicesByEstimateId } from '@/lib/queries/invoice'
 import { isPlatformAdmin } from '@/lib/auth/platform-admin'
 import { stripOwnerOnlyEstimate } from '@/lib/estimate/ai-meta'
@@ -19,6 +21,8 @@ import { ProjectWorkspace } from '@/components/workspace/project-workspace'
 import { WorkspaceSkeletonFrame, LegacyFrameOnly } from '@/components/workspace/editor-frame/workspace-skeleton-frame'
 import { ProjectPageShell } from '@/components/workspace/project-page-shell'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Button } from '@/components/ui/button'
+import { T } from '@/components/i18n/t'
 import type { DocumentCompany, CompanyDefaults } from '@/components/workspace/estimate/estimate-document'
 import { requireServiceClient } from '@/lib/supabase/service'
 import {
@@ -35,10 +39,17 @@ export default async function ProjectPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ tab?: string; estimate?: string }>
+  searchParams: Promise<{ tab?: string; estimate?: string | string[] }>
 }) {
   const { id } = await params
-  const { tab: rawTab } = await searchParams
+  const { tab: rawTab, estimate } = await searchParams
+  const requestedEstimateId = rawTab === 'estimate' ? estimate : undefined
+  if (requestedEstimateId !== undefined && (
+    typeof requestedEstimateId !== 'string' ||
+    !isEstimateLinkId(requestedEstimateId) ||
+    !isEstimateLinkId(id)
+  )) return <EstimateLinkUnavailable />
+
   const defaultTab: AllowedTab =
     (ALLOWED_TABS as readonly string[]).includes(rawTab ?? '')
       ? (rawTab as AllowedTab)
@@ -48,10 +59,20 @@ export default async function ProjectPage({
 
   const project = await getProjectById(supabase, id)
 
+  if (requestedEstimateId && (!project || project.deleted_at)) return <EstimateLinkUnavailable />
   if (!project) {
     console.error('[ProjectPage] notFound triggered', { id })
     notFound()
   }
+
+  // Resolve the exact version through the session client and the already-visible project.
+  const linkedEstimate = requestedEstimateId
+    ? await getEstimateById(supabase, requestedEstimateId, {
+        projectId: project.id,
+        companyId: project.company_id,
+      })
+    : null
+  if (requestedEstimateId && !linkedEstimate) return <EstimateLinkUnavailable projectId={project.id} />
 
   // Start remaining queries as unresolved promises (no await — passed to async sub-component)
   const activityPromise = getProjectActivity(supabase, id)
@@ -69,6 +90,7 @@ export default async function ProjectPage({
     <div className="flex min-h-full flex-col">
       <Suspense fallback={<ProjectWorkspaceSkeleton project={project} />}>
         <ProjectTabs
+          key={linkedEstimate?.id}
           project={projectWithPause}
           activityPromise={activityPromise}
           statsPromise={statsPromise}
@@ -76,10 +98,32 @@ export default async function ProjectPage({
           photosPromise={photosPromise}
           allVersionsPromise={allVersionsPromise}
           defaultTab={defaultTab}
+          linkedEstimate={linkedEstimate}
         />
       </Suspense>
     </div>
     </ProjectPageShell>
+  )
+}
+
+function EstimateLinkUnavailable({ projectId }: { projectId?: string }) {
+  return (
+    <section className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
+      <h1 className="text-xl font-semibold"><T>Estimate unavailable</T></h1>
+      <p className="text-sm text-muted-foreground">
+        <T>This estimate may have been removed or you may no longer have access.</T>
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button asChild>
+          <Link href="/notifications"><T>Back to notifications</T></Link>
+        </Button>
+        {projectId && (
+          <Button asChild variant="outline">
+            <Link href={`/projects/${projectId}`}><T>Back to project</T></Link>
+          </Button>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -91,6 +135,7 @@ type ProjectTabsProps = {
   photosPromise: ReturnType<typeof getProjectPhotos>
   allVersionsPromise: ReturnType<typeof getProjectEstimates>
   defaultTab: AllowedTab
+  linkedEstimate: EstimateWithSections | null
 }
 
 async function ProjectTabs({
@@ -101,6 +146,7 @@ async function ProjectTabs({
   photosPromise,
   allVersionsPromise,
   defaultTab,
+  linkedEstimate,
 }: ProjectTabsProps) {
   // Fetch company name + template fields + SMS flag for the Send tab. It only
   // needs project.company_id, so kick it off and resolve it in the SAME
@@ -189,8 +235,8 @@ async function ProjectTabs({
     tax_rate: Number(company?.default_tax_rate) || 0,
   }
 
-  // Fetch current estimate for workspace tabs that need it
-  const currentEstimateRaw = await getCurrentEstimate(supabase, project.id)
+  // The ordinary workspace opens the current estimate. A deep link can open an older version.
+  const currentEstimateRaw = linkedEstimate ?? await getCurrentEstimate(supabase, project.id)
   const currentEstimate = currentEstimateRaw ? {
     ...(viewerIsPlatformAdmin ? currentEstimateRaw : stripOwnerOnlyEstimate(currentEstimateRaw)),
     owner_review: buildOwnerEstimateReview(currentEstimateRaw),
@@ -216,7 +262,7 @@ async function ProjectTabs({
     }
   }
 
-  // Phase 94 (INVOICE-06) — issued invoices for the current estimate. Read-back
+  // Phase 94 (INVOICE-06) — issued invoices for the displayed estimate. Read-back
   // returns the frozen snapshot amounts (D-07); the editor surfaces them inline.
   const issuedInvoices = currentEstimate
     ? await getInvoicesByEstimateId(supabase, currentEstimate.id)

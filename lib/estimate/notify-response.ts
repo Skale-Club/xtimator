@@ -20,6 +20,7 @@ import { requireServiceClient } from '@/lib/supabase/service'
 import { getIntegrationKey, getBranding } from '@/lib/platform-config'
 import { notify } from '@/lib/notifications/dispatch'
 import { buildNotificationCopy } from '@/lib/notifications/copy'
+import { projectEstimateHref } from '@/lib/projects/estimate-href'
 import { emailFrom } from '@/lib/email/sender'
 import { sendOwnerEmailWithRetry } from '@/lib/email/send-with-retry'
 
@@ -75,7 +76,7 @@ async function deliverEstimateResponseNotifications(
       eventType,
       title: copy.title,
       body: copy.body,
-      linkUrl: `/projects/${estimate.project_id}?tab=estimate&estimate=${estimate.id}`,
+      linkUrl: projectEstimateHref(estimate.project_id, estimate.id),
       resourceType: 'estimate',
       resourceId: estimate.id,
       copyContext: ctx,

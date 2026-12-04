@@ -11,6 +11,7 @@
  */
 import { requireServiceClient } from '@/lib/supabase/service'
 import { isPlaceholderName } from '@/lib/constants/project'
+import { projectEstimateHref } from '@/lib/projects/estimate-href'
 import { sendPushToUser, type PushMessage, type PushSendResult } from './web-push'
 import type { PushLanguage } from './push-devices'
 
@@ -46,7 +47,7 @@ export function buildEstimatePushMessage(input: {
   const copy = COPY[input.kind][input.lang] ?? COPY[input.kind].en
   const url =
     input.kind === 'ready' && input.estimateId
-      ? `/projects/${input.projectId}?tab=estimate&estimate=${input.estimateId}`
+      ? projectEstimateHref(input.projectId, input.estimateId)
       : `/projects/${input.projectId}`
   return {
     title: copy.title,

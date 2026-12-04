@@ -3,6 +3,7 @@
 import { localizedNotice } from '@/lib/i18n/localized-notice'
 import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { toast } from 'sonner'
 import { createBlankEstimate } from '@/lib/actions/estimate'
@@ -334,8 +335,10 @@ export function EstimateTab({
     )
   }
 
+  const isPreviousVersion = currentEstimate?.is_current === false
   if (
     currentEstimate &&
+    !isPreviousVersion &&
     needsDetails &&
     onAnswerDetails &&
     !fillMyself &&
@@ -356,6 +359,14 @@ export function EstimateTab({
     const skippedPhotos = currentEstimate.owner_review?.photosSkipped ?? 0
     return (
       <>
+        {isPreviousVersion && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+            <span>{t('Previous version · Read only')}</span>
+            <Link href={`/projects/${projectId}`} className="text-primary underline underline-offset-4">
+              {t('Open current estimate')}
+            </Link>
+          </div>
+        )}
         {skippedPhotos > 0 && (
           <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
             {skippedPhotosLine(t, skippedPhotos)}
@@ -364,6 +375,7 @@ export function EstimateTab({
         <EstimateEditor
           estimate={currentEstimate}
           versions={allVersions}
+          followsEstimateLink={searchParams.get('tab') === 'estimate' && searchParams.get('estimate') === currentEstimate.id}
           issuedInvoices={issuedInvoices}
           paymentsEnabled={paymentsEnabled}
           projectId={projectId}

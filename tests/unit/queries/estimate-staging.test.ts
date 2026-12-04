@@ -12,7 +12,7 @@ function mockEstimateRead(data: unknown) {
     if (table !== 'estimates') throw new Error(`Unexpected read from ${table}`)
     return { select: () => query }
   })
-  return { from, client: { from } as unknown as SupabaseClient }
+  return { from, query, client: { from } as unknown as SupabaseClient }
 }
 
 describe('estimate staging visibility', () => {
@@ -30,6 +30,20 @@ describe('estimate staging visibility', () => {
 
     await expect(getEstimateById(db.client, 'estimate-staged')).resolves.toBeNull()
 
+    expect(db.from).toHaveBeenCalledExactlyOnceWith('estimates')
+  })
+
+  it('constrains a linked estimate by both project and company before loading its document', async () => {
+    const db = mockEstimateRead(null)
+    await expect(getEstimateById(db.client, 'estimate-1', {
+      projectId: 'project-1',
+      companyId: 'company-1',
+    })).resolves.toBeNull()
+    expect(db.query.eq.mock.calls).toEqual([
+      ['id', 'estimate-1'],
+      ['project_id', 'project-1'],
+      ['company_id', 'company-1'],
+    ])
     expect(db.from).toHaveBeenCalledExactlyOnceWith('estimates')
   })
 

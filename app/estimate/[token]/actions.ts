@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { requireServiceClient } from '@/lib/supabase/service'
 import { notify } from '@/lib/notifications/dispatch'
 import { buildNotificationCopy } from '@/lib/notifications/copy'
+import { projectEstimateHref } from '@/lib/projects/estimate-href'
 import { assertCompanyWritable, assertWritable } from '@/lib/demo/guard'
 import { notifyEstimateResponse } from '@/lib/estimate/notify-response'
 import { resolveClientIp } from '@/lib/http/client-ip'
@@ -127,7 +128,7 @@ export async function logEstimateView(token: string): Promise<void> {
       eventType: 'estimate.viewed',
       title: copy.title,
       body: copy.body,
-      linkUrl: `/projects/${estimateRow.project_id}/estimates/${estimateRow.id}`,
+      linkUrl: projectEstimateHref(estimateRow.project_id, estimateRow.id),
       resourceType: 'estimate',
       resourceId: estimateRow.id,
       metadata: {
