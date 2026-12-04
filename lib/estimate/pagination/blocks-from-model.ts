@@ -28,6 +28,7 @@ import type { DocumentLabels } from '@/lib/estimate/document/labels'
 import type { EstimateTemplateId } from '@/lib/estimate/templates/registry'
 import {
   CLASSIC_CARD_BOX,
+  CLASSIC_SIGNATURE_HEIGHT_PT,
   ESTIMATE_DESIGN_TOKENS,
   ESTIMATE_PAGE_GEOMETRY,
   LINE_HEIGHT,
@@ -212,7 +213,7 @@ interface TemplateLiterals {
    *  before Plan 184-04's per-card restructure — now applied ONLY to
    *  whichever card is emitted first (24 classic / 32 modern). */
   termsCardFirstBonusPt: number
-  /** signatureBlock marginTop(16) + termsTitle line (8 × bold line height) + termsTitle.marginBottom + Image height(40) + signer Text marginTop(4) + 2 text lines (9 × regular line height each) + (Classic only) the card box's vertical padding (2 x 10) + marginBottom (8). */
+  /** Signature block margin, title, template image height, signer and date lines, plus the Classic card padding and bottom margin. */
   signatureBaseHeightPt: number
   /** pdf-photo-grid.tsx's row-View marginTop for every NON-first chunk (PHOTO_TILE_GAP_PT = 8, both templates) — the gap between consecutive photo rows. */
   photoRowGapPt: number
@@ -362,7 +363,7 @@ const TEMPLATE_LITERALS: Record<EstimateTemplateId, TemplateLiterals> = {
     termsCardTextMarginBottomPt: 0, // PdfTermsCard drops styles.termsText.marginBottom (12) inside a boxed card — the padding is the bottom inset
     summaryBottomSpacingPt: 12 + 16, // styles.termsText.marginBottom (the summary Text keeps it) + the summary wrapper View's marginBottom (16, estimate-pdf.tsx summary case)
     signatureMarginTopPt: 16, // PdfSignatureBlock outer View marginTop
-    signatureImageHeightPt: 40, // PdfSignatureBlock Image height
+    signatureImageHeightPt: CLASSIC_SIGNATURE_HEIGHT_PT,
     signatureLineFontSizePt: 9, // PdfSignatureBlock's 2 Text lines fontSize
     signatureLineHeightMultiplier: LINE_HEIGHT.Inter, // those Texts set no lineHeight: Inter natural line height
     signatureNameMarginTopPt: 4, // PdfSignatureBlock signer-name Text marginTop
