@@ -19,6 +19,7 @@ import { View, Text, Image } from '@react-pdf/renderer'
 import type { Style } from '@react-pdf/types'
 import type { DocumentSignature } from '@/lib/estimate/document/model'
 import type { DocumentLabels } from '@/lib/estimate/document/labels'
+import { CLASSIC_SIGNATURE_HEIGHT_PT, CLASSIC_SIGNATURE_WIDTH_PT } from '@/lib/estimate/document/tokens'
 
 export interface PdfSignatureBlockStyles {
   termsTitle: Style
@@ -57,7 +58,11 @@ export function PdfSignatureBlock({ signature, L, fmtDate, cardFill, box, styles
       {/* eslint-disable-next-line jsx-a11y/alt-text */}
       <Image
         src={signature.signatureDataUrl}
-        style={{ width: 150, height: 40, objectFit: 'contain' }}
+        style={{
+          width: box ? CLASSIC_SIGNATURE_WIDTH_PT : 150,
+          height: box ? CLASSIC_SIGNATURE_HEIGHT_PT : 40,
+          objectFit: 'contain',
+        }}
       />
       <Text style={{ fontSize: 9, marginTop: 4 }}>{signature.signerName}</Text>
       <Text style={{ fontSize: 9, color: '#6b7280' }}>{fmtDate(signature.signedAt)}</Text>

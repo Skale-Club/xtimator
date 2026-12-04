@@ -163,6 +163,11 @@ export const PHOTO_TILE_MAX_WIDTH_PT = Math.max(
  *  height and text width) — change it here and both follow. */
 export const CLASSIC_CARD_BOX = { paddingPt: 10, radiusPt: 4, marginBottomPt: 8 } as const
 
+// The signature pad exports a 600 × 160 bitmap. Reserve its full-width
+// frame before pagination so the signer and date stay on the same sheet.
+export const CLASSIC_SIGNATURE_WIDTH_PT = ESTIMATE_PAGE_GEOMETRY.classic.contentWidthPt - 2 * CLASSIC_CARD_BOX.paddingPt
+export const CLASSIC_SIGNATURE_HEIGHT_PT = CLASSIC_SIGNATURE_WIDTH_PT * (160 / 600)
+
 // Phase 186 Plan 02 (POLISH-01) — the ONE shared, guarded source for the
 // subtle brand-tint background behind terms/signature cards. Both the
 // Classic webview (estimate-document.tsx) and the Classic PDF

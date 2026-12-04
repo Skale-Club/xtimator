@@ -15,7 +15,7 @@ import Image from 'next/image'
 import { formatPhoneForDisplay } from '@/lib/phone/format'
 import { isPercentageDiscount } from '@/lib/estimate/discount-display'
 import { formatDate, formatPercent, formatProjectType } from '@/lib/estimate/document/format'
-import { CLASSIC_CARD_BOX, PHOTO_TILE_GAP_PT, PX_PER_PT, cardTintFill } from '@/lib/estimate/document/tokens'
+import { CLASSIC_CARD_BOX, CLASSIC_SIGNATURE_HEIGHT_PT, PHOTO_TILE_GAP_PT, PX_PER_PT, cardTintFill } from '@/lib/estimate/document/tokens'
 import { PaymentBoxView } from './payment-box'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { INTER_LH, font, pt, tracking } from './units'
@@ -514,7 +514,7 @@ export const classicTemplate: PreviewTemplate = {
     )
   },
 
-  // PdfSignatureBlock with the same card box: eyebrow, 150x40pt image, name
+  // PdfSignatureBlock with the same card box: eyebrow, full-width image, name
   // and date stacked (9pt).
   signature(block, signature, ctx) {
     return (
@@ -532,7 +532,7 @@ export const classicTemplate: PreviewTemplate = {
           src={signature.signatureDataUrl}
           alt={ctx.L.signedBy}
           className="object-contain"
-          style={{ width: pt(150), height: pt(40) }}
+          style={{ width: '100%', height: pt(CLASSIC_SIGNATURE_HEIGHT_PT) }}
         />
         <p style={{ ...font(9, INTER_LH), marginTop: pt(4) }}>{signature.signerName}</p>
         <p className="text-muted-foreground" style={font(9, INTER_LH)}>
