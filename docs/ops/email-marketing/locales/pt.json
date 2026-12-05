@@ -1,0 +1,195 @@
+{
+  "locale": "pt-BR",
+  "campaigns": {
+    "lead": "Primeiros passos",
+    "activation": "Seu primeiro orçamento",
+    "share": "Compartilhar orçamentos",
+    "upgrade": "Planos",
+    "paid": "Configuração do Pro",
+    "return": "De volta ao Xtimator",
+    "editorial": "Dicas e novidades"
+  },
+  "emails": {
+    "lead-01": {
+      "subject": "Da vistoria ao rascunho do orçamento",
+      "preheader": "Veja como alguns detalhes falados viram um escopo que você pode revisar.",
+      "headline": "Percorra a obra. Faça o rascunho do orçamento.",
+      "body": [
+        "O melhor momento para registrar os detalhes de um serviço é enquanto você ainda está olhando para ele. No Xtimator, grave uma vistoria ou digite suas anotações. O Xtimator pode transformar essa descrição em um rascunho de orçamento editável.",
+        "Comece por três detalhes: a área que você mediu, o trabalho que você vai fazer e qualquer coisa que o cliente precisa saber que está excluída. Revise o escopo e os preços antes de compartilhar."
+      ],
+      "callout": "Exemplo: “Pintar dois quartos, só as paredes. Incluir preparação das paredes e duas demãos. Teto e molduras ficam de fora.”",
+      "cta": "Veja como funciona",
+      "xphereTemplateId": "188c378a-ce4f-4e58-b47c-8443cf710c06"
+    },
+    "lead-02": {
+      "subject": "Três detalhes que ajudam o cliente a aprovar o orçamento",
+      "preheader": "Uma lista rápida de escopo para o próximo serviço que você orçar.",
+      "headline": "Coloque o escopo por escrito",
+      "body": [
+        "Antes de enviar um orçamento, leia como se fosse o cliente. Ele deve conseguir entender o que você vai fazer, o que está incluído no preço e o que acontece se o serviço mudar.",
+        "Use a lista de revisão no seu próximo orçamento. Ela serve para um reparo rápido, um serviço recorrente ou um projeto com várias etapas."
+      ],
+      "callout": "Confira as quantidades e as unidades, anote as exclusões e confirme o total e as condições.",
+      "cta": "Receba a lista de revisão",
+      "xphereTemplateId": "3917966a-7fd5-4817-8730-bc974e3fb2ed"
+    },
+    "lead-03": {
+      "subject": "Teste o Xtimator em um serviço",
+      "preheader": "Comece com um orçamento de verdade que você já precisa fazer.",
+      "headline": "Comece com um orçamento",
+      "body": [
+        "Escolha um serviço que você já está orçando esta semana. Comece um orçamento em branco e depois adicione o cliente, o escopo, as quantidades e os preços. Você pode compartilhar um link do cliente ou baixar um PDF quando estiver pronto.",
+        "Orçamentos manuais estão disponíveis no plano Grátis. Se você tiver créditos de IA iniciais, também pode experimentar gerar um rascunho a partir de uma vistoria."
+      ],
+      "cta": "Comece com o Xtimator",
+      "xphereTemplateId": "34f74025-5af0-428f-94a4-f1042d747309"
+    },
+    "activation-01": {
+      "subject": "Crie seu primeiro orçamento no Xtimator",
+      "preheader": "Abra Novo e coloque no papel um próximo serviço.",
+      "headline": "Seu próximo orçamento começa aqui",
+      "body": [
+        "Abra o Xtimator e selecione Novo. Escolha Começar em branco para preencher o serviço você mesmo, ou use seus créditos de IA disponíveis para gerar um rascunho a partir de uma vistoria.",
+        "Um serviço que você já conhece bem é um ótimo primeiro orçamento. Adicione o cliente e o trabalho, depois confira as quantidades e os preços antes de compartilhar."
+      ],
+      "cta": "Abra seu espaço de trabalho",
+      "xphereTemplateId": "0ce21616-a5a7-4b89-b7ac-12a4f5660250"
+    },
+    "activation-02": {
+      "subject": "O que dizer na gravação da vistoria",
+      "preheader": "Descreva o trabalho, as medidas e o que fica de fora.",
+      "headline": "Grave do jeito que você explicaria",
+      "body": [
+        "Ao gerar um rascunho com IA, descreva o serviço como você explicaria para alguém da sua equipe. Comece pelo trabalho e pelo local, depois acrescente medidas, materiais e qualquer detalhe que você ainda precise confirmar.",
+        "Quando o rascunho estiver pronto, leia o escopo e edite o que o cliente possa entender errado. Confira os preços e as condições antes de compartilhar."
+      ],
+      "callout": "Exemplo: “Remover o gabinete antigo do banheiro e instalar um novo de 36 polegadas. O cliente fornece o gabinete. Não mexer na tubulação.”",
+      "cta": "Leia o guia da vistoria",
+      "xphereTemplateId": "e9585ece-d526-4417-88c5-e4dea0a919b8"
+    },
+    "activation-03": {
+      "subject": "Comece um orçamento em branco no Xtimator",
+      "preheader": "Adicione seus próprios itens, preços e condições.",
+      "headline": "Monte o orçamento do seu jeito",
+      "body": [
+        "Já tem o escopo e os preços definidos? Comece em branco e digite seus próprios itens. Adicione quantidades e preços unitários, depois veja uma prévia do orçamento como o cliente vai ver.",
+        "Você pode continuar criando orçamentos manuais, copiando links do cliente e baixando PDFs no plano Grátis depois que seus créditos de IA acabarem."
+      ],
+      "cta": "Veja os passos do orçamento manual",
+      "xphereTemplateId": "19166880-a024-471b-875e-8bb008adb011"
+    },
+    "share-01": {
+      "subject": "Compartilhe seu primeiro orçamento com um cliente",
+      "preheader": "Escolha um link do cliente ou baixe um PDF.",
+      "headline": "Coloque o orçamento nas mãos do seu cliente",
+      "body": [
+        "No seu orçamento, abra Compartilhar. Copie o link do cliente para usar na sua própria mensagem, ou baixe o PDF se o seu cliente preferir um anexo.",
+        "Antes de enviar, confirme o nome do cliente, o escopo, o total e as condições. Abra o link do cliente para ver exatamente o que ele vai ver."
+      ],
+      "cta": "Veja as opções de compartilhamento",
+      "xphereTemplateId": "960f3189-001f-478b-a27a-01df741a9fca"
+    },
+    "share-02": {
+      "subject": "Envie o orçamento com um próximo passo claro",
+      "preheader": "Use este recado curto ao compartilhar o link do cliente.",
+      "headline": "Facilite a resposta do seu cliente",
+      "body": [
+        "Quando o orçamento estiver pronto, envie com um recado curto que cite o serviço e diga ao cliente o que fazer em seguida. Se você precisa de uma resposta até uma certa data, diga isso no recado.",
+        "Aqui vai uma mensagem que você pode adaptar ao seu serviço."
+      ],
+      "callout": "“Olá, segue o orçamento do trabalho que conversamos. Dê uma olhada no escopo e no total. Me responda se quiser repassar algo juntos.”",
+      "cta": "Revise e compartilhe seu orçamento",
+      "xphereTemplateId": "57f67785-3ab5-4887-99aa-4bd7895a4025"
+    },
+    "upgrade-01": {
+      "subject": "Continue orçando no Grátis ou conheça o Pro",
+      "preheader": "Orçamentos manuais continuam disponíveis depois que os créditos de IA iniciais acabam.",
+      "headline": "Mantenha o próximo orçamento andando",
+      "body": [
+        "Você ainda pode criar e editar orçamentos manuais, copiar links do cliente e baixar PDFs no plano Grátis. Para um serviço que você já precificou, abra Novo e selecione Começar em branco.",
+        "Se quiser continuar gerando rascunhos a partir de vistorias, abra Plano e cobrança para ver as opções atuais de créditos de IA e do Pro."
+      ],
+      "cta": "Ver planos e créditos",
+      "xphereTemplateId": "a7ebfc69-83cf-4854-ae34-e886a0a35eb0"
+    },
+    "upgrade-02": {
+      "subject": "O Xtimator Pro combina com a sua rotina de orçamentos?",
+      "preheader": "Pense em quantas vezes você transforma anotações da obra em orçamento.",
+      "headline": "Escolha de acordo com o que você orça",
+      "body": [
+        "Pense nos três últimos serviços que você orçou. Se você ficou transformando gravações ou anotações em orçamentos à mão, veja as opções de IA em Plano e cobrança.",
+        "Compare os detalhes atuais do plano com o jeito que o seu negócio funciona. Seu espaço de trabalho mostra as opções disponíveis para você."
+      ],
+      "cta": "Conheça o Pro em Plano e cobrança",
+      "xphereTemplateId": "12cf44eb-87b8-48fd-8f96-8bc5ba3f6fe3"
+    },
+    "paid-01": {
+      "subject": "Configure seus orçamentos com a cara da sua empresa",
+      "preheader": "Revise os dados da empresa e os padrões que seus clientes veem.",
+      "headline": "Deixe o orçamento com a cara do seu negócio",
+      "body": [
+        "Use Empresa, em Configurações, para revisar seu logotipo, os dados do negócio e os padrões do orçamento. Defina o fuso horário que você usa nos prazos e confira as condições que você costuma oferecer.",
+        "Veja a prévia de um orçamento do ponto de vista do cliente. Confira o nome da empresa, os dados de contato, o escopo e o total."
+      ],
+      "cta": "Revise os dados da empresa",
+      "xphereTemplateId": "7fb88f91-7b5d-4a95-a60c-303ad8d8b0fc"
+    },
+    "paid-02": {
+      "subject": "Adicione fotos do serviço onde elas explicam o escopo",
+      "preheader": "Escolha as imagens de que o cliente precisa para entender o trabalho.",
+      "headline": "Mostre o detalhe que importa",
+      "body": [
+        "Uma foto pode mostrar a área que você está consertando, um problema de acesso ou a parte do serviço que precisa de aprovação. Se o armazenamento de fotos estiver disponível no seu plano, adicione uma foto do serviço e selecione-a para o documento do orçamento.",
+        "Veja a prévia do orçamento antes de compartilhar. Mantenha as imagens que ajudam o cliente a entender o trabalho ou a tomar uma decisão."
+      ],
+      "cta": "Veja como adicionar fotos",
+      "xphereTemplateId": "c40bdc60-5fa2-4957-9cc5-ea0aa73cf159"
+    },
+    "return-01": {
+      "subject": "Vai orçar outro serviço em breve?",
+      "preheader": "Abra seu espaço de trabalho quando chegar o próximo pedido de orçamento.",
+      "headline": "Retome com o seu próximo serviço",
+      "body": [
+        "Se um novo serviço está pronto para orçar, abra seu espaço de trabalho e comece pelo cliente, pelo escopo e pelos preços. Você pode montar um orçamento manual no plano Grátis e compartilhar como link ou PDF.",
+        "Se você travou na última vez que usou o Xtimator, responda este e-mail e conte onde. Vamos ajudar você a encontrar o próximo passo certo."
+      ],
+      "cta": "Abrir o Xtimator",
+      "xphereTemplateId": "06a5b004-aeba-4da5-ba43-994bf090fe42"
+    },
+    "return-02": {
+      "subject": "Uma lista rápida para o seu próximo orçamento",
+      "preheader": "Deixe o próximo orçamento fácil de o cliente analisar.",
+      "headline": "Guarde isto para o próximo serviço",
+      "body": [
+        "Quando um cliente pedir um orçamento, anote quatro coisas antes de começar: o trabalho, as quantidades, o que fica de fora e quando você precisa de uma resposta.",
+        "Nosso guia curto mostra como montar, revisar e compartilhar o orçamento quando estiver pronto."
+      ],
+      "cta": "Leia o guia do orçamento",
+      "xphereTemplateId": "e2aa1eff-7eed-4a39-8528-b244c1e1e8c7"
+    },
+    "editorial-01": {
+      "subject": "Poucas palavras que evitam uma discussão sobre o escopo",
+      "preheader": "Anote o que fica de fora antes de compartilhar o orçamento.",
+      "headline": "Anote o que está fora do escopo",
+      "body": [
+        "Um cliente pode ouvir “pintar o quarto” e esperar teto, molduras e porta. Se o seu orçamento cobre as paredes, coloque isso no escopo e liste as exclusões ao lado.",
+        "Antes de compartilhar qualquer orçamento, pergunte-se: alguém que não participou da vistoria saberia dizer exatamente pelo que está pagando?"
+      ],
+      "callout": "Exemplo: “Preparar e pintar as quatro paredes. Teto, molduras, portas e reparos em drywall não estão incluídos.”",
+      "cta": "Veja a lista de revisão do orçamento",
+      "xphereTemplateId": "b0f10109-69b8-4d11-b2f0-9137b26487c3"
+    },
+    "editorial-02": {
+      "subject": "O que há de novo no Xtimator em dezembro",
+      "preheader": "Orçamentos manuais grátis, prazos mais claros e aditivos assinados.",
+      "headline": "Três novidades para o seu próximo orçamento",
+      "body": [
+        "Agora você pode continuar criando orçamentos manuais no plano Grátis depois que seus créditos de IA iniciais acabam. Copie o link do cliente ou baixe um PDF em Compartilhar.",
+        "Quando a assinatura online estiver disponível, o prazo usa o fuso horário do orçamento. Os aditivos assinados mantêm os valores do contrato registrados na aprovação, então o editor, o link do cliente e o PDF mostram os mesmos valores combinados."
+      ],
+      "cta": "Veja as novidades",
+      "xphereTemplateId": "b487a43d-7402-487d-b34d-b075ca70921f"
+    }
+  }
+}

@@ -26,7 +26,7 @@ import {
 
 /** Columns the pure mapping reads (companies.id is the Xphere external_id). */
 const COMPANY_COLUMNS =
-  'id, name, owner_name, email, phone, industry, website, address, tier, tier_trial_ends_at, stripe_customer_id, created_at'
+  'id, name, owner_name, email, phone, industry, website, address, tier, tier_trial_ends_at, stripe_customer_id, created_at, owner_language'
 
 export const xphereSyncJob = inngest.createFunction(
   {

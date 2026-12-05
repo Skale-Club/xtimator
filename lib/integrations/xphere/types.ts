@@ -40,6 +40,8 @@ export interface XphereCompanyInput {
   tier_trial_ends_at?: string | null
   stripe_customer_id?: string | null
   created_at?: string | null
+  /** Owner's onboarding language (companies.owner_language): en | pt | es. */
+  owner_language?: string | null
 }
 
 /** The body sent to the generic Xphere CRM-mirror endpoint POST /api/v1/sync. */

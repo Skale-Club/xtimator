@@ -81,6 +81,17 @@ describe('XPHERE-B3-MAP buildSyncPayload — company + custom_fields', () => {
     expect(cf).toHaveProperty('xtimator_last_event')
     expect(cf.xtimator_last_event).toBe('estimate.created')
   })
+
+  it('Test 8b: xtimator_language carries the owner onboarding language', () => {
+    expect(buildSyncPayload(makeCompany({ owner_language: 'pt' }), 'company.updated').company.custom_fields.xtimator_language).toBe('pt')
+    expect(buildSyncPayload(makeCompany({ owner_language: 'es' }), 'company.updated').company.custom_fields.xtimator_language).toBe('es')
+    expect(buildSyncPayload(makeCompany({ owner_language: 'en' }), 'company.updated').company.custom_fields.xtimator_language).toBe('en')
+  })
+
+  it('Test 8c: a missing or unexpected owner language falls back to en', () => {
+    expect(buildSyncPayload(makeCompany(), 'company.updated').company.custom_fields.xtimator_language).toBe('en')
+    expect(buildSyncPayload(makeCompany({ owner_language: 'fr' }), 'company.updated').company.custom_fields.xtimator_language).toBe('en')
+  })
 })
 
 describe('XPHERE-B3-MAP buildSyncPayload — notes + title', () => {

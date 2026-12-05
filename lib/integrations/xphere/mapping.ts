@@ -61,6 +61,11 @@ const NOTE_BY_EVENT: Record<
   'trial.expired': { title: 'Trial expired', content: 'Free trial has expired.' },
 }
 
+/** Owner language for marketing locale routing; anything unexpected falls back to English. */
+export function normalizeOwnerLanguage(value: string | null | undefined): 'en' | 'pt' | 'es' {
+  return value === 'pt' || value === 'es' ? value : 'en'
+}
+
 /**
  * Pure transform: `companies` row + lifecycle event → Xphere webhook body.
  * No side effects, no I/O.
@@ -105,6 +110,8 @@ export function buildSyncPayload(
         xtimator_stripe_customer_id: company.stripe_customer_id ?? null,
         xtimator_signed_up_at: company.created_at ?? null,
         xtimator_last_event: event,
+        // Owner-facing marketing language; Xphere picks the template locale from it.
+        xtimator_language: normalizeOwnerLanguage(company.owner_language),
       },
     },
     opportunity: {

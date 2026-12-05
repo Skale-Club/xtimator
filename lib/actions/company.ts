@@ -233,6 +233,8 @@ export async function createOrUpdateCompany(
     default_warranty_terms: data.defaultWarrantyTerms?.trim() || null,
     default_validity_days: data.defaultValidityDays ?? 30,
     default_estimate_language: data.language && data.language !== 'en' ? data.language : null,
+    // The owner's own onboarding choice, English included (marketing email language).
+    owner_language: data.language ?? 'en',
     currency_code: normalizeCurrencyCode(data.currencyCode ?? DEFAULT_CURRENCY_CODE),
   }
 

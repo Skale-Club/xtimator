@@ -1,0 +1,195 @@
+{
+  "locale": "es-US",
+  "campaigns": {
+    "lead": "Primeros pasos",
+    "activation": "Tu primer presupuesto",
+    "share": "Compartir presupuestos",
+    "upgrade": "Planes",
+    "paid": "Configuración de Pro",
+    "return": "De vuelta a Xtimator",
+    "editorial": "Consejos y novedades"
+  },
+  "emails": {
+    "lead-01": {
+      "subject": "De la visita al sitio al borrador del presupuesto",
+      "preheader": "Mira cómo unos pocos detalles hablados se convierten en un alcance que puedes revisar.",
+      "headline": "Recorre el trabajo. Arma el borrador del presupuesto.",
+      "body": [
+        "El mejor momento para anotar los detalles de un trabajo es mientras todavía lo tienes frente a ti. En Xtimator, graba una visita al sitio o escribe tus notas. Xtimator puede convertir esa descripción en un borrador de presupuesto editable.",
+        "Empieza con tres detalles: el área que mediste, el trabajo que vas a hacer y cualquier cosa que el cliente deba saber que queda excluida. Revisa el alcance y los precios antes de compartirlo."
+      ],
+      "callout": "Ejemplo: “Pintar dos habitaciones, solo las paredes. Incluir preparación de las paredes y dos manos de pintura. Techos y molduras quedan excluidos.”",
+      "cta": "Mira cómo funciona",
+      "xphereTemplateId": "6c3b5f56-5d93-4c4f-aca2-bf1988cb046e"
+    },
+    "lead-02": {
+      "subject": "Tres detalles que facilitan la aprobación de un presupuesto",
+      "preheader": "Una lista rápida del alcance para el próximo trabajo que cotices.",
+      "headline": "Pon el alcance por escrito",
+      "body": [
+        "Antes de enviar un presupuesto, léelo como si fueras el cliente. Debe poder entender qué vas a hacer, qué incluye el precio y qué pasa si el trabajo cambia.",
+        "Usa la lista de revisión en tu próximo presupuesto. Sirve para una reparación corta, un servicio recurrente o un proyecto con varias fases."
+      ],
+      "callout": "Revisa las cantidades y las unidades, anota las exclusiones y confirma el total y las condiciones.",
+      "cta": "Obtén la lista de revisión",
+      "xphereTemplateId": "a5408c55-7f69-4f0e-a6f7-50fdb46aba0e"
+    },
+    "lead-03": {
+      "subject": "Prueba Xtimator con un trabajo",
+      "preheader": "Empieza con una cotización real que ya tienes que escribir.",
+      "headline": "Empieza con un presupuesto",
+      "body": [
+        "Elige un trabajo que ya estés cotizando esta semana. Empieza un presupuesto en blanco y agrega el cliente, el alcance, las cantidades y los precios. Puedes compartir un enlace para el cliente o descargar un PDF cuando esté listo.",
+        "Los presupuestos manuales están disponibles en el plan Gratis. Si tienes créditos de IA iniciales, también puedes probar a armar un borrador a partir de una visita al sitio."
+      ],
+      "cta": "Empieza con Xtimator",
+      "xphereTemplateId": "ae2fcad9-806d-46cd-89cb-930d81d24fa1"
+    },
+    "activation-01": {
+      "subject": "Crea tu primer presupuesto en Xtimator",
+      "preheader": "Abre Nuevo y pon por escrito un próximo trabajo.",
+      "headline": "Tu próximo presupuesto empieza aquí",
+      "body": [
+        "Abre Xtimator y selecciona Nuevo. Elige Empezar en blanco para ingresar el trabajo tú mismo, o usa tus créditos de IA disponibles para armar un borrador a partir de una visita al sitio.",
+        "Un trabajo que ya conoces bien es un buen primer presupuesto. Agrega el cliente y el trabajo, y revisa las cantidades y los precios antes de compartir."
+      ],
+      "cta": "Abre tu espacio de trabajo",
+      "xphereTemplateId": "0e875332-8b0f-4cf1-98b4-881014d7e80e"
+    },
+    "activation-02": {
+      "subject": "Qué decir al grabar la visita al sitio",
+      "preheader": "Describe el trabajo, las medidas y lo que queda excluido.",
+      "headline": "Grábalo como se lo explicarías a alguien",
+      "body": [
+        "Cuando armes un borrador con IA, describe el trabajo como se lo explicarías a alguien de tu equipo. Empieza con el trabajo y el lugar, y luego agrega medidas, materiales y cualquier detalle que todavía tengas que confirmar.",
+        "Cuando el borrador esté listo, lee el alcance y edita lo que el cliente pueda malinterpretar. Revisa los precios y las condiciones antes de compartir."
+      ],
+      "callout": "Ejemplo: “Quitar el mueble de baño viejo e instalar uno nuevo de 36 pulgadas. El propietario compra el mueble. No mover ninguna tubería.”",
+      "cta": "Lee la guía de la visita",
+      "xphereTemplateId": "c3431039-da6b-4386-a03e-a95c126b7e86"
+    },
+    "activation-03": {
+      "subject": "Empieza un presupuesto en blanco en Xtimator",
+      "preheader": "Agrega tus propias partidas, precios y condiciones.",
+      "headline": "Arma el presupuesto a tu manera",
+      "body": [
+        "¿Ya tienes el alcance y los precios? Empieza en blanco e ingresa tus propias partidas. Agrega cantidades y precios unitarios, y luego mira una vista previa del presupuesto tal como lo verá el cliente.",
+        "Puedes seguir creando presupuestos manuales, copiando enlaces para el cliente y descargando PDF en el plan Gratis cuando se acaben tus créditos de IA."
+      ],
+      "cta": "Mira los pasos del presupuesto manual",
+      "xphereTemplateId": "27b00beb-58f6-4fd8-b700-28ded177d507"
+    },
+    "share-01": {
+      "subject": "Comparte tu primer presupuesto con un cliente",
+      "preheader": "Elige un enlace para el cliente o descarga un PDF.",
+      "headline": "Pon el presupuesto en manos de tu cliente",
+      "body": [
+        "Desde tu presupuesto, abre Compartir. Copia el enlace para el cliente y úsalo en tu propio mensaje, o descarga el PDF si tu cliente prefiere un archivo adjunto.",
+        "Antes de enviarlo, confirma el nombre del cliente, el alcance, el total y las condiciones. Abre el enlace para el cliente para ver exactamente lo que verá."
+      ],
+      "cta": "Mira las opciones para compartir",
+      "xphereTemplateId": "95d84d6b-2678-473b-b625-bfc3cfd92825"
+    },
+    "share-02": {
+      "subject": "Envía el presupuesto con un siguiente paso claro",
+      "preheader": "Usa esta nota corta cuando compartas el enlace para el cliente.",
+      "headline": "Hazle fácil a tu cliente responder",
+      "body": [
+        "Cuando tu presupuesto esté listo, envíalo con una nota corta que nombre el trabajo y le diga al cliente qué hacer después. Si necesitas una respuesta para cierta fecha, dilo en la nota.",
+        "Aquí tienes un mensaje que puedes adaptar a tu trabajo."
+      ],
+      "callout": "“Hola, aquí está el presupuesto del trabajo que hablamos. Échale un vistazo al alcance y al total. Respóndeme si quieres repasar algo juntos.”",
+      "cta": "Revisa y comparte tu presupuesto",
+      "xphereTemplateId": "da8b466e-7872-4bdb-a4bf-39326f59bb36"
+    },
+    "upgrade-01": {
+      "subject": "Sigue presupuestando con Gratis o conoce Pro",
+      "preheader": "Los presupuestos manuales siguen disponibles cuando se acaban los créditos de IA iniciales.",
+      "headline": "Que tu próximo presupuesto siga avanzando",
+      "body": [
+        "Todavía puedes crear y editar presupuestos manuales, copiar enlaces para el cliente y descargar PDF en el plan Gratis. Para un trabajo que ya tienes con precio, abre Nuevo y selecciona Empezar en blanco.",
+        "Si quieres seguir armando borradores a partir de visitas al sitio, abre Plan y facturación para ver las opciones actuales de créditos de IA y de Pro."
+      ],
+      "cta": "Ver planes y créditos",
+      "xphereTemplateId": "b7d54f16-ed0d-4b59-8101-41b0750647e6"
+    },
+    "upgrade-02": {
+      "subject": "¿Pro encaja con tu forma de presupuestar?",
+      "preheader": "Piensa con qué frecuencia conviertes notas del sitio en una cotización.",
+      "headline": "Elige según el trabajo que cotizas",
+      "body": [
+        "Piensa en los últimos tres trabajos que cotizaste. Si convertías grabaciones o notas en presupuestos a mano, mira las opciones de IA en Plan y facturación.",
+        "Compara los detalles actuales del plan con la forma en que funciona tu negocio. Tu espacio de trabajo muestra las opciones disponibles para ti."
+      ],
+      "cta": "Revisa Pro en Plan y facturación",
+      "xphereTemplateId": "60b3da4c-5c26-4f2f-a936-90f316d80811"
+    },
+    "paid-01": {
+      "subject": "Configura tus presupuestos con la imagen de tu empresa",
+      "preheader": "Revisa los datos de la empresa y los valores que ven tus clientes.",
+      "headline": "Haz que el presupuesto se vea como tu negocio",
+      "body": [
+        "Usa Empresa, en Configuración, para revisar tu logotipo, los datos del negocio y los valores del presupuesto. Define la zona horaria que usas para los plazos y revisa las condiciones que sueles cotizar.",
+        "Mira la vista previa de un presupuesto desde el punto de vista del cliente. Revisa el nombre del negocio, los datos de contacto, el alcance y el total."
+      ],
+      "cta": "Revisa los datos de la empresa",
+      "xphereTemplateId": "35715ff6-78c0-43b9-83ee-83f770830cef"
+    },
+    "paid-02": {
+      "subject": "Agrega fotos del trabajo donde expliquen el alcance",
+      "preheader": "Elige las imágenes que tu cliente necesita para entender el trabajo.",
+      "headline": "Muestra el detalle que importa",
+      "body": [
+        "Una foto puede mostrar el área que estás reparando, un problema de acceso o la parte del trabajo que necesita aprobación. Si el almacenamiento de fotos está disponible en tu plan, agrega una foto del trabajo y selecciónala para el documento del presupuesto.",
+        "Mira la vista previa del presupuesto antes de compartirlo. Conserva las imágenes que ayudan al cliente a entender el trabajo o a tomar una decisión."
+      ],
+      "cta": "Mira cómo agregar fotos",
+      "xphereTemplateId": "ee53edfc-5ef1-4fca-8df8-2ee17985b373"
+    },
+    "return-01": {
+      "subject": "¿Vas a cotizar otro trabajo pronto?",
+      "preheader": "Abre tu espacio de trabajo cuando llegue la próxima cotización.",
+      "headline": "Retoma con tu próximo trabajo",
+      "body": [
+        "Si tienes un trabajo nuevo listo para cotizar, abre tu espacio de trabajo y empieza con el cliente, el alcance y los precios. Puedes armar un presupuesto manual en el plan Gratis y compartirlo como enlace o como PDF.",
+        "Si te trabaste la última vez que probaste Xtimator, responde este correo y cuéntanos dónde. Te ayudaremos a encontrar el siguiente paso adecuado."
+      ],
+      "cta": "Abre Xtimator",
+      "xphereTemplateId": "00d7be86-502e-465d-b42c-ddc9a84f3cfe"
+    },
+    "return-02": {
+      "subject": "Una lista rápida para tu próximo presupuesto",
+      "preheader": "Haz que el próximo presupuesto sea fácil de revisar para tu cliente.",
+      "headline": "Guarda esto para el próximo trabajo",
+      "body": [
+        "Cuando un cliente te pida un presupuesto, anota cuatro cosas antes de empezar: el trabajo, las cantidades, lo que queda excluido y cuándo necesitas una respuesta.",
+        "Nuestra guía corta te explica cómo armar, revisar y compartir el presupuesto cuando esté listo."
+      ],
+      "cta": "Lee la guía del presupuesto",
+      "xphereTemplateId": "57d698ad-f641-49c7-890d-b0203e017a6a"
+    },
+    "editorial-01": {
+      "subject": "Unas palabras que pueden evitar una disputa por el alcance",
+      "preheader": "Anota las exclusiones antes de compartir el presupuesto.",
+      "headline": "Anota lo que queda fuera del alcance",
+      "body": [
+        "Un cliente puede oír “pintar el cuarto” y esperar el techo, las molduras y la puerta. Si tu cotización cubre las paredes, ponlo en el alcance y lista las exclusiones al lado.",
+        "Antes de compartir cualquier presupuesto, pregúntate si alguien que no estuvo en la visita sabría decir exactamente qué está pagando."
+      ],
+      "callout": "Ejemplo: “Preparar y pintar las cuatro paredes. Techo, molduras, puertas y reparaciones de drywall quedan excluidos.”",
+      "cta": "Mira la lista de revisión del presupuesto",
+      "xphereTemplateId": "332d675e-431f-49f7-890e-0f3852252733"
+    },
+    "editorial-02": {
+      "subject": "Novedades de Xtimator en diciembre",
+      "preheader": "Presupuestos manuales gratis, plazos más claros y órdenes de cambio firmadas.",
+      "headline": "Tres novedades para tu próximo presupuesto",
+      "body": [
+        "Ahora puedes seguir creando presupuestos manuales en el plan Gratis cuando se acaben tus créditos de IA iniciales. Copia el enlace para el cliente o descarga un PDF desde Compartir.",
+        "Cuando la firma en línea esté disponible, el plazo usa la zona horaria del presupuesto. Las órdenes de cambio firmadas conservan los montos del contrato registrados al aprobarse, así que el editor, el enlace para el cliente y el PDF muestran las mismas cifras acordadas."
+      ],
+      "cta": "Mira las novedades",
+      "xphereTemplateId": "abad391f-46bd-4d0a-b3c6-d59afeacaa1e"
+    }
+  }
+}

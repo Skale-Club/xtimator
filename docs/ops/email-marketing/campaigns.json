@@ -1,0 +1,288 @@
+{
+  "locale": "en-US",
+  "campaigns": [
+    {
+      "id": "lead",
+      "name": "Lead nurture",
+      "entry": "Marketing subscription recorded for a lead without a Xtimator workspace.",
+      "exit": "A workspace is created, the contact replies, or the series ends.",
+      "emails": [
+        {
+          "id": "lead-01",
+          "xphereTemplateId": "dc504ae3-b531-461d-a4c6-1c938b231961",
+          "day": 0,
+          "subject": "From job walkthrough to estimate draft",
+          "preheader": "See how a few spoken details become a scope you can review.",
+          "headline": "Walk the job. Draft the estimate.",
+          "body": [
+            "The best time to capture the details of a job is while you’re still looking at it. In Xtimator, record a walkthrough or type up your notes. Xtimator can turn that description into an editable estimate draft.",
+            "Start with three details: the area you measured, the work you’ll perform, and anything the customer should know is excluded. Review the scope and prices before you share it."
+          ],
+          "callout": "Example: “Paint two bedrooms, walls only. Include wall prep and two coats. Ceilings and trim are excluded.”",
+          "cta": "See how it works",
+          "url": "https://docs.xtimator.com/create-estimate#capture-the-work"
+        },
+        {
+          "id": "lead-02",
+          "xphereTemplateId": "eabc0813-274d-4959-bae3-0ee9d84a424a",
+          "day": 3,
+          "subject": "Three details that make an estimate easier to approve",
+          "preheader": "A quick scope checklist for the next job you quote.",
+          "headline": "Put the scope in writing",
+          "body": [
+            "Before you send an estimate, read it as if you’re the customer. They should be able to tell what you’ll do, what’s included in the price, and what happens if the work changes.",
+            "Use the review checklist on your next quote. It works for a short repair, a recurring service, or a project with several phases."
+          ],
+          "callout": "Check the quantities and units, write down the exclusions, and confirm the total and terms.",
+          "cta": "Get the review checklist",
+          "url": "https://docs.xtimator.com/create-estimate#review-before-sharing"
+        },
+        {
+          "id": "lead-03",
+          "xphereTemplateId": "dcab97d6-a3b8-420b-bce0-a61501cc9fe5",
+          "day": 7,
+          "subject": "Try Xtimator on one job",
+          "preheader": "Start with a real quote you already need to write.",
+          "headline": "Start with one estimate",
+          "body": [
+            "Pick a job you’re already quoting this week. Start a blank estimate, then add the client, scope, quantities, and prices. You can share a client link or download a PDF when it’s ready.",
+            "Manual estimating is available on Free. If you have introductory AI credits, you can also try drafting from a walkthrough."
+          ],
+          "cta": "Get started with Xtimator",
+          "url": "https://xtimator.com/login"
+        }
+      ]
+    },
+    {
+      "id": "activation",
+      "name": "First estimate",
+      "entry": "A marketing subscriber has created a workspace but has yet to create an estimate.",
+      "exit": "A first estimate is created, the contact replies, or the series ends.",
+      "emails": [
+        {
+          "id": "activation-01",
+          "xphereTemplateId": "e84efc1a-d3ff-4c85-8c65-85abfb740de9",
+          "day": 1,
+          "subject": "Create your first Xtimator estimate",
+          "preheader": "Open New and put one upcoming job on paper.",
+          "headline": "Your next quote starts here",
+          "body": [
+            "Open Xtimator and select New. Choose Start blank to enter the job yourself, or use your available AI credits to draft an estimate from a walkthrough.",
+            "A job you already know well makes a good first estimate. Add the client and the work, then check your quantities and prices before sharing."
+          ],
+          "cta": "Open your workspace",
+          "url": "https://xtimator.com/dashboard"
+        },
+        {
+          "id": "activation-02",
+          "xphereTemplateId": "5f8dc3e3-9f4a-479e-8eba-7a9b94775ecd",
+          "day": 4,
+          "subject": "What to say in a job walkthrough",
+          "preheader": "Describe the work, the measurements, and what’s excluded.",
+          "headline": "Record it the way you’d explain it",
+          "body": [
+            "When drafting with AI, describe the job the way you would to someone on your crew. Start with the work and the location, then add measurements, materials, and any detail you still need to confirm.",
+            "When the draft is ready, read the scope and edit anything the customer might misunderstand. Check the prices and terms before sharing."
+          ],
+          "callout": "Example: “Remove the old vanity and install a 36-inch replacement. Homeowner supplies the vanity. Move no plumbing.”",
+          "cta": "Read the walkthrough guide",
+          "url": "https://docs.xtimator.com/create-estimate#capture-the-work"
+        },
+        {
+          "id": "activation-03",
+          "xphereTemplateId": "73a17b62-d9cc-4b40-a283-038085d72b2d",
+          "day": 9,
+          "subject": "Start a blank estimate in Xtimator",
+          "preheader": "Add your own line items, prices, and terms.",
+          "headline": "Build the estimate your way",
+          "body": [
+            "Have the scope and pricing ready? Start blank and enter your own line items. Add quantities and unit prices, then preview the estimate the way a customer will see it.",
+            "You can keep creating manual estimates, copying client links, and downloading PDFs on Free after your AI credits run out."
+          ],
+          "cta": "See the manual estimate steps",
+          "url": "https://docs.xtimator.com/create-estimate#start-a-manual-estimate"
+        }
+      ]
+    },
+    {
+      "id": "share",
+      "name": "First share",
+      "entry": "A marketing subscriber has created an estimate and has no recorded share.",
+      "exit": "A first share is recorded, the contact replies, or the series ends.",
+      "emails": [
+        {
+          "id": "share-01",
+          "xphereTemplateId": "2dd4dc57-240b-4e07-b015-460989e4e416",
+          "day": 2,
+          "subject": "Share your first estimate with a client",
+          "preheader": "Choose a client link or download a PDF.",
+          "headline": "Get the estimate in your client’s hands",
+          "body": [
+            "From your estimate, open Share. Copy the client link to use in your own message, or download the PDF if your customer prefers an attachment.",
+            "Before you send it, confirm the customer name, scope, total, and terms. Open the client link to check exactly what they’ll see."
+          ],
+          "cta": "See sharing options",
+          "url": "https://docs.xtimator.com/share-estimate"
+        },
+        {
+          "id": "share-02",
+          "xphereTemplateId": "b2cda16e-d611-464b-93da-a4397ee30ee6",
+          "day": 6,
+          "subject": "Send the quote with a clear next step",
+          "preheader": "Use this short note when you share the client link.",
+          "headline": "Make it easy for your client to reply",
+          "body": [
+            "When your estimate is ready, send it with a short note that names the job and tells the customer what to do next. If you need an answer by a certain date, say so in the note.",
+            "Here’s a message you can adapt to your job."
+          ],
+          "callout": "“Hi, here’s the estimate for the work we discussed. Take a look at the scope and total. Reply if you’d like to go over anything together.”",
+          "cta": "Review and share your estimate",
+          "url": "https://xtimator.com/dashboard"
+        }
+      ]
+    },
+    {
+      "id": "upgrade",
+      "name": "Free to Pro",
+      "entry": "A marketing subscriber has used their workspace recently, has exhausted introductory AI credits, and is eligible to buy Pro.",
+      "exit": "A paid subscription starts, credit or availability changes, the contact replies, or the series ends.",
+      "emails": [
+        {
+          "id": "upgrade-01",
+          "xphereTemplateId": "43b2226f-21ad-4d6c-80f7-bf27f05220fc",
+          "day": 2,
+          "subject": "Keep estimating with Free or explore Pro",
+          "preheader": "Manual estimates stay available after introductory AI credits run out.",
+          "headline": "Keep the next quote moving",
+          "body": [
+            "You can still create and edit manual estimates, copy client links, and download PDFs on Free. For a job you already have priced, open New and select Start blank.",
+            "If you’d like to keep drafting from walkthroughs, open Plan and billing to see your current options for AI credits and Pro."
+          ],
+          "cta": "View plans and credits",
+          "url": "https://xtimator.com/settings/billing"
+        },
+        {
+          "id": "upgrade-02",
+          "xphereTemplateId": "ce72f682-e8b1-430e-9c81-e46da2f28b32",
+          "day": 9,
+          "subject": "Is Xtimator Pro a fit for your estimating routine?",
+          "preheader": "Think about how often you turn site notes into a quote.",
+          "headline": "Choose for the work you quote",
+          "body": [
+            "Think about the last three jobs you quoted. If you kept turning recordings or notes into estimates by hand, look at the AI options in Plan and billing.",
+            "Compare the current plan details with the way your business works. Your workspace shows the options available to you."
+          ],
+          "cta": "Review Pro in Plan and billing",
+          "url": "https://xtimator.com/settings/billing"
+        }
+      ]
+    },
+    {
+      "id": "paid",
+      "name": "Paid plan adoption",
+      "entry": "A marketing subscriber starts a Pro or Business subscription.",
+      "exit": "Paid access ends, the contact replies, or the series ends.",
+      "emails": [
+        {
+          "id": "paid-01",
+          "xphereTemplateId": "4889921e-ab32-47a4-9be5-37675dd727dd",
+          "day": 2,
+          "subject": "Set up your branded Xtimator estimates",
+          "preheader": "Review the company details and defaults your customers see.",
+          "headline": "Make the estimate look like your business",
+          "body": [
+            "In Settings, open Company to review your logo, business details, and estimate defaults. Set the time zone you use for deadlines and check the terms you normally quote.",
+            "Preview one estimate from a customer’s point of view. Check the business name, contact details, scope, and total."
+          ],
+          "cta": "Review company settings",
+          "url": "https://docs.xtimator.com/company-settings"
+        },
+        {
+          "id": "paid-02",
+          "xphereTemplateId": "9d315e2c-a176-44b6-a290-b940156cad4c",
+          "day": 7,
+          "subject": "Add job photos where they explain the scope",
+          "preheader": "Choose the images your customer needs to understand the work.",
+          "headline": "Show the detail that matters",
+          "body": [
+            "A photo can show the area you’re repairing, an access issue, or the part of a job that needs approval. If photo storage is available on your plan, add a job photo and select it for the estimate document.",
+            "Preview the estimate before sharing. Keep the images that help the customer understand the work or make a decision."
+          ],
+          "cta": "See how to add photos",
+          "url": "https://docs.xtimator.com/create-estimate#add-job-photos"
+        }
+      ]
+    },
+    {
+      "id": "return",
+      "name": "Reactivation",
+      "entry": "A prior user with a marketing subscription reaches 30 days without qualifying workspace activity.",
+      "exit": "Workspace activity resumes, the contact replies, or the series ends.",
+      "emails": [
+        {
+          "id": "return-01",
+          "xphereTemplateId": "f2b16483-c71d-4fa2-a2e2-0d164cd104b1",
+          "day": 0,
+          "subject": "Quoting another job soon?",
+          "preheader": "Open your workspace when the next quote comes in.",
+          "headline": "Pick up with your next job",
+          "body": [
+            "If a new job is ready to quote, open your workspace and start with the client, scope, and prices. You can build a manual estimate on Free and share it as a link or a PDF.",
+            "If you got stuck the last time you tried Xtimator, reply and tell us where. We’ll help you find the right next step."
+          ],
+          "cta": "Open Xtimator",
+          "url": "https://xtimator.com/dashboard"
+        },
+        {
+          "id": "return-02",
+          "xphereTemplateId": "f99440f0-9c0c-4c1b-b582-1a48e3cd2b2a",
+          "day": 7,
+          "subject": "A quick checklist for your next quote",
+          "preheader": "Keep the next estimate easy for your customer to review.",
+          "headline": "Keep this for the next job",
+          "body": [
+            "When a customer asks for a quote, jot down four things before you start: the work, the quantities, what’s excluded, and when you need an answer.",
+            "Our short guide walks through drafting, reviewing, and sharing the estimate when you’re ready."
+          ],
+          "cta": "Read the estimate guide",
+          "url": "https://docs.xtimator.com/create-estimate"
+        }
+      ]
+    },
+    {
+      "id": "editorial",
+      "name": "Tips and product news",
+      "entry": "A marketing subscriber is selected for an approved newsletter or a verified release announcement.",
+      "exit": "The approved issue is sent once to the contact or expires before delivery.",
+      "emails": [
+        {
+          "id": "editorial-01",
+          "xphereTemplateId": "f9b5bf09-d2d0-4f26-b5e5-b3508739f675",
+          "subject": "A few words that can prevent a scope dispute",
+          "preheader": "Write down exclusions before you share the estimate.",
+          "headline": "Write down what’s outside the scope",
+          "body": [
+            "A customer may hear “paint the room” and expect the ceiling, trim, and door. If your quote covers the walls, put that in the scope and list the exclusions beside it.",
+            "Before you share any estimate, ask whether someone who missed the walkthrough could tell exactly what they’re paying for."
+          ],
+          "callout": "Example: “Prep and paint four walls. Ceiling, trim, doors, and drywall repairs are excluded.”",
+          "cta": "See the estimate checklist",
+          "url": "https://docs.xtimator.com/create-estimate#review-before-sharing"
+        },
+        {
+          "id": "editorial-02",
+          "xphereTemplateId": "0a48fd84-108a-48b9-888b-ca345b4c9342",
+          "subject": "What’s new in Xtimator this December",
+          "preheader": "Free manual estimates, clearer deadlines, and signed change orders.",
+          "headline": "Three updates for your next estimate",
+          "body": [
+            "You can now keep creating manual estimates on Free after your introductory AI credits run out. Copy the client link or download a PDF from Share.",
+            "When online signing is available, the deadline uses the estimate’s time zone. Signed change orders keep the contract amounts recorded at approval, so the editor, client link, and PDF show the same agreed figures."
+          ],
+          "cta": "See what’s new",
+          "url": "https://docs.xtimator.com/updates"
+        }
+      ]
+    }
+  ]
+}
