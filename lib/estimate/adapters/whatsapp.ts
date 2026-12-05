@@ -51,6 +51,9 @@ import {
   isTextBearing,
 } from '@/lib/whatsapp/message-policy'
 import { requireServiceClient } from '@/lib/supabase/service'
+import { getJobPhotoPolicy } from '@/lib/billing/plan-features'
+import { findSavedWhatsAppPhoto, reserveWhatsAppPhoto } from '@/lib/whatsapp/job-photo-storage'
+import { isAdmittedWhatsAppTrial } from '@/lib/whatsapp/reply-billing'
 import {
   buildAskDetailsMessage,
   revertVagueEstimate,
@@ -148,12 +151,13 @@ export function makeWhatsAppAdapter({
   messages?: WhatsAppMessage[]
   normalizedMedia?: { messageId: string; kind: 'audio' | 'photo'; text: string }
   recoverSources?: boolean
-  sendReply?: (body: string, revisionEvidence?: string) => Promise<string | null>
+  sendReply?: (body: string, revisionEvidence?: string, billable?: boolean) => Promise<string | null>
 }) {
-  const sendBody = sendReply ?? ((body: string) => sendWhatsAppMessage(
-    ownerPhone, { type: 'text', text: { body } },
-    { companyId, purpose: 'bot_reply', billable: true }
-  ))
+  const sendBody = (body: string, revisionEvidence?: string, billable = true) => sendReply
+    ? sendReply(body, revisionEvidence, billable)
+    : sendWhatsAppMessage(ownerPhone, { type: 'text', text: { body } }, {
+      companyId, purpose: billable ? 'bot_reply' : 'ops', billable,
+    })
   // -------------------------------------------------------------------------
   // ingest internals — the Send fan-out + per-message processing (relocated
   // verbatim from the supervisor / supervisorEdge / processMessage / gather
@@ -202,14 +206,12 @@ export function makeWhatsAppAdapter({
         })
         return !result?.error || result.error.code === '23505'
       }
-      if (recoverSources && (decision.action === 'process_audio' || decision.action === 'process_image')) {
-        const source = decision.action === 'process_audio' ? 'recordings' : 'photos'
-        const { data, error } = await supabase.from(source)
-          .select(source === 'recordings' ? 'transcript' : 'ai_description')
+      if (recoverSources && decision.action === 'process_audio') {
+        const { data, error } = await supabase.from('recordings')
+          .select('transcript')
           .eq('id', id).eq('company_id', companyId).eq('project_id', projectId).maybeSingle()
         if (error) throw error
-        const saved = data as { transcript?: string; ai_description?: string } | null
-        if (saved?.transcript?.trim() || saved?.ai_description?.trim()) {
+        if (data?.transcript?.trim()) {
           return { mediaResults: [{ msgId, ok: true }] }
         }
       }
@@ -291,11 +293,30 @@ export function makeWhatsAppAdapter({
         const caption = msg.image.caption?.trim()
         const cached = normalizedMedia?.messageId === msgId && normalizedMedia.kind === 'photo'
           ? normalizedMedia.text : undefined
-        const photoUnavailable = async (reason: string) => {
-          const evidence = cached || caption
+        const photoUnavailable = async (reason: string, useAnalysis = true) => {
+          const evidence = (useAnalysis && cached) || caption
           const usable = evidence ? await saveTranscript(evidence) : false
           return { mediaResults: [{ msgId, ok: false, usable, reason }] }
         }
+        const svc = requireServiceClient()
+        const scope = { id, companyId, projectId }
+        const pointInboxAtPhoto = async (storagePath: string) => {
+          const { error } = await svc.from('whatsapp_messages').update({ media_url: storagePath })
+            .eq('wa_message_id', msgId).eq('company_id', companyId)
+          if (error) console.warn('[WhatsApp] photo saved without an inbox attachment')
+        }
+        const saved = await findSavedWhatsAppPhoto(svc, scope)
+        if (saved) {
+          await pointInboxAtPhoto(saved.storage_path)
+          return { mediaResults: [saved.ai_description?.trim()
+            ? { msgId, ok: true }
+            : { msgId, ok: false, reason: 'photo_empty_analysis' }] }
+        }
+
+        const policy = await getJobPhotoPolicy(companyId, isAdmittedWhatsAppTrial(companyId)).catch(() => null)
+        if (!policy) return await photoUnavailable('photo_storage_failed', false)
+        if (!policy.allowed || policy.storageBytes === 0) return await photoUnavailable('photo_plan_required', false)
+
         let imageBuffer: Buffer
         try {
           imageBuffer = await downloadWhatsAppMedia(msg.image.id)
@@ -307,30 +328,17 @@ export function makeWhatsAppAdapter({
           return await photoUnavailable('photo_download_failed')
         }
 
-        // MIME/extension derivation shared with the intent-router path.
-        const { mimeType, ext } = deriveImageFormat(msg.image.mime_type)
-        const storagePath = `${companyId}/whatsapp/${projectId}-${msg.image.id}.${ext}`
-
+        let reservation: Awaited<ReturnType<typeof reserveWhatsAppPhoto>>
         try {
-          await getServerStorage().upload('photos', storagePath, imageBuffer, {
-            contentType: mimeType, upsert: true,
-          })
+          reservation = await reserveWhatsAppPhoto(svc, scope, imageBuffer, policy)
         } catch {
           return await photoUnavailable('photo_storage_failed')
         }
+        if (reservation.reason) return await photoUnavailable(reservation.reason)
 
-        const svc = requireServiceClient()
-        await svc
-          .from('whatsapp_messages')
-          .update({ media_url: storagePath })
-          .eq('wa_message_id', msgId)
-          .eq('company_id', companyId)
-
-        // Route vision through the shared WhatsApp media helper
-        // (lib/whatsapp/media.ts), which wraps the channel-neutral ingestion
-        // path (UNIFY-01). Same fallback-wrapped primitive underneath; storage
-        // upload + photos insert + mediaResults batch structure around it are
-        // unchanged.
+        // Vision still receives the source bytes and MIME type. Only the
+        // normalized private WebP is retained in object storage.
+        const { mimeType } = deriveImageFormat(msg.image.mime_type)
         const aiDescription = cached === undefined
           ? await analyzeImageBuffer(imageBuffer, mimeType, {
             companyId, projectId, attemptId: waAttemptId(msgId),
@@ -344,18 +352,28 @@ export function makeWhatsAppAdapter({
           id,
           project_id: projectId,
           company_id: companyId,
-          storage_path: storagePath,
+          storage_path: reservation.storagePath,
+          storage_bytes: reservation.bytes,
+          trial_capture: reservation.trial,
           ai_description: aiDescription || null,
           caption: msg.image.caption ?? null,
           sort_order: 0,
         }
-        const result = recoverSources
-          ? await svc.from('photos').upsert(photo, { onConflict: 'id' })
-          : await svc.from('photos').insert(photo)
-        if (result?.error && result.error.code !== '23505') {
+        const result = await svc.from('photos').insert(photo)
+        // A concurrent retry can finish the same reservation first. Confirm
+        // the scoped row before publishing its path or releasing that lease.
+        const persisted = result.error ? await findSavedWhatsAppPhoto(svc, scope) : photo
+        if (!persisted) {
+          // An ambiguous write can still commit. Leave the reservation and
+          // object for recovery or the orphan sweep instead of deleting them.
           return await photoUnavailable('photo_storage_failed')
         }
-        if (!aiDescription.trim()) {
+        if (persisted.storage_path === reservation.storagePath) {
+          await svc.from('job_photo_upload_reservations').delete()
+            .eq('photo_id', id).eq('company_id', companyId).eq('storage_path', reservation.storagePath)
+        }
+        await pointInboxAtPhoto(persisted.storage_path)
+        if (!persisted.ai_description?.trim()) {
           return await photoUnavailable('photo_empty_analysis')
         }
         return { mediaResults: [{ msgId, ok: true }] }
@@ -595,7 +613,7 @@ export function makeWhatsAppAdapter({
       // strings for generation_failed/no_usable_input are preserved verbatim there
       // (regression-gated). Falls back to the no-input copy when failure is unset.
       const body = failureReasonToChannelCopy(state.failure?.reason ?? 'no_usable_input')
-      const wamid = await sendBody(body)
+      const wamid = await sendBody(body, undefined, false)
       if (sendReply && !wamid) return {}
       await logOutboundMessage(requireServiceClient(), {
         companyId,

@@ -18,7 +18,10 @@ vi.mock('@/lib/actions/project', () => ({
   deleteProjectAction: vi.fn(),
   duplicateProjectAction: duplicate,
 }))
-vi.mock('@/components/billing/paywall-read-only', () => ({ usePaywallReadOnly: readOnly }))
+vi.mock('@/components/billing/billing-state-context', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/components/billing/billing-state-context')>(),
+  useManualEstimateAccess: () => !readOnly(),
+}))
 vi.mock('@/components/projects/project-cover-dialog', () => ({ ProjectCoverDialog: () => null }))
 
 beforeEach(() => {

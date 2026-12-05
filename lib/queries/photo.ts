@@ -5,6 +5,7 @@ export interface Photo {
   project_id: string
   company_id: string
   storage_path: string
+  trial_capture?: boolean
   /** Server-resolved URL for an archived signed copy. */
   url?: string
   signed_sha256?: string

@@ -83,6 +83,7 @@ function clearDraftProjectId(): void {
 }
 
 interface NewProjectWizardProps {
+  manualEstimates?: boolean
   /** Called after navigating to the project page so the dialog can close/reset. */
   onComplete?: () => void
   /** Edit mode: when set, the popup edits THIS existing project's estimate
@@ -97,6 +98,7 @@ interface NewProjectWizardProps {
 
 export function NewProjectWizard({
   onComplete,
+  manualEstimates = true,
   editProjectId,
   fresh = false,
   estimateLanguage,
@@ -114,6 +116,7 @@ export function NewProjectWizard({
   // below the estimate's entry gate): the popup shows why, with the way out,
   // instead of an endless loader behind a toast that disappears.
   const [blockedCode, setBlockedCode] = useState<BillingWallCode | null>(null)
+  const [startingManual, setStartingManual] = useState(false)
   const createdRef = useRef(false)
   const loadingRef = useRef(false)
   // Edit mode: the project's current estimate. When set the popup REFINES it
@@ -235,8 +238,19 @@ export function NewProjectWizard({
 
   // Returns false when no blank estimate was created, so the popup can drop its loader.
   async function handleStartBlank(): Promise<boolean> {
-    if (!project) return false
-    const result = await createBlankEstimate(project.id)
+    let manualProject = project
+    if (!manualProject) {
+      const draft = await resumeOrCreateDraftProjectAction(readDraftProjectId(), prelinkedClientId, 'manual')
+      if (!draft.data) {
+        if (!showBillingBlockToast((draft as { code?: unknown }).code, router, tApp)) {
+          toast.error(localizedNotice(tApp, pickUiError(draft.error, ['Client not found'], LOAD_ERRORS.project)))
+        }
+        return false
+      }
+      manualProject = draft.data
+      writeDraftProjectId(manualProject.id)
+    }
+    const result = await createBlankEstimate(manualProject.id)
     if ('error' in result || !result.data) {
       if (!showBillingBlockToast((result as { code?: unknown }).code, router, tApp)) {
         toast.error(localizedNotice(tApp, pickUiError((result as { error?: string }).error, [
@@ -248,9 +262,22 @@ export function NewProjectWizard({
       return false
     }
     clearDraftProjectId()
-    router.push(`/projects/${project.id}?tab=estimate&estimate=${result.data.estimateId}`)
+    router.push(`/projects/${manualProject.id}?tab=estimate&estimate=${result.data.estimateId}`)
     router.refresh()
     return true
+  }
+
+  async function handleBlockedManual() {
+    if (loadingRef.current) return
+    loadingRef.current = true
+    setStartingManual(true)
+    try {
+      if (await handleStartBlank()) return
+    } catch {
+      toast.error(localizedNotice(tApp, 'Failed to create estimate'))
+    }
+    loadingRef.current = false
+    setStartingManual(false)
   }
 
   if (blockedCode) {
@@ -268,13 +295,18 @@ export function NewProjectWizard({
           <p className="text-base font-semibold">{copy.title}</p>
           <p className="text-sm text-muted-foreground">{copy.description}</p>
         </div>
+        {!editProjectId && manualEstimates && (
+          <Button size="lg" disabled={startingManual} onClick={() => void handleBlockedManual()}>
+            {tApp(startingManual ? 'Opening a blank estimate...' : 'Start blank')}
+          </Button>
+        )}
         {blockedCode === 'out_of_credits' ? (
           <div className="w-full max-w-sm">
             <BuyCreditsInline onPurchased={handlePurchased} />
           </div>
         ) : (
           copy.cta && (
-            <Button size="lg" onClick={() => router.push(`${BILLING_SETTINGS_PATH}#choose-plan`)}>
+            <Button size="lg" variant={manualEstimates && !editProjectId ? 'outline' : 'default'} onClick={() => router.push(`${BILLING_SETTINGS_PATH}#choose-plan`)}>
               {copy.cta}
             </Button>
           )
@@ -289,6 +321,11 @@ export function NewProjectWizard({
         <p role="alert" className="text-sm text-muted-foreground">{tApp(LOAD_ERRORS[loadError])}</p>
         <div className="flex flex-wrap justify-center gap-2">
           {onComplete && <Button variant="outline" onClick={onComplete}>{tApp('Close')}</Button>}
+          {!editProjectId && manualEstimates && loadError === 'project' && (
+            <Button variant="outline" disabled={startingManual} onClick={() => void handleBlockedManual()}>
+              {tApp(startingManual ? 'Opening a blank estimate...' : 'Start blank')}
+            </Button>
+          )}
           <Button onClick={handleRetry}>{tApp(loadError === 'client' ? 'Continue without a client' : 'Retry')}</Button>
         </div>
       </div>
@@ -320,7 +357,7 @@ export function NewProjectWizard({
       // Edit mode keeps its existing behavior (no photo strip prefill).
       restorePhotos={!editProjectId}
       // Only offered in new-project mode — doesn't make sense when editing.
-      onStartBlank={!editProjectId ? handleStartBlank : undefined}
+      onStartBlank={!editProjectId && manualEstimates ? handleStartBlank : undefined}
       // Edit mode with an existing estimate: refine it instead of regenerating.
       refineEstimateId={editProjectId ? (currentEstimateId ?? undefined) : undefined}
       onRefineDone={onComplete}

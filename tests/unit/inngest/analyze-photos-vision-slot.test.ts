@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
+
 /**
  * Phase 4b/4c: the analyze-photos job and the `vision` model slot.
  *  - slot unset -> exactly today's ladder (undefined model everywhere);

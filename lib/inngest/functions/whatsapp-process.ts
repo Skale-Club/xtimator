@@ -26,6 +26,9 @@ import { isWhatsAppJobAuthorized } from '@/lib/whatsapp/job-authority'
 import { policyReplyText } from '@/lib/whatsapp/message-policy'
 import { resolveOwnerLanguage } from '@/lib/whatsapp/owner-language'
 import { isWhatsAppRolloutRecipientAllowed } from '@/lib/whatsapp/outbound-guard'
+import { admitWhatsAppReply, releaseUnusedWhatsAppReply, withWhatsAppReplyScope } from '@/lib/whatsapp/reply-billing'
+import { getEstimatedCredits } from '@/lib/billing/estimated-credits'
+import { replyWhatsAppAdmissionDenied } from '@/lib/whatsapp/handler'
 
 // Last-line-of-defense reply. Sent when the estimate graph (or anything around it)
 // throws so the owner is NEVER left with read+typing and total silence — the
@@ -95,6 +98,15 @@ export const whatsAppProcessJob = inngest.createFunction(
     if (!await isWhatsAppJobAuthorized(companyId, ownerPhone, data.senderUserId)) {
       return { skipped: true, reason: 'sender_revoked' as const }
     }
+    const admission = await step.run('admit-whatsapp-reply', async () => admitWhatsAppReply({
+      companyId, phone: ownerPhone, key: data.batchKey,
+    }, await getEstimatedCredits('estimate')))
+    if (admission.state !== 'accepted') {
+      await step.run('reply-admission-denied', () => replyWhatsAppAdmissionDenied(
+        companyId, ownerPhone, requireServiceClient(), admission.state,
+      ))
+      return { skipped: true, reason: admission.state }
+    }
     // HARD-07: capture a single server-trusted graph-entry timestamp OUTSIDE
     // step.run('orchestrate-estimate') so an Inngest retry of that step reuses the
     // same value — the replay-safety guarantee for the finalize TTL (mirrors
@@ -117,7 +129,7 @@ export const whatsAppProcessJob = inngest.createFunction(
     const result = await step.run('orchestrate-estimate', async () => {
       const { buildEstimateGraph } = await import('@/lib/whatsapp/estimate-graph')
       const graph = buildEstimateGraph()
-      const result = await graph.invoke({
+      const result = await withWhatsAppReplyScope(admission.scope, () => graph.invoke({
         companyId,
         projectId,
         channel: 'whatsapp',
@@ -133,7 +145,7 @@ export const whatsAppProcessJob = inngest.createFunction(
         attemptId,
         normalizedMedia: data.normalizedMedia,
         deferDelivery: true,
-      })
+      }))
 
       // OBS-03: flush Langfuse spans before step.run returns (Pitfall 3 — serverless suspension).
       // Telemetry failure cannot replay a committed generation.
@@ -158,7 +170,9 @@ export const whatsAppProcessJob = inngest.createFunction(
     await step.run('deliver-estimate-reply', async () => {
       if (!await isWhatsAppJobAuthorized(companyId, ownerPhone, data.senderUserId)) return
       const { buildEstimateGraph } = await import('@/lib/whatsapp/estimate-graph')
-      await buildEstimateGraph().deliver(result, { ownerPhone, senderUserId: data.senderUserId, attemptId })
+      await withWhatsAppReplyScope(admission.scope, () =>
+        buildEstimateGraph().deliver(result, { ownerPhone, senderUserId: data.senderUserId, attemptId }))
+      await releaseUnusedWhatsAppReply(admission.scope)
     })
     return result
   }
@@ -202,13 +216,22 @@ export const whatsAppIntentRouterJob = inngest.createFunction(
     if (!await isWhatsAppJobAuthorized(companyId, ownerPhone, data.senderUserId)) {
       return { skipped: true, reason: 'sender_revoked' as const }
     }
+    const admission = await step.run('admit-whatsapp-reply', async () => admitWhatsAppReply({
+      companyId, phone: ownerPhone, key: data.batchKey,
+    }, await getEstimatedCredits('chat')))
+    if (admission.state !== 'accepted') {
+      await step.run('reply-admission-denied', () => replyWhatsAppAdmissionDenied(
+        companyId, ownerPhone, requireServiceClient(), admission.state,
+      ))
+      return { skipped: true, reason: admission.state }
+    }
 
     // Refresh typing indicator before the (slower) classify work — best-effort.
     await step.run('refresh-typing', async () => {
       if (message?.id) await sendTypingIndicator(message.id, { phone: ownerPhone, companyId }).catch(() => undefined)
     })
 
-    return await step.run('route-intent', async () => {
+    return await step.run('route-intent', () => withWhatsAppReplyScope(admission.scope, async () => {
       const { classifyAndRoute } = await import('@/lib/whatsapp/intent-router')
       const { requireServiceClient } = await import('@/lib/supabase/service')
       await classifyAndRoute({
@@ -224,6 +247,6 @@ export const whatsAppIntentRouterJob = inngest.createFunction(
         supabase: requireServiceClient(),
       })
       return { routed: true }
-    })
+    }))
   }
 )

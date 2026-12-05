@@ -422,6 +422,15 @@
       "requiredForLaunch": true
     },
     {
+      "id": "PHOTOS-TRIAL",
+      "routes": ["/projects/[id]/photos-input", "/projects/[id]", "/estimate/[token]"],
+      "hypothesis": "An introductory-credit account can create its first AI estimate from two photos.",
+      "expectedEvidence": "A new trial draft receives two private WebP photos with actual optimized byte accounting and generates an anonymous version-one estimate through the worker.",
+      "titleToken": "[QA:PHOTOS-TRIAL]",
+      "requiredForExecution": true,
+      "requiredForLaunch": true
+    },
+    {
       "id": "ACADEMY-PROGRESS",
       "titleToken": "[QA:ACADEMY-PROGRESS]",
       "requiredForExecution": true,

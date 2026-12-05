@@ -10,14 +10,14 @@
  *     "try again" message and never a paywall, a CTA or a 402.
  */
 export type BillingWallCode = 'paywalled' | 'out_of_credits'
-export type BillingBlockCode = BillingWallCode | 'unavailable'
+export type BillingBlockCode = BillingWallCode | 'unavailable' | 'manual_estimates_disabled'
 
 export function isBillingWallCode(value: unknown): value is BillingWallCode {
   return value === 'paywalled' || value === 'out_of_credits'
 }
 
 export function isBillingBlockCode(value: unknown): value is BillingBlockCode {
-  return isBillingWallCode(value) || value === 'unavailable'
+  return isBillingWallCode(value) || value === 'unavailable' || value === 'manual_estimates_disabled'
 }
 
 /** Where the paywall / out-of-credits CTAs send the owner. */

@@ -236,6 +236,7 @@ export type NotificationChannelSendPayload =
       title?: string
       body?: string
       ownerLanguage?: 'en' | 'pt' | 'es'
+      creditNotice?: 'low' | 'exhausted'
     }
   | {
       channel: 'sms'

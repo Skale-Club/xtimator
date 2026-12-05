@@ -12,6 +12,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
+
 /**
  * Phase 168 (PHOTO-02/03) — analyze-photos full coverage + chunking +
  * skip-and-continue.

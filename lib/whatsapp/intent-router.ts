@@ -146,13 +146,15 @@ function extractAIText(messages: BaseMessage[]): string | null {
 
 async function sendOwnerReply(
   input: RouteInput,
-  body: string
+  body: string,
+  billable = true,
 ): Promise<void> {
   const wamid = await sendWhatsAppMessage(
     input.ownerPhone,
     { type: 'text', text: { body } },
-    { companyId: input.companyId, purpose: 'bot_reply', billable: true }
+    { companyId: input.companyId, purpose: 'bot_reply', billable }
   )
+  if (!wamid) return
   logOutboundMessage(input.supabase, {
     companyId: input.companyId,
     contactPhone: input.ownerPhone,
@@ -176,6 +178,7 @@ async function sendOwnerReplyChunks(
       { type: 'text', text: { body: chunk } },
       { companyId: input.companyId, purpose: 'bot_reply', billable: true }
     )
+    if (!wamid) return
     logOutboundMessage(input.supabase, {
       companyId: input.companyId,
       contactPhone: input.ownerPhone,
@@ -522,7 +525,7 @@ async function routeInbound(input: RouteInput, meter: WhatsAppCostMeter): Promis
   }
   const replyPolicy = async (key: PolicyReplyKey): Promise<void> => {
     const language = await resolveOwnerLanguage(supabase, companyId)
-    await sendOwnerReply(input, policyReplyText(key, language))
+    await sendOwnerReply(input, policyReplyText(key, language), false)
   }
   if (decision.action === 'reply_unsupported' && decision.reply) {
     await replyPolicy(decision.reply)
@@ -532,6 +535,10 @@ async function routeInbound(input: RouteInput, meter: WhatsAppCostMeter): Promis
   // 1. Normalize (audio→transcript, photo→analysis, text/location/contact/button→as-is). Never throws.
   const normalized: NormalizeResult = await normalizeMessage(message, companyId, supabase)
   if (!normalized.ok || !normalized.text) {
+    if (normalized.reason === 'photo_plan_required' || normalized.reason === 'unavailable') {
+      await replyPolicy(normalized.reason === 'photo_plan_required' ? 'photo_plan_required' : 'try_again')
+      return
+    }
     const kind = normalized.kind === 'audio' ? 'audio' : normalized.kind === 'photo' ? 'image' : null
     const key: PolicyReplyKey =
       normalized.reason === 'too_large' && kind

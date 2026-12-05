@@ -96,8 +96,9 @@ vi.mock('@/lib/capture/blob-store', () => ({
   isAvailable: () => false,
 }))
 vi.mock('@/lib/capture/refine-client', () => ({ requestRefine: boundary.requestRefine, REFINE_MAX_PHOTOS: 5 }))
-vi.mock('@/lib/utils/image-compressor', () => ({
-  isLikelyHeic: vi.fn(async () => false), compressImage: boundary.compressImage,
+vi.mock('@/lib/utils/image-compressor', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/utils/image-compressor')>(),
+  compressImage: boundary.compressImage,
 }))
 vi.mock('@/lib/estimate/poll-outcome', () => ({
   pollEstimateOutcome: boundary.pollEstimateOutcome,

@@ -14,6 +14,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({ authorizeTrialPhotoEstimate: async () => false }))
+
 /**
  * Phase 167-01 (BILL-04 / BILL-05) — retry short-circuit + provider
  * attribution + ai_cost_events dedup.
@@ -340,6 +342,7 @@ describe('Phase 3 (3.4): transcribe cost + debit run BEFORE the generate dispatc
     expect(ids).toEqual([
       // Memoized attemptId / t0 / 'started' event, so replays do not re-stamp them.
       'transcribe-start',
+      'authorize-trial-photo-estimate',
       'whisper-transcribe',
       'save-transcript',
       'record-credit-debit',

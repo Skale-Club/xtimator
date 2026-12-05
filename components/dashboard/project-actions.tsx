@@ -30,6 +30,7 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import type { ProjectClientMenuAction } from '@/components/projects/project-table'
 import { ProjectCoverDialog } from '@/components/projects/project-cover-dialog'
+import { useManualEstimateAccess } from '@/components/billing/billing-state-context'
 import { usePaywallReadOnly } from '@/components/billing/paywall-read-only'
 
 interface ProjectActionsProps {
@@ -43,7 +44,8 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
   const { t } = useTranslation()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [coverOpen, setCoverOpen] = useState(false)
-  const readOnly = usePaywallReadOnly()
+  const readOnly = !useManualEstimateAccess()
+  const coverReadOnly = usePaywallReadOnly()
   const [isDeleting, startDeleteTransition] = useTransition()
   function handleDelete() {
     startDeleteTransition(async () => {
@@ -71,7 +73,7 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {clientAction && (
+          {clientAction && !readOnly && (
             <>
               <DropdownMenuItem onSelect={clientAction.onSelect}>{clientAction.label}</DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -80,23 +82,26 @@ export function ProjectActions({ projectId, projectName, clientAction }: Project
           <DropdownMenuItem asChild>
             <Link href={`/projects/${projectId}`}>{t('View')}</Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href={`/projects/${projectId}`}>{t('Edit')}</Link>
-          </DropdownMenuItem>
           {!readOnly && (
+            <DropdownMenuItem asChild>
+              <Link href={`/projects/${projectId}`}>{t('Edit')}</Link>
+            </DropdownMenuItem>
+          )}
+          {!coverReadOnly && (
             <DropdownMenuItem onSelect={() => setCoverOpen(true)}>{t('Change thumbnail')}</DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setShowDeleteDialog(true)}
-          >
-            {t('Delete')}
-          </DropdownMenuItem>
+          {!readOnly && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setShowDeleteDialog(true)}>
+                {t('Delete')}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {!readOnly && (
+      {!coverReadOnly && (
         <ProjectCoverDialog
           open={coverOpen}
           onOpenChange={setCoverOpen}

@@ -5,6 +5,7 @@ import { getBillingConfig } from '@/lib/billing/billing-config'
 import { formatUsd } from '@/lib/billing/format-usd'
 import { getEstimatedCredits } from '@/lib/billing/estimated-credits'
 import type { EstimatedCreditOp } from '@/lib/billing/estimated-credit-ops'
+import { canUseManualEstimates } from '@/lib/billing/plan-features'
 
 /**
  * SEED-055 Phase D: adapters that turn the access-state gates into the
@@ -18,9 +19,11 @@ import type { EstimatedCreditOp } from '@/lib/billing/estimated-credit-ops'
  * gate and the display contexts (paywall banner, capture screen) stay open: a
  * billing-read hiccup must never lock a customer out of the app or its pages.
  */
-export type BillingDenied = {
+type CreditBlockCode = Exclude<BillingBlockCode, 'manual_estimates_disabled'>
+
+export type BillingDenied<Code extends BillingBlockCode = BillingBlockCode> = {
   error: string
-  code: BillingBlockCode
+  code: Code
   // Optional-undefined members keep this assignable into the data / conflict
   // discriminated unions the actions' callers already narrow on.
   data?: undefined
@@ -31,6 +34,7 @@ export const BILLING_BLOCK_MESSAGES: Record<BillingBlockCode, string> = {
   paywalled: 'Your free credits are used up. Subscribe to Xtimator Pro to keep working.',
   out_of_credits: "You're out of credits. Buy credits to create new estimates.",
   unavailable: "We couldn't check your account right now. Please try again.",
+  manual_estimates_disabled: 'Manual estimates are unavailable on your current plan.',
 }
 
 /**
@@ -46,7 +50,7 @@ export class BillingBlockedError extends Error {
   }
 }
 
-function denied(code: BillingBlockCode): BillingDenied {
+function denied<Code extends BillingBlockCode>(code: Code): BillingDenied<Code> {
   return { error: BILLING_BLOCK_MESSAGES[code], code }
 }
 
@@ -61,7 +65,7 @@ export async function billingCreateDenied(
   companyId: string | null | undefined,
   op: EstimatedCreditOp = 'estimate',
   opts?: { failOpen?: boolean }
-): Promise<BillingDenied | null> {
+): Promise<BillingDenied<CreditBlockCode> | null> {
   if (!companyId) return null
   try {
     const res = await assertCanCreate(companyId, await getEstimatedCredits(op))
@@ -82,9 +86,18 @@ export async function billingCreateDenied(
  * not freeze the customer's own data.
  */
 export async function billingEditDenied(
-  companyId: string | null | undefined
+  companyId: string | null | undefined,
+  scope?: 'manual'
 ): Promise<BillingDenied | null> {
   if (!companyId) return null
+  if (scope === 'manual') {
+    try {
+      return await canUseManualEstimates(companyId) ? null : denied('manual_estimates_disabled')
+    } catch (err) {
+      console.warn('[billing] manual access check failed:', err)
+      return denied('unavailable')
+    }
+  }
   try {
     const res = await assertCanEdit(companyId)
     return res.ok ? null : denied(res.code)
@@ -104,7 +117,7 @@ export async function billingEditDenied(
 export async function creditBlockState(
   companyId: string | null | undefined,
   op: EstimatedCreditOp = 'estimate'
-): Promise<BillingBlockCode> {
+): Promise<CreditBlockCode> {
   const d = await billingCreateDenied(companyId, op)
   return d?.code ?? 'paywalled'
 }

@@ -49,6 +49,9 @@ export type PolicyReplyKey =
   | 'photo_unreadable'
   // The credit balance could not be read: nothing was started, ask to resend.
   | 'try_again'
+  | 'plan_required'
+  | 'message_credits_required'
+  | 'photo_plan_required'
 
 export interface PolicyDecision {
   action: PolicyAction
@@ -212,6 +215,9 @@ const REPLY_COPY: Record<EstimateLanguage, Record<PolicyReplyKey, string>> = {
     audio_unreadable: 'Não consegui ouvir seu áudio. Me descreve o serviço por texto.',
     photo_unreadable: 'Não consegui ler sua foto. Me descreve o serviço por texto.',
     try_again: 'Não consegui verificar sua conta agora. Tente de novo em instantes.',
+    plan_required: 'Seu plano atual não inclui o assistente no WhatsApp. Veja os planos em https://xtimator.com/settings/billing.',
+    message_credits_required: 'Seu saldo disponível não cobre uma nova resposta no WhatsApp. Veja seus créditos em https://xtimator.com/settings/billing.',
+    photo_plan_required: 'Seu plano atual não inclui novas fotos de serviço. Você pode descrever o serviço por texto.',
   },
   en: {
     video_unsupported: "I can't process videos. Send me photos or a voice message of the job.",
@@ -222,6 +228,9 @@ const REPLY_COPY: Record<EstimateLanguage, Record<PolicyReplyKey, string>> = {
     audio_unreadable: "Sorry, I couldn't read your audio. Please describe the job in a text message.",
     photo_unreadable: "Sorry, I couldn't read your photo. Please describe the job in a text message.",
     try_again: "We couldn't check your account right now. Please try again in a moment.",
+    plan_required: 'Your current plan does not include the WhatsApp assistant. See plans at https://xtimator.com/settings/billing.',
+    message_credits_required: 'Your available balance cannot cover another WhatsApp reply. Check your credits at https://xtimator.com/settings/billing.',
+    photo_plan_required: 'Your current plan does not include new job photos. You can describe the job in a text message.',
   },
   es: {
     video_unsupported: 'No puedo procesar videos. Envíeme fotos o un audio del trabajo.',
@@ -232,6 +241,9 @@ const REPLY_COPY: Record<EstimateLanguage, Record<PolicyReplyKey, string>> = {
     audio_unreadable: 'No pude escuchar su audio. Descríbame el trabajo por texto.',
     photo_unreadable: 'No pude leer su foto. Descríbame el trabajo por texto.',
     try_again: 'No pude revisar su cuenta en este momento. Inténtelo de nuevo en unos instantes.',
+    plan_required: 'Tu plan actual no incluye el asistente de WhatsApp. Consulta los planes en https://xtimator.com/settings/billing.',
+    message_credits_required: 'Tu saldo disponible no cubre otra respuesta de WhatsApp. Consulta tus créditos en https://xtimator.com/settings/billing.',
+    photo_plan_required: 'Tu plan actual no incluye nuevas fotos del trabajo. Puedes describir el trabajo por texto.',
   },
 }
 

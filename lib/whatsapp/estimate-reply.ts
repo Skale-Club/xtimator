@@ -6,9 +6,9 @@ import { isExplicitWhatsAppSendRejection, sendWhatsAppMessage } from '@/lib/what
 /** Reserve before calling Meta. A worker interrupted after dispatch leaves a reviewable row. */
 export async function sendEstimateReply(
   svc: SupabaseClient,
-  input: { attemptId: string; companyId: string; projectId: string; ownerPhone: string; body: string; revisionEvidence?: string }
+  input: { attemptId: string; companyId: string; projectId: string; ownerPhone: string; body: string; revisionEvidence?: string; billable?: boolean }
 ): Promise<string | null> {
-  const { attemptId, companyId, projectId, ownerPhone, body } = input
+  const { attemptId, companyId, projectId, ownerPhone, body, billable = true } = input
   const bodyHash = createHash('sha256').update(JSON.stringify([body, input.revisionEvidence])).digest('hex')
   const { error: reserveError } = await svc.from('whatsapp_estimate_replies').insert({
     attempt_id: attemptId, company_id: companyId, project_id: projectId,
@@ -28,7 +28,7 @@ export async function sendEstimateReply(
   try {
     wamid = await sendWhatsAppMessage(
       ownerPhone, { type: 'text', text: { body } },
-      { companyId, purpose: 'bot_reply', billable: true }
+      { companyId, purpose: billable ? 'bot_reply' : 'ops', billable }
     )
   } catch (error) {
     if (isExplicitWhatsAppSendRejection(error)) {

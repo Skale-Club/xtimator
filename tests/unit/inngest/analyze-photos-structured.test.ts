@@ -11,6 +11,12 @@
  * the identical root cause.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { visionCostAttemptId } from '@/lib/inngest/functions/analyze-photos'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

@@ -37,12 +37,17 @@ vi.mock('@/lib/queries/estimate-photo', () => ({
 }))
 
 const fromImpl = vi.fn()
+const planAllowsPhotos = vi.fn()
+vi.mock('@/lib/billing/plan-features', () => ({
+  getJobPhotoPolicy: async () => ({ allowed: await planAllowsPhotos(), tier: 'pro' }),
+}))
 
 // Configurable per-test estimate row + signature rows.
 let estimateRow: Record<string, unknown> | null = null
 let signatureRows: Array<{ id: string }> = []
 let photoInsertCalled = false
 let photoDeleteCalled = false
+let trialPhoto = false
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn().mockResolvedValue({
@@ -76,6 +81,11 @@ function configureSupabase() {
           }),
         }),
       }
+    }
+    if (table === 'photos') {
+      const query = { eq: vi.fn(), maybeSingle: async () => ({ data: { trial_capture: trialPhoto } }) }
+      query.eq.mockReturnValue(query)
+      return { select: () => query }
     }
     if (table === 'estimate_photos') {
       return {
@@ -115,10 +125,28 @@ beforeEach(() => {
   vi.clearAllMocks()
   estimateRow = { project_id: 'proj_1', sent_at: null, client_response: null, is_current: true, updated_at: '2026-11-21T10:00:00.000Z' }
   signatureRows = []
+  trialPhoto = false
+  planAllowsPhotos.mockResolvedValue(true)
   configureSupabase()
 })
 
 describe('addPhotoToEstimate — lock guard', () => {
+  it('can attach a retained trial photo after the last credits were spent', async () => {
+    estimateRow = { ...estimateRow, ai_meta: { captureAttemptId: 'accepted-trial-attempt' } }
+    trialPhoto = true
+    planAllowsPhotos.mockResolvedValue(false)
+    const { addPhotoToEstimate } = await import('@/lib/actions/estimate-photo')
+    expect(await addPhotoToEstimate('est_1', 'photo_1')).toMatchObject({ data: true })
+    expect(photoInsertCalled).toBe(true)
+  })
+
+  it('still requires a plan for a new attachment to a manual estimate', async () => {
+    trialPhoto = true
+    planAllowsPhotos.mockResolvedValue(false)
+    const { addPhotoToEstimate } = await import('@/lib/actions/estimate-photo')
+    expect(await addPhotoToEstimate('est_1', 'photo_1')).toEqual({ error: 'New job photos require an eligible plan.' })
+    expect(photoInsertCalled).toBe(false)
+  })
   it('rejects on a declined (locked) estimate', async () => {
     estimateRow = { project_id: 'proj_1', sent_at: '2026-07-01T00:00:00.000Z', client_response: 'declined' }
     const { addPhotoToEstimate } = await import('@/lib/actions/estimate-photo')

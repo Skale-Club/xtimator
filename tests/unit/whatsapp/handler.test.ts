@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({
+  getWhatsAppPlan: vi.fn().mockResolvedValue({ allowed: true }),
+}))
+
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => null,
+  requireServiceClient: () => { throw new Error('Use the injected Supabase fixture') },
+}))
+
 // Billing v2: the credit gate now runs on every request — stub it permissive so
 // these tests stay focused on their own contract (the gate has its own tests).
 vi.mock('@/lib/billing/credit-ledger', () => ({
@@ -47,6 +56,7 @@ import { processInboundMessage } from '@/lib/whatsapp/handler'
 import { sendWhatsAppMessage } from '@/lib/whatsapp/client'
 import { processConfirmationReply } from '@/lib/whatsapp/confirm'
 import { getEntitlementsForTier } from '@/lib/entitlements-server'
+import { getWhatsAppPlan } from '@/lib/billing/plan-features'
 import type { WhatsAppMessage } from '@/lib/whatsapp/types'
 
 const mockSend = vi.mocked(sendWhatsAppMessage)
@@ -285,19 +295,8 @@ describe('processInboundMessage (handler.ts — dispatch-only after Plan 67-04)'
   })
 
   describe('WhatsApp entitlement gate', () => {
-    it('rejects free tier before any dispatch and sends upgrade message', async () => {
-      mockGetEntitlements.mockResolvedValue({
-        whatsappEnabled: false,
-        maxEstimatesPerMonth: 10,
-        maxEstimatesPerDay: 3,
-        maxPhotosPerEstimate: 3,
-        maxAudioMinutesPerEstimate: 2,
-        maxPriceResearchPerMonth: 50,
-        monthlyCreditGrant: 0,
-        pdfEnabled: true,
-        priceBookEnabled: false,
-        customDomainEnabled: false,
-      })
+    it('rejects a disabled plan before dispatch and sends an unbilled upgrade message', async () => {
+      vi.mocked(getWhatsAppPlan).mockResolvedValueOnce({ allowed: false, metered: false, messageCredits: 1, signupOnly: false, byok: false })
 
       const { client, projectInsertSpy } = makeSupabaseMock({ companyTier: 'free' })
       await processInboundMessage(AUDIO_MESSAGE, 'company-1', '15551234567', client)
@@ -312,7 +311,7 @@ describe('processInboundMessage (handler.ts — dispatch-only after Plan 67-04)'
             body: expect.stringContaining('/settings/billing'),
           }),
         }),
-        expect.objectContaining({ purpose: 'bot_reply', billable: true })
+        expect.objectContaining({ purpose: 'ops', billable: false })
       )
     })
   })

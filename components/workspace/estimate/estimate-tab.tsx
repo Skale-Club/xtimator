@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { toast } from 'sonner'
 import { createBlankEstimate } from '@/lib/actions/estimate'
+import { useManualEstimateAccess } from '@/components/billing/billing-state-context'
 import { showBillingBlockToast } from '@/lib/billing/block-toast'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { skippedPhotosLine } from '@/lib/estimate/photos/skipped-photos-line'
@@ -257,8 +258,9 @@ export function EstimateTab({
     (isAutoGenerating && !attemptOutcome && !attemptGaveUp) ||
     generationRunning ||
     attemptOutcome?.state === 'completed'
+  const manualEstimates = useManualEstimateAccess()
   useEffect(() => {
-    if (currentEstimate || waitingForGeneration || blankFiredRef.current) return
+    if (!manualEstimates || currentEstimate || waitingForGeneration || blankFiredRef.current) return
     blankFiredRef.current = true
     createBlankEstimate(projectId).then((result) => {
       if (result.error) {
@@ -271,7 +273,7 @@ export function EstimateTab({
       }
       router.refresh()
     })
-  }, [currentEstimate, waitingForGeneration, projectId, router, t])
+  }, [manualEstimates, currentEstimate, waitingForGeneration, projectId, router, t])
 
   useEffect(() => {
     const suggestion = popStoredClientSuggestion(projectId)
@@ -420,6 +422,10 @@ export function EstimateTab({
         />
       </>
     )
+  }
+
+  if (!manualEstimates) {
+    return <p className="p-6 text-sm text-muted-foreground">{t('Manual estimates are unavailable on your current plan.')}</p>
   }
 
   // No estimate yet — the lazy effect above is creating a blank one. Show a brief

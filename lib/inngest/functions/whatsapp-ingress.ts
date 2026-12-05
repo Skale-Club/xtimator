@@ -1,6 +1,7 @@
 import { inngest } from '@/lib/inngest/client'
 import { assertCompanyWritable } from '@/lib/demo/guard'
 import { maintainWhatsAppProviderReceipts } from '@/lib/billing/messaging-cost'
+import { maintainWhatsAppReplyCredits } from '@/lib/whatsapp/reply-billing'
 import {
   EVENT_WHATSAPP_WEBHOOK, EVENT_WHATSAPP_INGRESS_BATCH,
   processWhatsAppWebhook, processWhatsAppIngressBatch, recoverWhatsAppIngress,
@@ -31,5 +32,6 @@ export const whatsAppIngressRecoveryJob = inngest.createFunction({
   await Promise.all([
     step.run('recover-pending-ingress', recoverWhatsAppIngress),
     step.run('maintain-provider-receipts', maintainWhatsAppProviderReceipts),
+    step.run('maintain-whatsapp-reply-credits', maintainWhatsAppReplyCredits),
   ])
 })

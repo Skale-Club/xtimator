@@ -23,6 +23,8 @@ import { downloadWhatsAppMedia } from '@/lib/whatsapp/client'
 import { deriveAudioFormat, deriveImageFormat } from '@/lib/whatsapp/media'
 import { debitWhatsAppMedia, waAttemptId } from '@/lib/whatsapp/credits'
 import type { WhatsAppMessage } from '@/lib/whatsapp/types'
+import { getJobPhotoPolicy } from '@/lib/billing/plan-features'
+import { isAdmittedWhatsAppTrial } from '@/lib/whatsapp/reply-billing'
 import {
   MediaTooLargeError,
   classifyInboundMessage,
@@ -88,6 +90,9 @@ export async function normalizeMessage(
 
   // --- image --------------------------------------------------------------
   if (decision.action === 'process_image' && msg.image?.id) {
+    const policy = await getJobPhotoPolicy(companyId, isAdmittedWhatsAppTrial(companyId)).catch(() => null)
+    if (!policy) return { text: '', kind: 'photo', ok: false, reason: 'unavailable' }
+    if (!policy.allowed) return { text: '', kind: 'photo', ok: false, reason: 'photo_plan_required' }
     const { mimeType } = deriveImageFormat(msg.image.mime_type)
 
     let buf: Buffer

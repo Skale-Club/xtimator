@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({
+  getWhatsAppPlan: vi.fn().mockResolvedValue({ allowed: true }),
+}))
+
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => null,
+  requireServiceClient: () => { throw new Error('Use the injected Supabase fixture') },
+}))
+
 // Billing v2: the credit gate now runs on every request — stub it permissive so
 // these tests stay focused on their own contract (the gate has its own tests).
 vi.mock('@/lib/billing/credit-ledger', () => ({
@@ -58,6 +67,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
 import { processInboundMessages } from '@/lib/whatsapp/handler'
 import { generateEstimateForProject } from '@/lib/services/generate-estimate'
 import { getEntitlementsForTier } from '@/lib/entitlements-server'
+import { getWhatsAppPlan } from '@/lib/billing/plan-features'
 import { sendWhatsAppMessage, downloadWhatsAppMedia } from '@/lib/whatsapp/client'
 import { getIntegrationKey } from '@/lib/platform-config'
 import type { WhatsAppMessage } from '@/lib/whatsapp/types'
@@ -227,19 +237,8 @@ describe('INNGEST-07: lib/whatsapp/handler dispatch', () => {
     expect(event.data.messages).toHaveLength(2)
   })
 
-  it('entitlement gate still rejects free tier (no dispatch, sends rejection message)', async () => {
-    mockGetEntitlements.mockResolvedValue({
-      whatsappEnabled: false,
-      maxEstimatesPerMonth: 10,
-      maxEstimatesPerDay: 3,
-      maxPhotosPerEstimate: 3,
-      maxAudioMinutesPerEstimate: 2,
-      maxPriceResearchPerMonth: 50,
-      monthlyCreditGrant: 0,
-      pdfEnabled: true,
-      priceBookEnabled: false,
-      customDomainEnabled: false,
-    })
+  it('a disabled plan blocks batch dispatch and sends an unbilled upgrade message', async () => {
+    vi.mocked(getWhatsAppPlan).mockResolvedValueOnce({ allowed: false, metered: false, messageCredits: 1, signupOnly: false, byok: false })
     const { client } = makeSupabase({ companyTier: 'free' })
     await processInboundMessages([AUDIO_MSG], 'company-1', '15551234567', client)
 
@@ -252,7 +251,7 @@ describe('INNGEST-07: lib/whatsapp/handler dispatch', () => {
           body: expect.stringContaining('/settings/billing'),
         }),
       }),
-      expect.objectContaining({ purpose: 'bot_reply', billable: true })
+      expect.objectContaining({ purpose: 'ops', billable: false })
     )
   })
 

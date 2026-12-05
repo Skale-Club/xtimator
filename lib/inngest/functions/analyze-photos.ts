@@ -26,6 +26,7 @@ import type { PhotoExtraction } from '@/lib/ai/photo-extraction-schema'
 import type { Json } from '@/types/database.types'
 import { recordUsage } from '@/lib/quota'
 import { recordCreditDebit } from '@/lib/billing/credit-ledger'
+import { authorizeTrialPhotoEstimate } from '@/lib/billing/trial-photo-estimates'
 import { notify } from '@/lib/notifications/dispatch'
 import { buildNotificationCopy } from '@/lib/notifications/copy'
 import { recordPipelineEvent } from '@/lib/observability/pipeline-events'
@@ -275,7 +276,10 @@ export const analyzePhotosJob = inngest.createFunction(
     const denied = await assertCompanyWritable(companyId)
     if (denied) return { skipped: true, reason: 'demo_readonly' as const }
     // Phase 92 (EVENT-02/D-08): attempt lineage with server fallback.
-    const attemptId = data.attemptId ?? randomUUID()
+    const attemptId = data.attemptId ?? await step.run('photo-attempt-id', () => randomUUID())
+    if (data.autoGenerateEstimate && projectId) {
+      await step.run('authorize-trial-photo-estimate', () => authorizeTrialPhotoEstimate({ companyId, projectId, attemptId }))
+    }
     const inputType = data.inputType ?? 'photo'
     const t0 = Date.now()
 

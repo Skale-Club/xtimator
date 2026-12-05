@@ -8,6 +8,7 @@
  *   - INNGEST-06 (idempotent via event.data.requestId)
  */
 import { continueOrPauseForCredits, type StepLike } from '@/lib/inngest/credit-pause'
+import { authorizeTrialPhotoEstimate, releaseTrialPhotoEstimate } from '@/lib/billing/trial-photo-estimates'
 import { randomUUID } from 'node:crypto'
 import { inngest } from '@/lib/inngest/client'
 import { queueFirstEstimateConversion } from '@/lib/marketing/conversions/queue'
@@ -292,6 +293,9 @@ export const generateEstimateJob = inngest.createFunction(
       return { t0: Date.now(), ownerUserId: ownerId, attemptId: id }
     })
 
+    const trialAttempt = { companyId, projectId, attemptId }
+    const trialPhotoRun = await step.run('authorize-trial-photo-estimate', () => authorizeTrialPhotoEstimate(trialAttempt))
+
     // Safety net: photos only reach the estimate once they have an
     // ai_description. The photos-only capture path analyzes them in the
     // analyze-photos job, but audio + photos, text + photos and WhatsApp never
@@ -317,7 +321,7 @@ export const generateEstimateJob = inngest.createFunction(
       return count ?? 0
     })
     const pauseCtx = { companyId, projectId, attemptId, requestId, inputType, ownerUserId: ownerUserId ?? null }
-    if (pendingPhotos > 0) {
+    if (pendingPhotos > 0 && !trialPhotoRun) {
       const gate = await continueOrPauseForCredits(step as unknown as StepLike, { ...pauseCtx, next: 'analyze' })
       if (gate === 'expired') return { paused: true, expired: true }
     }
@@ -333,7 +337,7 @@ export const generateEstimateJob = inngest.createFunction(
     // The step result is memoized, so the number is stable across replays.
     const photosSkipped = Math.max(0, Number(photoAnalysis?.failed ?? 0) || 0)
 
-    {
+    if (!trialPhotoRun) {
       const gate = await continueOrPauseForCredits(step as unknown as StepLike, { ...pauseCtx, next: 'generate_estimate' })
       if (gate === 'expired') return { paused: true, expired: true }
     }
@@ -645,6 +649,9 @@ export const generateEstimateJob = inngest.createFunction(
       /* best-effort */
     }
 
+    if (trialPhotoRun) {
+      await step.run('release-trial-photo-estimate', () => releaseTrialPhotoEstimate(trialAttempt))
+    }
     return result
   }
 )

@@ -43,6 +43,10 @@ export const OWNER_ESTIMATE_UPDATE = 'owner_estimate_update'
 export const OWNER_BILLING_ALERT = 'owner_billing_alert'
 /** Generic re-open template: 1 variable (short summary). Fallback when a free-form owner message hits 131047. */
 export const OWNER_UPDATE = 'owner_update'
+export const CREDIT_BALANCE_TEMPLATE_NAMES = {
+  low: 'owner_credit_balance_low',
+  exhausted: 'owner_credit_balance_exhausted',
+} as const
 
 /** Event -> template name. Variables are always [title, body]. */
 export const EVENT_TEMPLATE_NAMES = {
@@ -165,7 +169,8 @@ export async function getApprovedTemplateForEvent(
       .in('language_code', wanted === 'en_US' ? [wanted] : [wanted, 'en_US'])
       .order('updated_at', { ascending: false })
     if (error) throw error
-    const approved = (data ?? []).filter(isApprovedNotificationTemplate)
+    const approved = (data ?? []).filter((row) => isApprovedNotificationTemplate(row) &&
+      !Object.values(CREDIT_BALANCE_TEMPLATE_NAMES).some((name) => name === row.template_name))
     const row = approved.find((variant) => variant.language_code === wanted)
       ?? approved.find((variant) => variant.language_code === 'en_US')
     if (row?.template_name) {

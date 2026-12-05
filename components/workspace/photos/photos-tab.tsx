@@ -15,24 +15,22 @@ import {
 import type { Photo } from '@/lib/queries/photo'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { useEstimateVersionSlot } from '@/components/workspace/estimate-version-context'
-import { usePaywallReadOnly } from '@/components/billing/paywall-read-only'
 
 interface PhotosTabProps {
   projectId: string
   companyId: string
   initialPhotos: Photo[]
+  uploadAllowed?: boolean
 }
 
 export function PhotosTab({
   projectId,
   companyId,
   initialPhotos,
+  uploadAllowed = true,
 }: PhotosTabProps) {
   const { t } = useTranslation()
   const { slot } = useEstimateVersionSlot()
-  // Paywalled: the server refuses uploads, deletes, reordering and attaching,
-  // so the photos are for viewing only (the lightbox still opens).
-  const readOnly = usePaywallReadOnly()
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState(0)
@@ -100,7 +98,9 @@ export function PhotosTab({
         : await addPhotoToEstimate(estimateId, photoId)
       if ('error' in result) {
         toast.error(
-          localizedNotice(t, wasAttached ? 'Failed to remove photo' : 'Failed to attach photo')
+          localizedNotice(t, result.error === 'New job photos require an eligible plan.'
+            ? 'New job photos require an eligible plan.'
+            : wasAttached ? 'Failed to remove photo' : 'Failed to attach photo')
         )
         setAttachedIds((prev) => {
           const next = new Set(prev)
@@ -114,9 +114,9 @@ export function PhotosTab({
 
   return (
     <div className="space-y-6 py-4">
-      {readOnly ? (
+      {!uploadAllowed ? (
         <p className="text-sm text-muted-foreground" data-testid="photos-read-only-note">
-          {t('Photos are read-only until you subscribe.')}
+          {t('New job photos require an eligible plan.')}
         </p>
       ) : (
         <PhotoDropZone
@@ -128,16 +128,14 @@ export function PhotosTab({
       )}
 
       {photos.length > 0 && (
-        <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
         <PhotoGrid
           photos={photos}
-          onReorder={readOnly ? () => {} : handleReorder}
+          onReorder={handleReorder}
           onDelete={handleDelete}
           onPhotoClick={handlePhotoClick}
           isAttached={(id) => attachedIds.has(id)}
           onToggleAttach={handleToggleAttach}
         />
-        </fieldset>
       )}
 
       <PhotoLightbox

@@ -90,6 +90,7 @@ export async function createMetaTemplate(
 
 export interface MetaTemplateStatusResult {
   status: string
+  category?: string
   qualityScore?: string
   rejectionReason: string | null
 }
@@ -174,13 +175,15 @@ export function extractRejectionReason(json: Record<string, unknown>): string | 
  */
 export async function getMetaTemplateStatus(
   templateId: string,
-  accessToken: string
+  accessToken: string,
+  options: { includeCategory?: boolean } = {},
 ): Promise<
   { ok: true; result: MetaTemplateStatusResult } | { ok: false; status: number; error: string }
 > {
   try {
+    const fields = options.includeCategory ? 'status,category' : 'status,quality_score,rejected_reason,rejection_reason'
     const res = await fetch(
-      `${GRAPH_BASE}/${templateId}?fields=status,quality_score,rejected_reason,rejection_reason`,
+      `${GRAPH_BASE}/${templateId}?fields=${fields}`,
       { headers: { Authorization: `Bearer ${accessToken}` } }
     )
     if (!res.ok) {
@@ -194,6 +197,7 @@ export async function getMetaTemplateStatus(
       ok: true,
       result: {
         status,
+        ...(typeof body.category === 'string' ? { category: body.category } : {}),
         qualityScore: qualityScoreField?.score,
         rejectionReason: extractRejectionReason(body),
       },

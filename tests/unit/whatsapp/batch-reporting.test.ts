@@ -66,6 +66,12 @@ const storageUpload = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/storage/server', () => ({
   getServerStorage: () => ({ upload: storageUpload }),
 }))
+vi.mock('@/lib/billing/plan-features', () => ({
+  getJobPhotoPolicy: async () => ({ allowed: true, storageBytes: 6_000_000 }),
+}))
+vi.mock('@/lib/whatsapp/job-photo-storage', () => ({
+  findSavedWhatsAppPhoto: async () => null,
+}))
 
 const revertVagueEstimate = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/whatsapp/ask-details', async (importOriginal) => {

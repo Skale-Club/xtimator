@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { readFileSync } from 'node:fs'
 import { notify } from '@/lib/notifications/dispatch'
 import { notifyOps } from '@/lib/observability/ops-alert'

@@ -62,7 +62,7 @@ describe('PaywallBanner', () => {
     expect(banner.getAttribute('data-state')).toBe('paywalled')
     expect(banner.textContent).toContain('Your free credits are used up')
     // Full sentence on wide screens, short price line on phones.
-    expect(banner.textContent).toContain('Subscribe to Xtimator Pro — $29/mo to keep creating estimates.')
+    expect(banner.textContent).toContain('Subscribe to Xtimator Pro — $29/mo to continue using AI.')
     expect(banner.textContent).toContain('Xtimator Pro — $29/mo')
     const link = screen.getByRole('link', { name: /Subscribe/ })
     expect(link.getAttribute('href')).toBe('/settings/billing#choose-plan')

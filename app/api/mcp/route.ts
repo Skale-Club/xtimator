@@ -70,9 +70,14 @@ function jsonError(
 export async function POST(req: Request): Promise<Response> {
   const verified = await verifyMcpRequest(req)
   if (!verified.ok) {
+    const description = verified.status === 403
+      ? 'MCP is unavailable on your current plan.'
+      : verified.status === 503
+        ? 'Plan access is temporarily unavailable. Please try again.'
+        : 'Bearer access token is missing or invalid'
     return jsonError(
       verified.status,
-      { error: verified.error, error_description: 'Bearer access token is missing or invalid' },
+      { error: verified.error, error_description: description },
       verified.headers,
     )
   }

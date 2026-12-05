@@ -44,6 +44,7 @@ import { buildNotificationCopy } from '@/lib/notifications/copy'
 import { recordPipelineEvent } from '@/lib/observability/pipeline-events'
 import { notifyOps } from '@/lib/observability/ops-alert'
 import { recordCreditDebit } from '@/lib/billing/credit-ledger'
+import { authorizeTrialPhotoEstimate } from '@/lib/billing/trial-photo-estimates'
 import { deriveAudioMinutes } from '@/lib/billing/whisper-cost'
 import { getEntitlementsForTier } from '@/lib/entitlements-server'
 import {
@@ -201,6 +202,14 @@ export const transcribeAudioJob = inngest.createFunction(
       })
       return { attemptId: id, t0: Date.now() }
     })
+
+    if (data.autoGenerateEstimate && ident.projectId && ident.companyId) {
+      const projectId = ident.projectId
+      const companyId = ident.companyId
+      await step.run('authorize-trial-photo-estimate', () =>
+        authorizeTrialPhotoEstimate({ companyId, projectId, attemptId })
+      )
+    }
 
     // Platform-wide speech-to-text model (super-admin selectable, DB-driven, no
     // redeploy). Falls back to whisper-1 when unset. Resolved once and threaded

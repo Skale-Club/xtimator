@@ -60,14 +60,14 @@ describe('settings layout while paywalled', () => {
   })
 })
 
-describe('PhotosTab while paywalled', () => {
+describe('PhotosTab without upload access', () => {
   it('replaces the drop zone with one muted line, no box and no Subscribe button', () => {
     render(
       <BillingStateProvider state="paywalled">
-        <PhotosTab projectId="p1" companyId="c1" initialPhotos={[]} />
+        <PhotosTab projectId="p1" companyId="c1" initialPhotos={[]} uploadAllowed={false} />
       </BillingStateProvider>
     )
-    expect(screen.getByTestId('photos-read-only-note').textContent).toBe('Photos are read-only until you subscribe.')
+    expect(screen.getByTestId('photos-read-only-note').textContent).toBe('New job photos require an eligible plan.')
     expect(screen.queryByTestId('paywall-read-only-notice')).toBeNull()
     expect(screen.queryByTestId('photo-drop-zone')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Subscribe' })).toBeNull()

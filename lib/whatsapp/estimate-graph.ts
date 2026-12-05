@@ -131,8 +131,8 @@ export function buildEstimateGraph() {
       const { ownerPhone, senderUserId, attemptId } = input
       const adapter = makeWhatsAppAdapter({
         companyId, supabase, ownerPhone, senderUserId,
-        sendReply: (body, revisionEvidence) => sendEstimateReply(supabase, {
-          attemptId, companyId, projectId, ownerPhone, body, revisionEvidence,
+        sendReply: (body, revisionEvidence, billable) => sendEstimateReply(supabase, {
+          attemptId, companyId, projectId, ownerPhone, body, revisionEvidence, billable,
         }),
       })
       await (result.failure ? adapter.onError(result) : adapter.finalize(result))

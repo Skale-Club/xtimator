@@ -194,6 +194,7 @@ describe('QA-01: WhatsApp never-throw / always-reply (frozen behavioral regressi
     expect(sendWhatsAppMessage).toHaveBeenCalledTimes(1)
     const [, payload] = sendWhatsAppMessage.mock.calls[0] as [string, { text: { body: string } }]
     expect(payload.text.body).toMatch(/problem generating your estimate/i)
+    expect(sendWhatsAppMessage.mock.calls[0]?.[2]).toEqual({ companyId: BASE.companyId, purpose: 'ops', billable: false })
     // sendConfirmation / askDetails must NOT have run.
     expect(sessionInsert).not.toHaveBeenCalled()
   })

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { CreditCard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { BuyCreditsInline } from '@/components/billing/buy-credits'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { BILLING_SETTINGS_PATH, type BillingWallCode } from '@/lib/billing/block-codes'
@@ -11,17 +11,16 @@ import { useIsTwa } from '@/components/pwa/twa-provider'
 import { TWA_OUT_OF_CREDITS_COPY } from '@/lib/pwa/twa-signal'
 
 /**
- * SEED-055 Phase D: full-screen block rendered by the (capture) layout in place
- * of the recording UI when the company is paywalled / out of credits. Capture is
- * pure creation, so there is nothing useful to show (and no "do it by hand"
- * escape hatch - nothing new can be created without credits).
+ * Full-screen credit notice for the AI capture routes.
  */
 export function CaptureBlocked({
   state,
   priceLabel,
+  manualEstimates = false,
 }: {
   state: BillingWallCode
   priceLabel: string
+  manualEstimates?: boolean
 }) {
   const { t } = useTranslation()
   const paywalled = state === 'paywalled'
@@ -42,6 +41,7 @@ export function CaptureBlocked({
           <h1 className="text-xl font-semibold">{t("You're out of credits")}</h1>
           <p className="text-sm text-muted-foreground">{t(TWA_OUT_OF_CREDITS_COPY)}</p>
         </div>
+        {manualEstimates && <ManualEstimateLink />}
         <Link href="/dashboard" className="text-sm text-muted-foreground underline underline-offset-2">
           {t('Back to dashboard')}
         </Link>
@@ -64,14 +64,15 @@ export function CaptureBlocked({
         </h1>
         <p className="text-sm text-muted-foreground">
           {paywalled
-            ? t('Subscribe to Xtimator Pro — {price}/mo to keep creating estimates.').replace(
+            ? t('Subscribe to Xtimator Pro — {price}/mo to continue using AI.').replace(
                 '{price}',
                 priceLabel
               )
-            : t('Buy credits to keep creating estimates.')}
+            : t('Buy credits to continue using AI.')}
         </p>
       </div>
       <div className="flex w-full max-w-sm flex-col items-center gap-2">
+        {manualEstimates && <ManualEstimateLink />}
         {paywalled ? (
           <Button asChild size="lg">
             <Link href={`${BILLING_SETTINGS_PATH}#choose-plan`}>{t('Subscribe')}</Link>
@@ -86,6 +87,16 @@ export function CaptureBlocked({
         </Link>
       </div>
     </div>
+  )
+}
+
+function ManualEstimateLink() {
+  const { id } = useParams<{ id: string }>()
+  const { t } = useTranslation()
+  return (
+    <Button asChild size="lg">
+      <Link href={`/projects/${encodeURIComponent(id)}?tab=estimate`}>{t('Edit manually')}</Link>
+    </Button>
   )
 }
 

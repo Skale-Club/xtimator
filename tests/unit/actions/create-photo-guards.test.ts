@@ -21,6 +21,7 @@ vi.mock('@/lib/queries/active-company', () => ({
 vi.mock('@/lib/demo/guard', () => ({
   assertWritable: vi.fn().mockResolvedValue(null),
 }))
+vi.mock('@/lib/billing/plan-features', () => ({ hasPlanCapability: async () => true }))
 
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),

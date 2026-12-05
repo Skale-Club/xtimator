@@ -27,6 +27,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
+
 vi.mock('@/lib/estimate/attempt-journal', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/estimate/attempt-journal')>(),
   writePersistedCaptureResult: vi.fn().mockResolvedValue(undefined),

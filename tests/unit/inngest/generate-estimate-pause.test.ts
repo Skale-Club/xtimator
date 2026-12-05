@@ -12,6 +12,12 @@ vi.mock('@/lib/estimate/attempt-journal', async (importOriginal) => ({
  */
 
 const continueOrPause = vi.fn()
+const authorizeTrial = vi.fn()
+const releaseTrial = vi.fn()
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: (...args: unknown[]) => authorizeTrial(...args),
+  releaseTrialPhotoEstimate: (...args: unknown[]) => releaseTrial(...args),
+}))
 vi.mock('@/lib/inngest/credit-pause', () => ({
   continueOrPauseForCredits: (...a: unknown[]) => continueOrPause(...a),
 }))
@@ -73,9 +79,20 @@ beforeEach(() => {
   vi.clearAllMocks()
   pendingCount = 0
   continueOrPause.mockResolvedValue('continue')
+  authorizeTrial.mockResolvedValue(false)
 })
 
 describe('generate-estimate job and the credit pause', () => {
+  it('finishes an admitted trial photo estimate even when analysis uses the last credits', async () => {
+    pendingCount = 2
+    authorizeTrial.mockResolvedValueOnce(true)
+    continueOrPause.mockResolvedValue('expired')
+    await job.handler({ event, step: step() })
+    expect(analyzePendingPhotos).toHaveBeenCalledOnce()
+    expect(mockGraphInvoke).toHaveBeenCalledOnce()
+    expect(continueOrPause).not.toHaveBeenCalled()
+    expect(releaseTrial).toHaveBeenCalledExactlyOnceWith({ companyId: 'co-1', projectId: 'p-1', attemptId: 'att-1' })
+  })
   it('with no pending photos it checks credits once, before generating', async () => {
     await job.handler({ event, step: step() })
     expect(continueOrPause).toHaveBeenCalledTimes(1)

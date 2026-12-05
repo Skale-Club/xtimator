@@ -70,7 +70,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { pickUiError } from '@/lib/i18n/ui-error-message'
 import { isReloadingForNewBuild, newerBuildIsLive, recoverFromStaleBuild, takeDraft, useHoldUpdateReload } from '@/lib/deploy/stale-build'
-import { useBillingState } from '@/components/billing/billing-state-context'
+import { useBillingState, useManualEstimateAccess } from '@/components/billing/billing-state-context'
 
 // ---------------------------------------------------------------------------
 // State → EstimateDocumentData converter
@@ -520,10 +520,8 @@ export function EstimateEditor({
   // the document/autosave/nav-guards gate on isContentReadOnly, but the gear
   // panel gets its own gate so presentation settings stay editable on a
   // locked current estimate before an online signature freezes them.
-  // A paywalled free account is read-only on the server (assertCanEdit): the
-  // editor says so up front instead of letting every save fail. The paywall
-  // banner above explains why. An out-of-credits Pro account may still edit.
-  const billingReadOnly = useBillingState() === 'paywalled'
+  const billingReadOnly = !useManualEstimateAccess()
+  const paymentsReadOnly = useBillingState() === 'paywalled'
   const isContentReadOnly = !isCurrent || locked || notCurrentByServer || billingReadOnly
   // Notices review stage 1: what still needs a look (rows, AI questions).
   const reviewQuestions = useMemo(
@@ -1604,7 +1602,7 @@ export function EstimateEditor({
           affordance below is gated on paymentsEnabled (no orphan when off). */}
       <IssuedInvoicesPanel invoices={issuedInvoices} />
 
-      {isCurrent && paymentsEnabled && !billingReadOnly && (
+      {isCurrent && paymentsEnabled && !paymentsReadOnly && (
         <div className="flex justify-end">
           <GenerateInvoiceDialog
             estimateId={estimate.id}

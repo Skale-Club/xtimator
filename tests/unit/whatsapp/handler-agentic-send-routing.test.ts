@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({
+  getWhatsAppPlan: vi.fn().mockResolvedValue({ allowed: true }),
+}))
+
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => null,
+  requireServiceClient: () => { throw new Error('Use the injected Supabase fixture') },
+}))
+
 // Billing v2: the credit gate now runs on every request — stub it permissive so
 // these tests stay focused on their own contract (the gate has its own tests).
 vi.mock('@/lib/billing/credit-ledger', () => ({

@@ -50,6 +50,7 @@ export type MessagingEventInput = {
   units?: number
   costUsd?: number | null
   status?: MessagingStatus
+  whatsappReplyHoldId?: string
 }
 
 /** Purposes that are platform costs and are never billed, whatever the caller passes. */
@@ -117,6 +118,7 @@ export async function recordMessagingEvent(input: MessagingEventInput): Promise<
       units: input.units ?? 1,
       cost_usd: input.costUsd ?? null,
       status: input.status ?? 'sent',
+      ...(input.whatsappReplyHoldId ? { whatsapp_reply_hold_id: input.whatsappReplyHoldId } : {}),
     })
     if (error) {
       // 23505 = this provider message was already recorded (retry): fine.

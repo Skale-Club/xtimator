@@ -75,6 +75,7 @@
     "firebase": "^12.19.0",
     "fontkit": "^2.0.4",
     "framer-motion": "^12.38.0",
+    "heic-to": "1.6.7",
     "inngest": "^4.4.0",
     "jose": "^6.2.15",
     "linebreak": "^1.1.0",

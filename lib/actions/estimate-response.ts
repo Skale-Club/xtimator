@@ -57,7 +57,7 @@ export async function recordClientResponse(
 
   const companyDenied = await assertCompanyWritable(companyId)
   if (companyDenied) return { success: false, error: companyDenied.error }
-  const billingDenied = await billingEditDenied(companyId)
+  const billingDenied = await billingEditDenied(companyId, 'manual')
   if (billingDenied) return { success: false, error: billingDenied.error }
 
   // Membership: the estimate must belong to the caller's active company

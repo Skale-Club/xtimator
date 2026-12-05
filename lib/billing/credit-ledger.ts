@@ -329,6 +329,7 @@ export async function notifyLowCreditBalance(params: {
   previousBalance: number
   newBalance: number
   thresholds: number[]
+  retryWhatsApp?: boolean
 }): Promise<void> {
   const { companyId, userId, previousBalance, newBalance, thresholds } = params
 
@@ -341,7 +342,7 @@ export async function notifyLowCreditBalance(params: {
       const ctx = { creditCta: await creditCtaFor(companyId) }
       const window = await creditAlertWindow(companyId)
       const copy = buildNotificationCopy('quota.exhausted', ctx)
-      void notify({
+      await notify({
         companyId,
         userId: userId ?? null,
         eventType: 'quota.exhausted',
@@ -352,6 +353,8 @@ export async function notifyLowCreditBalance(params: {
         channels: { inApp: true, email: true },
         metadata: { dedupe_key: `quota-exhausted-${companyId}-${window}` },
       })
+      const { queueWhatsAppCreditNotice } = await import('@/lib/whatsapp/credit-notices')
+      await queueWhatsAppCreditNotice(companyId, 'exhausted', newBalance, window)
       return
     }
 
@@ -369,7 +372,7 @@ export async function notifyLowCreditBalance(params: {
     const ctx = { creditCta: await creditCtaFor(companyId) }
     const window = await creditAlertWindow(companyId)
     const copy = buildNotificationCopy('quota.80pct', ctx)
-    void notify({
+    await notify({
       companyId,
       userId: userId ?? null,
       eventType: 'quota.80pct',
@@ -379,8 +382,11 @@ export async function notifyLowCreditBalance(params: {
       linkUrl: creditAlertLink(ctx.creditCta),
       metadata: { dedupe_key: `quota-80-${companyId}-${window}` },
     })
-  } catch {
-    /* best-effort — never throws (a notify failure must not break the debit). */
+    const { queueWhatsAppCreditNotice } = await import('@/lib/whatsapp/credit-notices')
+    await queueWhatsAppCreditNotice(companyId, 'low', newBalance, window)
+  } catch (error) {
+    if (params.retryWhatsApp) throw error
+    console.warn('[credits] Credit notice could not be queued')
   }
 }
 

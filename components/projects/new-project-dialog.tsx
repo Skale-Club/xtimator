@@ -132,7 +132,7 @@ export function NewXtimateFrame({
   )
 }
 
-function NewProjectDialogInner() {
+function NewProjectDialogInner({ manualEstimates }: { manualEstimates: boolean }) {
   const searchParams = useSearchParams()
   const { language: appLanguage } = useLanguage()
   const [estimateLanguage, setEstimateLanguage] = useState<EstimateLanguage>(
@@ -167,6 +167,7 @@ function NewProjectDialogInner() {
     >
       {isOpen && (
         <NewProjectWizard
+          manualEstimates={manualEstimates}
           onComplete={onClose}
           editProjectId={editProjectId}
           fresh={fresh}
@@ -183,10 +184,10 @@ function NewProjectDialogInner() {
  * by the `?modal=new-project` search param. Any page in the app can open it
  * by setting that param without navigating away from the current page.
  */
-export function NewProjectDialog() {
+export function NewProjectDialog({ manualEstimates = true }: { manualEstimates?: boolean }) {
   return (
     <Suspense>
-      <NewProjectDialogInner />
+      <NewProjectDialogInner manualEstimates={manualEstimates} />
     </Suspense>
   )
 }

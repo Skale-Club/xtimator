@@ -6,6 +6,9 @@ Find guides for [creating an estimate](./create-estimate), [sharing it with a cl
 
 ## December 4, 2026
 
+- Free accounts can [create and edit a manual estimate](./create-estimate#start-a-manual-estimate), copy the client link and download its PDF after introductory AI credits run out.
+- Add [job photos](./create-estimate#add-job-photos) during an AI trial estimate or with a paid plan that includes photo storage. Xtimator optimizes the files automatically. Photos selected for the document stay with the estimate after the trial.
+- The MCP connector is available on eligible paid plans from **Settings → Integrations → MCP**.
 - The estimate editor shows an acceptance status in the header once the client accepts. Open the estimate options for status details and [Client Activity](./share-estimate#follow-up).
 - Notifications for estimate activity open the version they refer to, so you can review the estimate the client actually saw.
 - A change order needs a title before you enable its share link. You can still share a change that affects the scope or schedule without adding a charge. Signed change orders keep the contract amounts recorded at approval in the editor, client link, and PDF. [Create and share a change order](./share-estimate#change-orders).

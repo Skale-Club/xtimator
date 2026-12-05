@@ -35,6 +35,13 @@ vi.mock('@/lib/ai/openrouter-client', () => ({
 vi.mock('@/lib/storage/server', () => ({
   getServerStorage: () => ({ upload: vi.fn().mockResolvedValue(undefined) }),
 }))
+vi.mock('@/lib/billing/plan-features', () => ({
+  getJobPhotoPolicy: async () => ({ allowed: true, storageBytes: 6_000_000 }),
+}))
+vi.mock('@/lib/whatsapp/job-photo-storage', () => ({
+  findSavedWhatsAppPhoto: async () => null,
+  reserveWhatsAppPhoto: async () => ({ storagePath: 'company-1/whatsapp/photo.webp', trial: false, bytes: 20 }),
+}))
 
 // getTranscriptionModel reads platform_integrations through .maybeSingle(), which the
 // chainable client below does not model; pin it so the audio path reaches Whisper.
@@ -76,7 +83,7 @@ function makeChainableClient() {
       insert: vi.fn().mockResolvedValue({ error: null }),
       update,
       select,
-      delete: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }),
+      delete: () => ({ eq: chainEq }),
     }
   })
   return { from, rpc: vi.fn().mockResolvedValue({ data: true, error: null }) } as never

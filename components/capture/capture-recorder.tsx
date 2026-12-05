@@ -36,7 +36,7 @@ import {
 } from '@/lib/capture/blob-store'
 import { getSupportedAudioMimeType, formatDuration } from '@/lib/utils/media-format'
 import { cn } from '@/lib/utils'
-import { compressImage, isLikelyHeic } from '@/lib/utils/image-compressor'
+import { compressImage, isImageUpload, JOB_PHOTO_UPLOAD_EDGE } from '@/lib/utils/image-compressor'
 import { Camera, Loader2, Mic, Plus, Sparkles, Pause, Play, Square, Trash2 } from 'lucide-react'
 import { LoadingDots } from '@/components/ui/loading-dots'
 import { WaveformVisualizer } from '@/components/workspace/audio/waveform-visualizer'
@@ -108,7 +108,7 @@ async function uploadProjectPhotoWithRetry(
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const result = await uploadProjectPhoto(projectId, formData, sortOrder, uploadId)
     if (!('error' in result)) return result
-    if ('code' in result && result.code === 'capture_canceled') return result
+    if (result.code === 'capture_canceled' || result.code === 'photo_plan_required' || result.code === 'photo_storage_limit') return result
     last = result
     if (attempt < attempts) await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (attempt - 1)))
   }
@@ -237,7 +237,7 @@ type PhotoItemStatus = 'uploading' | 'done' | 'error'
 interface PhotoItem {
   id: string                 // client-minted photoId (storage filename source pre-success)
   status: PhotoItemStatus
-  previewUrl: string         // object URL for instant thumbnail
+  previewUrl: string         // empty until the thumbnail is ready
   photo?: Photo              // present once status === 'done'
   uploadId?: string          // identifies a started capture upload, even before receipt
   blob?: Blob                // refine mode: the compressed image, sent with the refine request (never uploaded)
@@ -570,6 +570,7 @@ export function CaptureRecorder({
     setPhotoItems(photoItemsRef.current)
   }, [])
   const pendingPhotosRef = useRef(new Map<string, PendingPhoto>())
+  const photoCompressionRef = useRef<Promise<unknown>>(Promise.resolve())
   const photoRemovalKey = `xtimator:capture-photo-removals:${companyId}:${projectId}`
 
   // Mirror audioBlob/uploadedPhotos into refs so failAt's client-telemetry read
@@ -1152,7 +1153,7 @@ export function CaptureRecorder({
   const addPhotoFiles = useCallback(async (files: ArrayLike<File> | null | undefined) => {
     if (!files || files.length === 0) return
 
-    const images = Array.from(files).filter(f => f.type.startsWith('image/'))
+    const images = Array.from(files).filter(isImageUpload)
     if (images.length === 0) {
       if (photoInputRef.current) photoInputRef.current.value = ''
       return
@@ -1182,7 +1183,7 @@ export function CaptureRecorder({
 
     await Promise.all(accepted.map((file, index) => {
       const photoId = crypto.randomUUID()
-      const previewUrl = URL.createObjectURL(file)
+      let previewUrl = ''
       // Reserve a slot immediately, so even compression is visible and removable.
       updatePhotoItems((items) => [...items, { id: photoId, status: 'uploading', previewUrl }])
       const pending: PendingPhoto = { removed: false, work: Promise.resolve(undefined) }
@@ -1197,22 +1198,23 @@ export function CaptureRecorder({
         updatePhotoItems((items) => items.filter((item) => item.id !== photoId))
         toast.error(message)
       }
+      const compression = photoCompressionRef.current.then(() => {
+        if (pending.removed) return
+        return compressImage(file, refineModeRef.current ? 2000 : JOB_PHOTO_UPLOAD_EDGE)
+      })
+      // Decode one full-size image at a time on mobile while uploads can overlap.
+      photoCompressionRef.current = compression.catch(() => undefined)
       pending.work = (async () => {
-        let blob: Blob
+        let blob: Blob | undefined
         try {
-          if (await isLikelyHeic(file)) {
-            rejectImage(
-              localizedNotice(t, 'HEIC photos aren\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".')
-            )
-            return
-          }
-          if (pending.removed) return
-          blob = await compressImage(file, 2000, 0.85)
+          blob = await compression
         } catch {
           rejectImage(localizedNotice(t, 'Failed to process photo'))
           return
         }
-        if (pending.removed) return
+        if (!blob || pending.removed) return
+        previewUrl = URL.createObjectURL(blob)
+        flip({ previewUrl })
 
         // Refine attachments stay local until the preview request.
         if (refineModeRef.current) {
@@ -1225,7 +1227,15 @@ export function CaptureRecorder({
         flip({ uploadId: photoId })
         try {
           const result = await uploadProjectPhotoWithRetry(projectId, fd, sortBase + index, photoId)
-          if ('error' in result) throw new Error(result.error)
+          if ('error' in result) {
+            if (result.code === 'photo_plan_required' || result.code === 'photo_storage_limit') {
+              rejectImage(localizedNotice(t, result.code === 'photo_plan_required'
+                ? 'New job photos require an eligible plan.'
+                : 'Your photo storage limit has been reached.'))
+              return
+            }
+            throw new Error(result.error)
+          }
           const photo = result.data as Photo
           if (!pending.removed) {
             flip({ status: 'done', photo })
@@ -2803,8 +2813,10 @@ export function PhotoThumbnailGrid({
               singleRow ? 'h-16 w-16 rounded-[14px]' : 'h-14 w-14 rounded-md',
             )}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={item.previewUrl} alt="" className="h-full w-full object-cover" />
+            {item.previewUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={item.previewUrl} alt="" className="h-full w-full object-cover" />
+            )}
             {item.status === 'uploading' && (
               <div className="absolute inset-0 flex items-center justify-center bg-background/60">
                 <LoadingDots className="text-primary" dotClassName="h-2 w-2" />

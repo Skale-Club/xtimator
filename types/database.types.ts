@@ -2373,7 +2373,9 @@ export type Database = {
           position: Json | null
           project_id: string
           sort_order: number
+          storage_bytes: number | null
           storage_path: string
+          trial_capture: boolean
         }
         Insert: {
           ai_description?: string | null
@@ -2385,7 +2387,9 @@ export type Database = {
           position?: Json | null
           project_id: string
           sort_order?: number
+          storage_bytes?: number | null
           storage_path: string
+          trial_capture?: boolean
         }
         Update: {
           ai_description?: string | null
@@ -2397,7 +2401,9 @@ export type Database = {
           position?: Json | null
           project_id?: string
           sort_order?: number
+          storage_bytes?: number | null
           storage_path?: string
+          trial_capture?: boolean
         }
         Relationships: [
           {

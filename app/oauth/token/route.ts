@@ -13,6 +13,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { ACCESS_TOKEN_TTL_SECONDS, issueTokenPair, rotateRefreshToken } from '@/lib/oauth/tokens'
+import { hasPlanCapability } from '@/lib/billing/plan-features'
 import { consumeAuthorizationCode } from '@/lib/oauth/codes'
 import { findClientByClientId, isRegisteredRedirectUri } from '@/lib/oauth/clients'
 import type { OAuthErrorCode, OAuthErrorResponse } from '@/lib/oauth/types'
@@ -100,6 +101,9 @@ async function handleAuthorizationCodeGrant(body: URLSearchParams) {
   }
 
   const row = consume.row
+  if (!await hasPlanCapability(row.company_id, 'mcp').catch(() => false)) {
+    return errorResponse('invalid_grant', 'MCP access is unavailable for this company')
+  }
   const issued = await issueTokenPair({
     clientId: row.client_id,
     userId: row.user_id,
@@ -130,7 +134,9 @@ async function handleRefreshTokenGrant(body: URLSearchParams) {
   const client = await findClientByClientId(clientId)
   if (!client) return errorResponse('invalid_client', 'unknown client_id', 401)
 
-  const pair = await rotateRefreshToken(refreshToken, clientId)
+  const pair = await rotateRefreshToken(refreshToken, clientId, (companyId) =>
+    hasPlanCapability(companyId, 'mcp').catch(() => false),
+  )
   if (!pair) return errorResponse('invalid_grant', 'refresh_token is invalid or expired')
 
   return NextResponse.json(

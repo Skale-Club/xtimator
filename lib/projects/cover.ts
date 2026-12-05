@@ -49,14 +49,13 @@ function isCoverKey(companyId: string, key: string): boolean {
 
 /** Makes a thumb from raw image bytes and stores it. Returns the new key. */
 export async function storeCoverThumb(
-  supabase: SupabaseClient,
   companyId: string,
   projectId: string,
   input: Buffer,
 ): Promise<string> {
   const thumb = await makeCoverThumb(input)
   const key = coverKey(companyId, projectId)
-  await serverStorage(supabase).upload('photos', key, thumb, { contentType: 'image/webp', upsert: false })
+  await serverStorage(requireServiceClient()).upload('photos', key, thumb, { contentType: 'image/webp', upsert: false })
   return key
 }
 
@@ -68,7 +67,7 @@ export async function storeCoverThumbFromPhoto(
   photoStoragePath: string,
 ): Promise<string> {
   const blob = await serverStorage(supabase).download('photos', photoStoragePath)
-  return storeCoverThumb(supabase, companyId, projectId, Buffer.from(await blob.arrayBuffer()))
+  return storeCoverThumb(companyId, projectId, Buffer.from(await blob.arrayBuffer()))
 }
 
 /** Best effort: removes a stored thumb object. Never throws, never touches a non-cover key. */

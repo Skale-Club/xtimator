@@ -17,9 +17,11 @@ interface PhotosInputProps {
   project: ProjectDetail
   companyId: string
   projectId: string
+  photosAllowed?: boolean
+  trialPhotoLimit?: number
 }
 
-export function PhotosInput({ project, companyId, projectId }: PhotosInputProps) {
+export function PhotosInput({ project, companyId, projectId, photosAllowed = true, trialPhotoLimit }: PhotosInputProps) {
   const { t } = useTranslation()
   const router = useRouter()
   const [photos, setPhotos] = useState<Photo[]>([])
@@ -55,13 +57,16 @@ export function PhotosInput({ project, companyId, projectId }: PhotosInputProps)
       <main className="flex-1 flex flex-col px-4 py-6 gap-6 min-h-0 overflow-y-auto">
         {/* Photo upload section wrapped in glass card */}
         <Card variant="glass" className="flex-1 flex flex-col min-h-0 px-6 mx-auto w-full max-w-2xl">
-          <PhotoDropZone
-            projectId={projectId}
-            companyId={companyId}
-            currentCount={photos.length}
-            maxPhotos={20}
-            onPhotosUploaded={handlePhotosUploaded}
-          />
+          {photosAllowed ? (
+            <PhotoDropZone
+              projectId={projectId}
+              companyId={companyId}
+              currentCount={photos.length}
+              maxPhotos={trialPhotoLimit ?? 20}
+              useCaptureUpload={trialPhotoLimit !== undefined}
+              onPhotosUploaded={handlePhotosUploaded}
+            />
+          ) : <p className="py-4 text-sm text-muted-foreground">{t('New job photos require an eligible plan.')}</p>}
 
           {/* Photo thumbnails */}
           {photos.length > 0 && (

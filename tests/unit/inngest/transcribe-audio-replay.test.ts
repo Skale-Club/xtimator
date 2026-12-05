@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
+
 const mockRecordPipelineEvent = vi.fn().mockResolvedValue(undefined)
 const mockTranscribe = vi.fn().mockResolvedValue({ text: 'hello', servedBy: 'primary' })
 const mockDownload = vi.fn().mockResolvedValue(new Blob([new Uint8Array(1000)]))

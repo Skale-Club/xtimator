@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { assertWritable } from '@/lib/demo/guard'
-import { billingEditDenied } from '@/lib/billing/access-guard'
+import { getJobPhotoPolicy } from '@/lib/billing/plan-features'
 import { getAttachedPhotoIds } from '@/lib/queries/estimate-photo'
 import { isEstimateLocked } from '@/lib/estimate/lock'
 
@@ -46,13 +46,13 @@ async function assertPhotoMutationAllowed(
   supabase: Awaited<ReturnType<typeof createClient>>,
   estimateId: string,
   companyId: string
-): Promise<{ error: string } | { estimate: { project_id: string | null; updated_at: string | null } }> {
+): Promise<{ error: string } | { estimate: { project_id: string | null; updated_at: string | null; generated: boolean } }> {
   // company_id filter: the caller may only touch an estimate of their own
   // company (RLS already scopes the read; this keeps the guard explicit and
   // makes a foreign or missing id fail closed instead of passing as "unlocked").
   const { data: estimate } = await supabase
     .from('estimates')
-    .select('project_id, client_response, is_current, updated_at')
+    .select('project_id, client_response, is_current, updated_at, ai_meta')
     .eq('id', estimateId)
     .eq('company_id', companyId)
     .maybeSingle()
@@ -76,7 +76,7 @@ async function assertPhotoMutationAllowed(
   }
 
   const row = estimate as { project_id: string | null; updated_at?: string | null }
-  return { estimate: { project_id: row.project_id ?? null, updated_at: row.updated_at ?? null } }
+  return { estimate: { project_id: row.project_id ?? null, updated_at: row.updated_at ?? null, generated: estimate.ai_meta != null } }
 }
 
 /**
@@ -103,10 +103,6 @@ export async function addPhotoToEstimate(estimateId: string, photoId: string) {
   const ctx = await getAuthContext()
   if ('error' in ctx) return { error: ctx.error }
   const { supabase, company } = ctx
-  // SEED-055 Phase D: a paywalled company is read-only.
-  const billingDenied = await billingEditDenied(company.id)
-  if (billingDenied) return billingDenied
-
   const guard = await assertPhotoMutationAllowed(supabase, estimateId, company.id)
   if ('error' in guard) return { error: guard.error }
 
@@ -124,6 +120,21 @@ export async function addPhotoToEstimate(estimateId: string, photoId: string) {
     }
   }
 
+  const { data: photo } = await supabase.from('photos')
+    .select('trial_capture')
+    .eq('company_id', company.id)
+    .eq('project_id', guard.estimate.project_id)
+    .eq('id', photoId)
+    .maybeSingle()
+  if (!photo) return { error: 'Photo not found' }
+  // A trial upload remains eligible for its project's AI estimate when the
+  // successful generation uses up the signup allowance.
+  if (!(photo.trial_capture && guard.estimate.generated)) {
+    const policy = await getJobPhotoPolicy(company.id).catch(() => null)
+    if (!policy?.allowed || policy.tier === 'trial') {
+      return { error: 'New job photos require an eligible plan.' }
+    }
+  }
   const { count } = await supabase
     .from('estimate_photos')
     .select('*', { count: 'exact', head: true })
@@ -150,8 +161,6 @@ export async function removePhotoFromEstimate(estimateId: string, photoId: strin
   const ctx = await getAuthContext()
   if ('error' in ctx) return { error: ctx.error }
   const { supabase, company } = ctx
-  const billingDenied = await billingEditDenied(company.id)
-  if (billingDenied) return billingDenied
 
   const guard = await assertPhotoMutationAllowed(supabase, estimateId, company.id)
   if ('error' in guard) return { error: guard.error }

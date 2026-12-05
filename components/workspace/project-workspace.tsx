@@ -34,6 +34,7 @@ interface ProjectWorkspaceProps {
   stats: ProjectQuickStats
   recordings: Recording[]
   photos: Photo[]
+  galleryUploadAllowed?: boolean
   currentEstimate: EstimateWithSections | null
   allVersions: Estimate[]
   issuedInvoices: InvoiceRow[]
@@ -65,7 +66,7 @@ interface ProjectWorkspaceProps {
 }
 
 export function ProjectWorkspace({
-  project, activity, stats, recordings, photos,
+  project, activity, stats, recordings, photos, galleryUploadAllowed,
   currentEstimate, allVersions, issuedInvoices, paymentsEnabled, companyName, companySlug,
   ownerName, companyBrandColor, company, companyDefaults, estimateTemplate,
   estimateTemplateId, preparedBy, smsDeliveryEnabled = false,
@@ -180,7 +181,7 @@ export function ProjectWorkspace({
         </DialogHeader>
         {/* min-w-0: the photo grid / drop-zone buttons must not widen the sheet. */}
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
-          <PhotosTab projectId={project.id} companyId={project.company_id} initialPhotos={photos} />
+          <PhotosTab projectId={project.id} companyId={project.company_id} initialPhotos={photos} uploadAllowed={galleryUploadAllowed} />
         </div>
       </BottomSheetContent>
     </Dialog>

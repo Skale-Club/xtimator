@@ -30,7 +30,8 @@ import {
   markMessageAsRead,
   sendTypingIndicator,
 } from '@/lib/whatsapp/client'
-import { getEntitlementsForTier } from '@/lib/entitlements-server'
+import { getWhatsAppPlan } from '@/lib/billing/plan-features'
+import { hasWhatsAppReplyAdmission } from '@/lib/whatsapp/reply-billing'
 import { checkCredits } from '@/lib/billing/credit-ledger'
 import { getEstimatedCredits } from '@/lib/billing/estimated-credits'
 import { creditBlockState, billingCreateDenied } from '@/lib/billing/access-guard'
@@ -202,7 +203,7 @@ async function screenBatchByPolicy(
         const wamid = await sendWhatsAppMessage(
           ownerPhone,
           { type: 'text', text: { body } },
-          { companyId, purpose: 'bot_reply', billable: true }
+          { companyId, purpose: 'bot_reply', billable: false }
         )
         logOutboundMessage(supabase, {
           companyId,
@@ -260,8 +261,13 @@ async function replyIfAccountBlocked(
   ownerPhone: string,
   supabase: SupabaseClient
 ): Promise<boolean> {
+  if (hasWhatsAppReplyAdmission(companyId, ownerPhone)) return false
   const denied = await billingCreateDenied(companyId, 'chat')
-  if (!denied) return false
+  if (!denied) {
+    if ((await getWhatsAppPlan(companyId)).allowed) return false
+    await replyWhatsAppAdmissionDenied(companyId, ownerPhone, supabase, 'plan')
+    return true
+  }
   if (denied.code === 'unavailable') {
     await replyCreditCheckUnavailable(companyId, ownerPhone, supabase)
     return true
@@ -282,6 +288,19 @@ async function replyIfAccountBlocked(
     status: 'sent',
   }).catch(() => undefined)
   return true
+}
+
+export async function replyWhatsAppAdmissionDenied(
+  companyId: string, ownerPhone: string, supabase: SupabaseClient, reason: 'plan' | 'credits' | 'expired',
+) {
+  if (reason === 'expired') return
+  const body = policyReplyText(reason === 'plan' ? 'plan_required' : 'message_credits_required',
+    await resolveOwnerLanguage(supabase, companyId))
+  const wamid = await sendWhatsAppMessage(ownerPhone, { type: 'text', text: { body } },
+    { companyId, purpose: 'ops', billable: false })
+  if (wamid) await logOutboundMessage(supabase, {
+    companyId, contactPhone: ownerPhone, body, msgType: 'text', waMessageId: wamid, status: 'sent',
+  })
 }
 
 // -------------------------------------------------------------------------
@@ -624,39 +643,15 @@ export async function processInboundMessages(
   if (messages.length === 0) return
   const ownerPhone = `+${fromPhone}`
 
+  if (!hasWhatsAppReplyAdmission(companyId, ownerPhone) && !(await getWhatsAppPlan(companyId)).allowed) {
+    await replyWhatsAppAdmissionDenied(companyId, ownerPhone, supabase, 'plan')
+    return
+  }
+
   // Phase 4: per-type policy (drops stickers/reactions, answers video/documents/unknown once).
   const allInbound = messages
   messages = await screenBatchByPolicy(allInbound, supabase, companyId, ownerPhone)
   if (messages.length === 0) return
-
-  // QUOTA-05: Check WhatsApp entitlement BEFORE any project draft / dispatch.
-  // Free tier rejection happens here so we never create orphan drafts.
-  const { data: companyRow, error: companyError } = await supabase
-    .from('companies')
-    .select('tier')
-    .eq('id', companyId)
-    .single()
-  if (companyError || !companyRow) throw new Error('WhatsApp company entitlement lookup failed')
-  const tier = (companyRow as { tier: string } | null)?.tier ?? 'free'
-  const entitlements = await getEntitlementsForTier(tier)
-
-  if (!entitlements.whatsappEnabled) {
-    const body = 'WhatsApp channel is not available on your current plan. Upgrade at /settings/billing'
-    const wamid = await sendWhatsAppMessage(
-      ownerPhone,
-      { type: 'text', text: { body } },
-      { companyId, purpose: 'bot_reply', billable: true }
-    )
-    logOutboundMessage(supabase, {
-      companyId,
-      contactPhone: ownerPhone,
-      body,
-      msgType: 'text',
-      waMessageId: wamid,
-      status: 'sent',
-    }).catch(() => undefined)
-    return
-  }
 
   // Billing v2 credit gate — mirrors the web generate route: a spent balance
   // blocks the (expensive) WhatsApp estimate-creation pipeline BEFORE any draft
@@ -680,7 +675,7 @@ export async function processInboundMessages(
     const wamid = await sendWhatsAppMessage(
       ownerPhone,
       { type: 'text', text: { body } },
-      { companyId, purpose: 'bot_reply', billable: true }
+      { companyId, purpose: 'bot_reply', billable: false }
     )
     logOutboundMessage(supabase, {
       companyId,

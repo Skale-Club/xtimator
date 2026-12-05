@@ -10,6 +10,8 @@ Rules the bodies already follow: category UTILITY, no leading or trailing variab
 |---|---|---|
 | `owner_estimate_update` | estimate.viewed, accepted, declined, expired | `{{1}}` title, `{{2}}` detail |
 | `owner_billing_alert` | payment.received, quota.exhausted, trial.expiring_3d | `{{1}}` title, `{{2}}` detail |
+| `owner_credit_balance_low` | quota.80pct | `{{1}}` company name, `{{2}}` remaining credit count |
+| `owner_credit_balance_exhausted` | quota.exhausted | `{{1}}` company name, `{{2}}` remaining credit count |
 | `owner_update` | generic re-open; fallback when a free-form owner message gets 131047 or 131049 | `{{1}}` short summary |
 | `owner_welcome_start` | first proactive message after onboarding | No body variables. One quick-reply button |
 
@@ -46,6 +48,30 @@ Category: UTILITY. Why: a one-line status message about the owner's own work in 
 Example: `{{1}}` = `Estimate confirmation expired: send a new audio, text or photo to create a fresh estimate.`
 
 Note: `{{1}}` is followed by literal text, so the "cannot end with a variable" rule passes. The summary is capped at 200 characters (`summaryVariable` in `lib/notifications/whatsapp-registry.ts`).
+
+## Credit balance notices (drafts)
+
+Migration `20261204223500_whatsapp_credit_notice_template_drafts.sql` seeds one `draft` row for each name and locale. The rows bind the low-balance name to `quota.80pct` and the exhausted name to `quota.exhausted`; they do not become sendable until a matching template is approved and the notification runtime supplies these values in the declared order.
+
+Both templates are intended for Meta's **UTILITY** category. They have a body only: no header and no buttons. Both use exactly two body variables, with the company name first and the remaining credit count second. Counts are sent as strings (for example, `"150"` and `"0"`). The migration is idempotent by template name and locale and does not update existing rows, including approved rows.
+
+| Name | Locale | Body | Example values (`{{1}}`, `{{2}}`) |
+|---|---|---|---|
+| `owner_credit_balance_low` | `en_US` | `Xtimator credit balance for {{1}}: {{2}} credits remain.` | `Northstar Plumbing`, `150` |
+| `owner_credit_balance_low` | `pt_BR` | `Saldo de créditos da Xtimator para {{1}}: restam {{2}} créditos.` | `Hidráulica Estrela do Norte`, `150` |
+| `owner_credit_balance_low` | `es` | `Saldo de créditos de Xtimator para {{1}}: quedan {{2}} créditos.` | `Fontanería Estrella del Norte`, `150` |
+| `owner_credit_balance_exhausted` | `en_US` | `The Xtimator credit balance for {{1}} is exhausted. With {{2}} credits remaining, the WhatsApp assistant is paused.` | `Northstar Plumbing`, `0` |
+| `owner_credit_balance_exhausted` | `pt_BR` | `O saldo de créditos do Xtimator para {{1}} acabou. Com {{2}} créditos restantes, o assistente do WhatsApp está pausado.` | `Hidráulica Estrela do Norte`, `0` |
+| `owner_credit_balance_exhausted` | `es` | `Se agotó el saldo de créditos de Xtimator para {{1}}. Con {{2}} créditos restantes, el asistente de WhatsApp está en pausa.` | `Fontanería Estrella del Norte`, `0` |
+
+### Review and controlled pilot
+
+1. Apply the migration through the normal manual database migration process. Confirm all six rows appear as `draft`, with the intended event, locale, body, two ordered examples, and zero quick replies. Existing rows are left intact by the migration.
+2. An operator may use **Admin → Inbox → Settings → Templates** to inspect or edit the drafts. Submitting or importing templates contacts Meta; do not do either until the copy has been reviewed and the owner has authorized Meta submission. After authorization, submit each locale/name to Meta as UTILITY, body-only, and track the resulting pending/approved/rejected status in this panel or through the signed Meta status webhook. Record any rejection reason and revise/resubmit only after copy review.
+3. The credit-notice path supplies the company name and remaining credit count. The general notification dispatcher excludes these templates. Outside the reply window, delivery requires an approved Utility variant and rechecks its status and category with Meta. An unavailable or paused template leaves the in-app notice available.
+4. Once the variants are approved, use **Admin → Integrations → Billing → Plan access** to enable **Charge credits per delivered WhatsApp reply** for the authorized pilot. Keep the company/owner phone allowlist and verify the owner's WhatsApp consent. Test both balance notices, locale fallback, a delivered or read reply, a failed delivery, and duplicate receipts. Keep the rollout restricted until the owner reviews the evidence.
+
+The application release uses the quota and reply-billing migrations before the new app starts. Apply `20261204224000_require_server_photo_storage_uploads.sql` after that app is healthy so the previous version can still write photos during the rollout. The WhatsApp metering switch starts off and can be enabled separately.
 
 ## owner_welcome_start
 

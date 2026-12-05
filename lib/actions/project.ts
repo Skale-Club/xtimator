@@ -81,7 +81,7 @@ export async function createProjectAction(formData: ProjectFormValues) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingCreateDenied(ctx.company.id, 'estimate', { failOpen: true })
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
 
@@ -137,12 +137,15 @@ const REUSABLE_DRAFT_STATUSES = ['draft', 'recording', 'photos_added'] as const
 export async function resumeOrCreateDraftProjectAction(
   savedProjectId: string | null,
   clientId?: string,
+  mode: 'capture' | 'manual' = 'capture',
 ) {
   const ctx = await getAuthContext()
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingCreateDenied(ctx.company.id, 'estimate', { failOpen: true })
+  const billingDenied = mode === 'manual'
+    ? await billingEditDenied(ctx.company.id, 'manual')
+    : await billingCreateDenied(ctx.company.id, 'estimate', { failOpen: true })
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
 
@@ -161,6 +164,7 @@ export async function resumeOrCreateDraftProjectAction(
       existing.company_id === company.id &&
       !existing.deleted_at &&
       !existing.archived_at &&
+      (mode !== 'manual' || clientId === undefined || existing.client_id === clientId) &&
       (REUSABLE_DRAFT_STATUSES as readonly string[]).includes(existing.status)
     if (reusable) return { data: existing as ProjectDetail }
   }
@@ -233,7 +237,7 @@ export async function deleteProjectAction(projectId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase } = ctx
 
@@ -273,8 +277,7 @@ export async function duplicateProjectAction(projectId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  // Credits plan 2026-11-20: duplicating uses no AI - read-only (paywalled) only.
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
 
@@ -317,7 +320,7 @@ export async function createProjectWithClientAction(clientId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingCreateDenied(ctx.company.id, 'estimate', { failOpen: true })
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
 
@@ -358,7 +361,7 @@ export async function linkProjectToClient(projectId: string, clientId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
   const client = await getCompanyClientSummary(supabase, company.id, clientId)
@@ -383,7 +386,7 @@ export async function unlinkProjectFromClient(projectId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
 
@@ -414,7 +417,7 @@ export async function renameProjectAction(projectId: string, name: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase } = ctx
 
@@ -448,7 +451,7 @@ export async function archiveProjectAction(projectId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase } = ctx
 
@@ -473,7 +476,7 @@ export async function unarchiveProjectAction(projectId: string) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase } = ctx
 

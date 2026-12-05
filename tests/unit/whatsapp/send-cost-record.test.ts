@@ -8,7 +8,16 @@ import { makeFakeDb } from '../billing/messaging-fake-db'
  */
 
 const fetchMock = vi.fn()
+const beginReply = vi.fn()
+const reconcileReply = vi.fn()
+const rejectReply = vi.fn()
 vi.stubGlobal('fetch', fetchMock)
+
+vi.mock('@/lib/whatsapp/reply-billing', () => ({
+  beginWhatsAppReplySend: (...args: unknown[]) => beginReply(...args),
+  reconcileWhatsAppReply: (...args: unknown[]) => reconcileReply(...args),
+  rejectWhatsAppReplySend: (...args: unknown[]) => rejectReply(...args),
+}))
 
 let db = makeFakeDb()
 let serviceClient: () => unknown = () => db.client
@@ -32,6 +41,9 @@ function metaOk(id: string | null) {
 
 beforeEach(() => {
   fetchMock.mockReset()
+  beginReply.mockReset().mockResolvedValue({ state: 'legacy' })
+  reconcileReply.mockReset().mockResolvedValue(undefined)
+  rejectReply.mockReset().mockResolvedValue(undefined)
   db = makeFakeDb()
   serviceClient = () => db.client
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -43,6 +55,26 @@ afterEach(() => {
 })
 
 describe('sendWhatsAppMessage cost recording', () => {
+  it('makes no Meta request for an unavailable hold or a previously accepted send', async () => {
+    const meta = { companyId: 'co-1', purpose: 'bot_reply' } as const
+    beginReply.mockResolvedValueOnce({ state: 'blocked', wamid: null })
+    await expect(sendWhatsAppMessage('+15551234567', {}, meta)).resolves.toBeNull()
+    beginReply.mockResolvedValueOnce({ state: 'blocked', wamid: 'wamid.known' })
+    await expect(sendWhatsAppMessage('+15551234567', {}, meta)).resolves.toBe('wamid.known')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sends the hold correlation to Meta and keeps the provider cost linked to it', async () => {
+    const id = '00000000-0000-5000-a000-000000000001'
+    beginReply.mockResolvedValueOnce({ state: 'send', id })
+    fetchMock.mockResolvedValueOnce(metaOk('wamid.metered'))
+    await expect(sendWhatsAppMessage('+15551234567', {}, { companyId: 'co-1', purpose: 'bot_reply' }))
+      .resolves.toBe('wamid.metered')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ biz_opaque_callback_data: `xtimator-reply:${id}` })
+    expect(reconcileReply).toHaveBeenCalledWith('wamid.metered', id, '+15551234567')
+    expect(db.tables.messaging_cost_events[0]).toMatchObject({ whatsapp_reply_hold_id: id })
+  })
+
   it('returns the wamid and records the row with purpose, billable, company and market', async () => {
     fetchMock.mockResolvedValueOnce(metaOk('wamid.HBg1'))
     const wamid = await sendWhatsAppMessage(

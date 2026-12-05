@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { buildUserContent } from '@/lib/ai/prompt-builder'
 import type { EstimateInput } from '@/lib/ai/types'
 

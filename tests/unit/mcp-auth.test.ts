@@ -12,6 +12,8 @@ vi.mock('@/lib/oauth/issuer', () => ({
 }))
 
 const resolveAccessTokenMock = vi.fn()
+const hasPlanCapability = vi.fn()
+vi.mock('@/lib/billing/plan-features', () => ({ hasPlanCapability: (...args: unknown[]) => hasPlanCapability(...args) }))
 vi.mock('@/lib/oauth/tokens', () => ({
   resolveAccessToken: (...args: unknown[]) => resolveAccessTokenMock(...args),
 }))
@@ -29,6 +31,7 @@ function makeRequest(headers: Record<string, string> = {}): Request {
 describe('verifyMcpRequest', () => {
   beforeEach(() => {
     resolveAccessTokenMock.mockReset()
+    hasPlanCapability.mockReset().mockResolvedValue(true)
   })
 
   it('rejects with 401 + WWW-Authenticate when Authorization header is missing', async () => {
@@ -67,6 +70,16 @@ describe('verifyMcpRequest', () => {
     expect(result.status).toBe(401)
     expect(result.error).toBe('invalid_token')
     expect(resolveAccessTokenMock).toHaveBeenCalledWith('abc123def456')
+  })
+
+  it('rechecks current plan access for an already issued token', async () => {
+    resolveAccessTokenMock.mockResolvedValue({ company_id: 'company-1', scope: ['mcp:read'] })
+    expect((await verifyMcpRequest(makeRequest({ Authorization: 'Bearer token' }))).ok).toBe(true)
+    hasPlanCapability.mockResolvedValue(false)
+    expect(await verifyMcpRequest(makeRequest({ Authorization: 'Bearer token' }))).toEqual({
+      ok: false, status: 403, error: 'mcp_plan_required',
+    })
+    expect(hasPlanCapability).toHaveBeenCalledWith('company-1', 'mcp')
   })
 
   it('returns ok + auth context when the Bearer token resolves', async () => {

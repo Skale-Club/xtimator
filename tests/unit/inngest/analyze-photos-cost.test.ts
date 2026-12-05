@@ -11,6 +11,12 @@
  * the identical root cause.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('@/lib/billing/trial-photo-estimates', () => ({
+  authorizeTrialPhotoEstimate: vi.fn().mockResolvedValue(false),
+  releaseTrialPhotoEstimate: vi.fn().mockResolvedValue(undefined),
+}))
+
 import { visionCostAttemptId } from '@/lib/inngest/functions/analyze-photos'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

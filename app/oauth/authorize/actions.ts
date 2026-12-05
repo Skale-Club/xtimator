@@ -1,5 +1,7 @@
 'use server'
 
+import { hasPlanCapability } from '@/lib/billing/plan-features'
+
 // Phase 86: server action that issues the authorization code (or denies) and redirects
 // back to the OAuth client (Claude). Invoked by the consent UI form submission.
 
@@ -99,6 +101,15 @@ export async function handleAuthorize(formData: FormData): Promise<void> {
   }
 
   const scopes = parseScope(fields.scope)
+
+  const mcpAllowed = await hasPlanCapability(companyId, 'mcp').catch(() => false)
+  if (!mcpAllowed) {
+    redirect(appendQuery(fields.redirect_uri, {
+      error: 'access_denied',
+      error_description: 'MCP access is unavailable for this company.',
+      ...(fields.state ? { state: fields.state } : {}),
+    }))
+  }
 
   const { code } = await issueAuthorizationCode({
     clientId: fields.client_id,

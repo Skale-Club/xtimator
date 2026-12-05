@@ -117,6 +117,7 @@ export type WhatsAppStatusEntry = {
   status: string
   timestamp?: string
   recipient_id?: string
+  biz_opaque_callback_data?: string
   pricing?: {
     billable?: boolean
     pricing_model?: string
@@ -181,6 +182,16 @@ export async function applyWhatsAppStatus(entry: WhatsAppStatusEntry, options: {
       p_error_message: entry.status === 'failed' && typeof title === 'string' ? title.slice(0, 160) : null,
     })
     if (error) throw new Error('WhatsApp status database operation failed')
+    const marker = typeof entry.biz_opaque_callback_data === 'string'
+      ? /^xtimator-reply:([0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12})$/.exec(entry.biz_opaque_callback_data)
+      : null
+    if (marker) {
+      const phone = typeof entry.recipient_id === 'string' && /^[1-9]\d{6,14}$/.test(entry.recipient_id)
+        ? `+${entry.recipient_id}`
+        : undefined
+      const { reconcileWhatsAppReply } = await import('@/lib/whatsapp/reply-billing')
+      await reconcileWhatsAppReply(entry.id, marker[1], phone)
+    }
   } catch (error) {
     if (options.strict) throw error
     console.warn('[messaging-cost] WhatsApp status could not be recorded')

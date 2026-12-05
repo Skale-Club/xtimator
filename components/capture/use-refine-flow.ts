@@ -114,7 +114,11 @@ export function useRefineFlow({ estimateId, projectId, onDone, onApplied }: Opti
             setPhase('idle')
             return
           }
-          toast.error(localizedNotice(t, pickUiError(result.error, ['Network error. Check your connection and try again.', 'Not enough credits'], 'Could not refine the estimate')))
+          toast.error(localizedNotice(t, pickUiError(result.error, [
+            'Network error. Check your connection and try again.',
+            'Not enough credits',
+            'New job photos require an eligible plan.',
+          ], 'Could not refine the estimate')))
           setPhase('idle')
           return
         }

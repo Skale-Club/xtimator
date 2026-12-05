@@ -146,7 +146,7 @@ export async function uploadProjectCover(projectId: string, formData: FormData) 
   // into `photos`, so no AI job can ever read it.
   let key: string
   try {
-    key = await storeCoverThumb(supabase, company.id, projectId, Buffer.from(await file.arrayBuffer()))
+    key = await storeCoverThumb(company.id, projectId, Buffer.from(await file.arrayBuffer()))
   } catch {
     return { error: 'This image could not be read. Choose another one.' }
   }

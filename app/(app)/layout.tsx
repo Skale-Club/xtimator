@@ -16,6 +16,7 @@ import { MobileHeader } from '@/components/app-shell/mobile-header'
 import { PaywallBanner } from '@/components/billing/paywall-banner'
 import { BillingStateProvider } from '@/components/billing/billing-state-context'
 import { getPaywallContext } from '@/lib/billing/access-guard'
+import { canUseManualEstimates } from '@/lib/billing/plan-features'
 import { getSaasSalesAvailability } from '@/lib/billing/saas-sales'
 import { DemoBanner } from '@/components/demo/demo-banner'
 import { isDemoCompany } from '@/lib/demo/config'
@@ -189,7 +190,7 @@ export default async function AppShellLayout({
   const isDemo = isDemoCompany(activeCompanyId)
 
   const supabase = await createClient()
-  const [branding, adminRow, billingRow, memberships, { data: userData }, grantedThisCycle, paywall, academyAvailable, sales] =
+  const [branding, adminRow, billingRow, memberships, { data: userData }, grantedThisCycle, paywall, academyAvailable, sales, manualEstimates] =
     await Promise.all([
       brandingPromise, // already in flight
       requireServiceClient()
@@ -222,6 +223,7 @@ export default async function AppShellLayout({
       // app (cached ~5 min, never throws, always false for the demo).
       academyEntryPointVisible(isDemo),
       isTwa || isDemo ? null : getSaasSalesAvailability(activeCompanyId),
+      isDemo ? false : canUseManualEstimates(activeCompanyId).catch(() => false),
     ])
   const isAdmin = !!adminRow.data
 
@@ -284,7 +286,7 @@ export default async function AppShellLayout({
               />
             )}
             <main data-shell="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto pb-[calc(5rem_+_env(safe-area-inset-bottom,_0px))] md:pb-6">
-              <BillingStateProvider state={paywall.state}>{children}</BillingStateProvider>
+              <BillingStateProvider state={paywall.state} manualEstimates={manualEstimates}>{children}</BillingStateProvider>
             </main>
           </div>
           <BottomNav isDemo={isDemo} />
@@ -295,7 +297,7 @@ export default async function AppShellLayout({
               always true. The prop goes away together with chat-upgrade-prompt.tsx
               once chat-bubble.tsx is free to edit. */}
           {!isDemo && <ChatBubble chatEnabled={true} logoUrl={branding.logoUrl} />}
-          <NewProjectDialog />
+          <NewProjectDialog manualEstimates={manualEstimates} />
           <EstimateCreationPopup />
           <BackgroundGenerationWatcher />
           <UpgradeModal canPurchase={sales?.canPurchase} />

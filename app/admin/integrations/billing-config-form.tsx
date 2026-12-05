@@ -625,16 +625,6 @@ export function BillingConfigForm({ current }: Props) {
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
-                    checked={tiers[tier].whatsappEnabled}
-                    onChange={(e) => updateTier(tier, 'whatsappEnabled', e.target.checked)}
-                    disabled={isPending}
-                    className="h-4 w-4 accent-primary"
-                  />
-                  {t('WhatsApp')}
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
                     checked={tiers[tier].pdfEnabled}
                     onChange={(e) => updateTier(tier, 'pdfEnabled', e.target.checked)}
                     disabled={isPending}

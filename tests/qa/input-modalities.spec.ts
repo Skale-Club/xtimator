@@ -6,8 +6,8 @@ type Tenant = ReturnType<typeof createQaFixture>
 const DESCRIPTION = 'Install 20 linear feet of cedar fence, including two posts and cleanup. Labor is 400 dollars and materials are 600 dollars.'
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 
-async function withTenant(page: Page, baseURL: string, work: (fixture: Tenant) => Promise<void>) {
-  const fixture = createQaFixture(baseURL, { captureStorage: true })
+async function withTenant(page: Page, baseURL: string, work: (fixture: Tenant) => Promise<void>, photoPlan?: 'pro' | 'trial') {
+  const fixture = createQaFixture(baseURL, { captureStorage: true, photoPlan })
   try {
     await fixture.seed()
     await page.context().addCookies(fixture.cookies())
@@ -17,7 +17,7 @@ async function withTenant(page: Page, baseURL: string, work: (fixture: Tenant) =
   }
 }
 
-async function expectGenerated(page: Page, fixture: Tenant, response: Response, inputType: 'manual_text' | 'photo', info: TestInfo) {
+async function expectGenerated(page: Page, fixture: Tenant, response: Response, inputType: 'manual_text' | 'photo', info: TestInfo, version = 2) {
   expect(response.status()).toBe(202)
   const dispatch = response.request().postDataJSON()
   expect(dispatch).toMatchObject({ projectId: fixture.projectId, inputType, attemptId: expect.stringMatching(UUID) })
@@ -50,10 +50,12 @@ async function expectGenerated(page: Page, fixture: Tenant, response: Response, 
   }
   if (!evidence) throw new Error('The generated estimate has no persisted completion evidence')
   const editorEstimateId = new URL(page.url()).searchParams.get('estimate')
-  expect(evidence.estimates).toHaveLength(2)
-  expect(evidence.estimates).toContainEqual(expect.objectContaining({ id: fixture.estimateId, version: 1, is_current: false }))
+  expect(evidence.estimates).toHaveLength(version)
+  if (version > 1) {
+    expect(evidence.estimates).toContainEqual(expect.objectContaining({ id: fixture.estimateId, version: 1, is_current: false }))
+  }
   const current = evidence.estimates.find(estimate => estimate.is_current)
-  expect(current).toMatchObject({ id: editorEstimateId, version: 2, total: 1000 })
+  expect(current).toMatchObject({ id: editorEstimateId, version, total: 1000 })
   expect(evidence.events).toContainEqual(expect.objectContaining({
     attempt_id: dispatch.attemptId, input_type: inputType, step: 'generate_estimate', status: 'succeeded',
   }))
@@ -94,14 +96,8 @@ test('[QA:DESCRIBE-GENERATE] a manual description produces the next persisted es
   })
 })
 
-test('[QA:PHOTOS-GENERATE] the photo-only screen requires an upload and generates the next persisted estimate', async ({ page, baseURL }, info) => {
-  test.setTimeout(300_000)
-  await withTenant(page, baseURL!, async fixture => {
-    expect((await page.goto(`/projects/${fixture.projectId}/photos-input`))?.status()).toBe(200)
-    const generate = page.getByRole('button', { name: 'Generate from Photos', exact: true })
-    await expect(generate).toBeDisabled()
-    expect((await fixture.readCapture()).photos).toEqual([])
-    const png = await page.evaluate(() => {
+async function uploadFencePhotos(page: Page, count: number) {
+  const png = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 128; canvas.height = 96
       const context = canvas.getContext('2d')!
@@ -109,11 +105,23 @@ test('[QA:PHOTOS-GENERATE] the photo-only screen requires an upload and generate
       context.fillStyle = '#9d6a45'; context.fillRect(20, 25, 8, 55); context.fillRect(100, 25, 8, 55)
       context.fillRect(24, 38, 80, 8); context.fillRect(24, 56, 80, 8)
       return canvas.toDataURL('image/png').split(',')[1]
-    })
-    const [chooser] = await Promise.all([
-      page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload Photos', exact: true }).click(),
-    ])
-    await chooser.setFiles({ name: 'qa-fence-photo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  })
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload Photos', exact: true }).click(),
+  ])
+  await chooser.setFiles(Array.from({ length: count }, (_, index) => ({
+    name: `qa-fence-photo-${index + 1}.png`, mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  })))
+}
+
+test('[QA:PHOTOS-GENERATE] the photo-only screen requires an upload and generates the next persisted estimate', async ({ page, baseURL }, info) => {
+  test.setTimeout(300_000)
+  await withTenant(page, baseURL!, async fixture => {
+    expect((await page.goto(`/projects/${fixture.projectId}/photos-input`))?.status()).toBe(200)
+    const generate = page.getByRole('button', { name: 'Generate from Photos', exact: true })
+    await expect(generate).toBeDisabled()
+    expect((await fixture.readCapture()).photos).toEqual([])
+    await uploadFencePhotos(page, 1)
     await expect(generate).toBeEnabled({ timeout: 30_000 })
     const uploaded = (await fixture.readCapture()).photos
     expect(uploaded).toHaveLength(1)
@@ -129,5 +137,28 @@ test('[QA:PHOTOS-GENERATE] the photo-only screen requires an upload and generate
     await info.attach('photo-generation-evidence.json', {
       body: JSON.stringify({ inputType: 'photo', providerMode: 'synthetic', physicalCamera: false, estimateVersions: 2, total: 1000 }), contentType: 'application/json',
     })
-  })
+  }, 'pro')
+})
+
+test('[QA:PHOTOS-TRIAL] a trial company uploads two optimized photos for its first AI estimate', async ({ page, baseURL }, info) => {
+  test.setTimeout(300_000)
+  await withTenant(page, baseURL!, async fixture => {
+    expect((await page.goto(`/projects/${fixture.projectId}/photos-input`))?.status()).toBe(200)
+    await uploadFencePhotos(page, 2)
+    const generate = page.getByRole('button', { name: 'Generate from Photos', exact: true })
+    await expect(generate).toBeEnabled({ timeout: 30_000 })
+    const { photos } = await fixture.readCapture()
+    expect(photos).toHaveLength(2)
+    for (const photo of photos) {
+      expect(photo.trial_capture).toBe(true)
+      expect(photo.storage_path).toMatch(/\.webp$/)
+      expect(photo.storage_bytes).toBeGreaterThan(0)
+      expect(photo.storage_bytes).toBeLessThanOrEqual(500_000)
+    }
+    const [response] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/api/generate-estimate' && r.request().method() === 'POST'),
+      generate.click(),
+    ])
+    await expectGenerated(page, fixture, response, 'photo', info, 1)
+  }, 'trial')
 })

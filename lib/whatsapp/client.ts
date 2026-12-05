@@ -8,6 +8,7 @@ import { getWhatsAppPlatformConfig } from '@/lib/platform-config'
 import { sanitizeWhatsAppParam } from '@/lib/notifications/template-engine'
 import { isWhatsAppRolloutRecipientAllowed, logOutboundBlocked } from '@/lib/whatsapp/outbound-guard'
 import { MediaTooLargeError, isOverMediaLimit, mediaKindFromMime } from '@/lib/whatsapp/message-policy'
+import { beginWhatsAppReplySend, reconcileWhatsAppReply, rejectWhatsAppReplySend } from '@/lib/whatsapp/reply-billing'
 import {
   marketFromPhone,
   recordMessagingEvent,
@@ -100,20 +101,33 @@ export async function sendWhatsAppMessage(
   }
   const { accessToken: token, phoneNumberId } = await getWhatsAppPlatformConfig()
   if (!token || !phoneNumberId) throw new Error('[WhatsApp] Missing platform config: access token or phone number ID not set')
+  const reply = meta?.companyId && meta.purpose === 'bot_reply' && resolveBillable(meta)
+    ? await beginWhatsAppReplySend(meta.companyId, to)
+    : null
+  if (reply?.state === 'blocked') return reply.wamid
+  const holdId = reply?.state === 'send' ? reply.id : undefined
   const res = await fetch(`${GRAPH_BASE}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ ...body, messaging_product: 'whatsapp', to }),
+    body: JSON.stringify({
+      ...body, messaging_product: 'whatsapp', to,
+      ...(holdId ? { biz_opaque_callback_data: `xtimator-reply:${holdId}` } : {}),
+    }),
   })
   if (!res.ok) {
     const text = await res.text()
-    throw buildWhatsAppSendError(res.status, text)
+    const error = buildWhatsAppSendError(res.status, text)
+    if (holdId && isExplicitWhatsAppSendRejection(error)) await rejectWhatsAppReplySend(holdId)
+    throw error
   }
   const wamid = await readWamid(res)
   if (wamid) {
+    if (holdId) await reconcileWhatsAppReply(wamid, holdId, to).catch(() => {
+      console.warn('[WhatsApp] Accepted reply is pending receipt reconciliation')
+    })
     const attribution: MessagingMeta = meta ?? { companyId: null, purpose: 'unclassified', billable: false }
     // Awaited so a serverless runtime does not drop it, but it can never throw.
     const recorded = await recordMessagingEvent({
@@ -125,6 +139,7 @@ export async function sendWhatsAppMessage(
       billable: resolveBillable(attribution),
       market: marketFromPhone(to),
       status: 'sent',
+      ...(holdId ? { whatsappReplyHoldId: holdId } : {}),
     })
     if (!recorded) {
       const reference = createHash('sha256').update(wamid).digest('hex').slice(0, 12)

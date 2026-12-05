@@ -6,6 +6,7 @@ const fake = vi.hoisted(() => ({
   upload: vi.fn(async (_bucket: string, _path: string) => undefined),
   remove: vi.fn(async () => undefined),
   encode: vi.fn(async () => Buffer.from('test WebP')),
+  reserve: vi.fn<() => Promise<{ data: string }>>(),
   photoInsertError: vi.fn<() => { code: string; message: string } | null>(),
   writeFence: vi.fn(async (): Promise<{ error: { message: string } | null }> => ({ error: null })),
   insertActivity: vi.fn(async () => ({ error: null })),
@@ -13,7 +14,11 @@ const fake = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: fake.auth, from: fake.from }) }))
 vi.mock('@/lib/storage/server', () => ({ serverStorage: () => ({ upload: fake.upload, delete: fake.remove }) }))
-vi.mock('@/lib/image/webp', () => ({ convertImageToWebp: fake.encode }))
+vi.mock('@/lib/image/webp', () => ({ normalizeJobPhoto: fake.encode, JOB_PHOTO_MAX_INPUT_BYTES: 18_000_000 }))
+vi.mock('@/lib/billing/plan-features', () => ({
+  getJobPhotoPolicy: async () => ({ allowed: true, tier: 'pro', maxEdge: 2000, maxBytes: 500000, storageBytes: 10_000_000 }),
+}))
+vi.mock('@/lib/supabase/service', () => ({ requireServiceClient: () => ({ from: fake.from, rpc: fake.reserve }) }))
 vi.mock('@/lib/queries/active-company', () => ({ getActiveCompanyId: async () => 'company-1' }))
 vi.mock('@/lib/demo/guard', () => ({ assertWritable: async () => null }))
 vi.mock('@/lib/billing/access-guard', () => ({ billingEditDenied: async () => null }))
@@ -70,7 +75,11 @@ beforeEach(() => {
   vi.clearAllMocks()
   rows.clear()
   fake.photoInsertError.mockReturnValue(null)
+  fake.reserve.mockResolvedValue({ data: 'reserved' })
   fake.from.mockImplementation((table: string) => {
+    if (table === 'job_photo_upload_reservations') {
+      return { delete: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }) }
+    }
     if (table === 'photos') return photoQuery()
     if (table === 'capture_photo_cancellations') return { upsert: fake.writeFence }
     if (table === 'estimate_activity') return { insert: fake.insertActivity }
@@ -89,6 +98,12 @@ beforeEach(() => {
 })
 
 describe('Capture photo identity and cleanup', () => {
+  it('blocks the object write when the company allowance is exhausted', async () => {
+    fake.reserve.mockResolvedValueOnce({ data: 'storage_limit' })
+    expect(await uploadProjectPhoto(project, form(), 0, uploadId)).toMatchObject({ code: 'photo_storage_limit' })
+    expect(fake.upload).not.toHaveBeenCalled()
+  })
+
   it('reuses a saved capture photo after a lost response', async () => {
     const first = await uploadProjectPhoto(project, form(), 0, uploadId)
     expect(first).toMatchObject({ data: { project_id: project, company_id: 'company-1' } })

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push, refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 const toastError = vi.fn()
@@ -48,6 +50,7 @@ import { editEstimateHref } from '@/components/projects/new-project-dialog'
 import { consumeSearchParam } from '@/lib/utils/modal-url'
 import { getPendingCapture } from '@/lib/capture/blob-store'
 import { getProjectMinimalAction, resumeOrCreateDraftProjectAction } from '@/lib/actions/project'
+import { createBlankEstimate } from '@/lib/actions/estimate'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -144,6 +147,27 @@ vi.mock('@/components/billing/buy-credits', () => ({
 }))
 
 describe('NewProjectWizard new mode when the company cannot start an estimate', () => {
+  it('opens a blank estimate when AI credits have run out', async () => {
+    vi.mocked(resumeOrCreateDraftProjectAction)
+      .mockResolvedValueOnce({ error: 'blocked', code: 'paywalled' })
+      .mockResolvedValueOnce({ data: { id: 'manual-project' } as never })
+    vi.mocked(createBlankEstimate).mockResolvedValueOnce({ data: { estimateId: 'manual-estimate' } })
+
+    render(<NewProjectWizard />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start blank' }))
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/projects/manual-project?tab=estimate&estimate=manual-estimate'))
+    expect(resumeOrCreateDraftProjectAction).toHaveBeenLastCalledWith(null, undefined, 'manual')
+    expect(createBlankEstimate).toHaveBeenCalledExactlyOnceWith('manual-project')
+  })
+
+  it('omits manual creation when the plan setting disables it', async () => {
+    vi.mocked(resumeOrCreateDraftProjectAction).mockResolvedValueOnce({ error: 'blocked', code: 'paywalled' })
+    render(<NewProjectWizard manualEstimates={false} />)
+    await screen.findByTestId('new-xtimate-blocked')
+    expect(screen.queryByRole('button', { name: 'Start blank' })).toBeNull()
+  })
+
   it('recovers the bound original project before applying new-project credit gates', async () => {
     localStorage.setItem('xtimator:draft-project-id', 'proj-1')
     vi.mocked(getPendingCapture).mockResolvedValueOnce({

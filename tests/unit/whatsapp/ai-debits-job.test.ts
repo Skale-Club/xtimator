@@ -17,6 +17,12 @@ vi.mock('@/lib/inngest/client', () => ({
 }))
 vi.mock('@/lib/demo/guard', () => ({ assertCompanyWritable: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/lib/whatsapp/job-authority', () => ({ isWhatsAppJobAuthorized: vi.fn().mockResolvedValue(true) }))
+vi.mock('@/lib/whatsapp/reply-billing', () => ({
+  admitWhatsAppReply: async () => ({ state: 'accepted', scope: {} }),
+  withWhatsAppReplyScope: (_scope: unknown, run: () => Promise<unknown>) => run(),
+  releaseUnusedWhatsAppReply: async () => undefined,
+}))
+vi.mock('@/lib/billing/estimated-credits', () => ({ getEstimatedCredits: async () => 1 }))
 vi.mock('@/lib/whatsapp/client', () => ({
   sendTypingIndicator: vi.fn().mockResolvedValue(undefined),
   sendWhatsAppMessage: vi.fn().mockResolvedValue(undefined),

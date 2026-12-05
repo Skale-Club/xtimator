@@ -14,6 +14,7 @@ import { RecentProjectsSkeleton, StatCardsSkeleton } from '@/components/dashboar
 import { DashboardWelcome } from '@/components/dashboard/dashboard-welcome'
 import { cookies } from 'next/headers'
 import { getWhatsAppDisplayNumber } from '@/lib/platform-config'
+import { hasPlanCapability } from '@/lib/billing/plan-features'
 import { WHATSAPP_WELCOME_COOKIE, buildFirstEstimateLink } from '@/lib/whatsapp/welcome-card'
 import { WhatsAppWelcomeCard } from '@/components/dashboard/whatsapp-welcome-card'
 import { revalidateWhatsAppSender } from '@/lib/whatsapp/account-registry'
@@ -61,12 +62,13 @@ export default async function DashboardPage() {
 async function WhatsAppWelcome({ companyId, userId }: { companyId: string; userId: string }) {
   const jar = await cookies()
   if (!jar.get(WHATSAPP_WELCOME_COOKIE)) return null
-  const [displayNumber, phoneE164] = await Promise.all([
+  const [displayNumber, phoneE164, allowed] = await Promise.all([
     getWhatsAppDisplayNumber(),
     getVerifiedPhone(userId),
+    hasPlanCapability(companyId, 'whatsapp').catch(() => false),
   ])
   const href = buildFirstEstimateLink(displayNumber)
-  if (!href || !phoneE164 || !isWhatsAppRolloutRecipientAllowed(phoneE164, companyId) ||
+  if (!allowed || !href || !phoneE164 || !isWhatsAppRolloutRecipientAllowed(phoneE164, companyId) ||
     !await revalidateWhatsAppSender({ companyId, userId, phoneE164 })) return null
   return <WhatsAppWelcomeCard href={href} />
 }

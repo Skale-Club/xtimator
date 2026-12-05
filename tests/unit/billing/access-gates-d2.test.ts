@@ -48,7 +48,9 @@ vi.mock('@/lib/billing/credit-ledger', () => ({
 vi.mock('@/lib/supabase/service', () => ({
   requireServiceClient: () => ({
     from: (table: string) =>
-      table === 'companies'
+      table === 'platform_integrations'
+        ? chain({ data: null, error: null })
+        : table === 'companies'
         ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: companyRow, error: null }) }) }) }
         : table === 'credit_lots'
           ? {
@@ -68,6 +70,7 @@ vi.mock('@/lib/supabase/service', () => ({
 
 /** Records every table that gets written to, so "refused" can prove no write. */
 const writes: string[] = []
+let estimateRows: { id: string }[] | null = null
 function chain(result: unknown, table?: string): unknown {
   const p: unknown = new Proxy(function () {}, {
     get(_t, prop) {
@@ -90,7 +93,7 @@ const supabaseStub = {
   from: (table: string) =>
     table === 'companies'
       ? chain({ data: { id: 'co-1', currency_code: 'USD', default_tax_rate: 0 }, error: null }, table)
-      : chain({ data: null, error: null }, table),
+      : chain({ data: table === 'estimates' ? estimateRows : null, error: null }, table),
 }
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => supabaseStub }))
 vi.mock('@/lib/queries/active-company', () => ({
@@ -140,6 +143,7 @@ import {
 beforeEach(() => {
   enforcementEnabled = true
   companyRow = FREE_EMPTY
+  estimateRows = null
   writes.length = 0
 })
 
@@ -163,19 +167,7 @@ const draftParams = {
 /** Each entry resolves to whether the call was refused by the billing gate. */
 const gated: Array<[string, () => Promise<boolean>]> = [
   ['markAsSentAction', async () => paywalled(await markAsSentAction('e1'))],
-  [
-    'setEstimateSharePassword',
-    async () => /subscribe/i.test(asResult(await setEstimateSharePassword('e1', 'secret123'))?.error ?? ''),
-  ],
-  ['updatePhotoCaption', async () => paywalled(await updatePhotoCaption('ph1', 'x'))],
-  ['deletePhoto', async () => paywalled(await deletePhoto('ph1'))],
-  ['reorderPhotos', async () => paywalled(await reorderPhotos(['a', 'b']))],
   ['createPhoto', async () => paywalled(await createPhoto('p1', 'co-1/p1/x.webp', 0))],
-  ['addPhotoToEstimate', async () => paywalled(await addPhotoToEstimate('e1', 'ph1'))],
-  [
-    'removePhotoFromEstimate',
-    async () => paywalled(await removePhotoFromEstimate('e1', 'ph1')),
-  ],
   [
     'saveEstimateTemplate',
     async () => paywalled(await saveEstimateTemplate({ greeting: null, opener: null } as never)),
@@ -216,7 +208,21 @@ describe('paywalled company is read-only on the D2 entry points', () => {
     expect(await run()).toBe(true)
   })
 
-  it('logDeliveryAction writes nothing', async () => {
+  it('allows protecting a share link after credits run out', async () => {
+    estimateRows = [{ id: 'e1' }]
+    expect(await setEstimateSharePassword('e1', 'secret123')).toEqual({ success: true })
+    expect(writes).toContain('estimates.update')
+  })
+
+  it('keeps existing photo maintenance available at zero credits', async () => {
+    expect(await updatePhotoCaption('ph1', 'x')).toEqual({ data: true })
+    expect(await reorderPhotos(['a', 'b'])).toEqual({ data: true })
+    expect(await deletePhoto('ph1')).toEqual({ error: 'Photo not found' })
+    expect(await addPhotoToEstimate('e1', 'ph1')).toEqual({ error: 'Estimate not found' })
+    expect(await removePhotoFromEstimate('e1', 'ph1')).toEqual({ error: 'Estimate not found' })
+  })
+
+  it('stops a share copy log when the estimate cannot be found', async () => {
     await logDeliveryAction({ estimateId: 'e1', format: 'pdf', channel: 'copy' })
     expect(writes).not.toContain('estimate_deliveries.insert')
   })

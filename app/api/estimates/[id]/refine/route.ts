@@ -33,6 +33,7 @@ import { getEstimatedCredits } from '@/lib/billing/estimated-credits'
 import { creditBlockState } from '@/lib/billing/access-guard'
 import { creditUnavailableResponse } from '@/lib/billing/credit-unavailable-response'
 import { buildOverageAffordance } from '@/lib/billing/overage-affordance'
+import { hasPlanCapability } from '@/lib/billing/plan-features'
 import { isEstimateLocked } from '@/lib/estimate/lock'
 import { requireServiceClient } from '@/lib/supabase/service'
 
@@ -262,6 +263,13 @@ export async function POST(
       }
     }
 
+    if (photoFiles.length > 0) {
+      const allowed = await hasPlanCapability(companyId, 'jobPhotos').catch(() => null)
+      if (allowed === null) return creditUnavailableResponse()
+      if (!allowed) {
+        return NextResponse.json({ error: 'New job photos require an eligible plan.', code: 'photo_plan_required' }, { status: 403 })
+      }
+    }
     if (audioFile || photoFiles.length > 0) hasRawInput = true
 
     if (!hasRawInput) {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
+vi.mock('@/lib/billing/plan-features', () => ({ hasPlanCapability: vi.fn().mockResolvedValue(true) }))
 
 const DEMO_COMPANY_ID = '0000de00-0000-0000-0000-000000000001'
 const DEMO_EMAIL = 'demo@example.com'

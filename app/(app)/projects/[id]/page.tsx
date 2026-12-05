@@ -15,9 +15,9 @@ import { buildOwnerEstimateReview } from '@/lib/estimate/owner-review'
 import { getPriceBookItems } from '@/lib/queries/price-book'
 import { COMPANY_FEATURE_COLUMNS, resolveCompanyFeatures } from '@/lib/features/company-features'
 import { getPlatformFeatureState } from '@/lib/features/platform-feature-state'
-import { getEntitlementsForTier } from '@/lib/entitlements-server'
 import { getWhatsAppAccountStatus } from '@/lib/whatsapp/account-registry'
 import { ProjectWorkspace } from '@/components/workspace/project-workspace'
+import { getJobPhotoPolicy, hasPlanCapability } from '@/lib/billing/plan-features'
 import { WorkspaceSkeletonFrame, LegacyFrameOnly } from '@/components/workspace/editor-frame/workspace-skeleton-frame'
 import { ProjectPageShell } from '@/components/workspace/project-page-shell'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -185,16 +185,8 @@ async function ProjectTabs({
   // editor so the Generate-invoice affordance only renders when payments are on.
   const canIssueInvoice = resolveCompanyFeatures(company, await getPlatformFeatureState()).onlinePayments.canIssue
 
-  // Phase 163 (SENDHUB) — resolve WhatsApp availability into a single opaque
-  // boolean for the Send hub. The tier entitlement is the coarse gate; the
-  // account registry's `.active` is the fine gate (a configured, non-suspended
-  // config row). Reuses the `tier` already selected in companyPromise — no extra
-  // query for entitlements. Only the boolean crosses into the client tree; the
-  // account status details (linked number, WABA id, provisioning) stay
-  // server-side and never reach the browser. The short-circuit avoids the
-  // registry read entirely when the tier doesn't include WhatsApp.
   const whatsappAvailable =
-    (await getEntitlementsForTier((company?.tier as string | null) ?? 'free')).whatsappEnabled &&
+    await hasPlanCapability(project.company_id, 'whatsapp').catch(() => false) &&
     (await getWhatsAppAccountStatus(project.company_id)).active
 
   const estimateTemplate = {
@@ -273,6 +265,8 @@ async function ProjectTabs({
 
   return (
     <ProjectWorkspace
+      galleryUploadAllowed={await getJobPhotoPolicy(project.company_id)
+        .then((policy) => policy.allowed && policy.tier !== 'trial').catch(() => false)}
       project={project}
       activity={activity}
       stats={stats}

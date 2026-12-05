@@ -15,6 +15,7 @@ import { T } from '@/components/i18n/t'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import Link from 'next/link'
+import { hasPlanCapability } from '@/lib/billing/plan-features'
 import { getAuthClaims } from '@/lib/queries/auth'
 import { getActiveCompany } from '@/lib/queries/active-company'
 import { findClientByClientId, isRegisteredRedirectUri } from '@/lib/oauth/clients'
@@ -92,6 +93,10 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
     redirect('/onboarding')
   }
 
+  if (!await hasPlanCapability(activeCompany.id, 'mcp').catch(() => false)) {
+    return <AuthorizeError message={<T text="MCP is unavailable on your current plan." />} />
+  }
+
   const scopes = parseScope(rawScope)
 
   return (
@@ -161,7 +166,7 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
   )
 }
 
-function AuthorizeError({ message }: { message: string }) {
+function AuthorizeError({ message }: { message: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-md px-6 py-12">
       <div className="rounded-lg border border-destructive/40 bg-card p-6 shadow-sm">

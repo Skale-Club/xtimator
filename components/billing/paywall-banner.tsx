@@ -13,8 +13,8 @@ import { SAAS_SALES_CLOSED_MESSAGE } from '@/lib/billing/saas-sales-shared'
  * SEED-055 Phase D: persistent, NON-dismissable top banner for a company whose
  * credits are gone. Rendered from the (app) layout only when the access state is
  * not `active`.
- *   paywalled       strong banner + Subscribe (the app is read-only)
- *   out_of_credits  softer banner + Buy credits (editing still works)
+ *   paywalled       strong banner + Subscribe
+ *   out_of_credits  softer banner + Buy credits
  * `priceLabel` is the Pro monthly price formatted from billing_config (e.g.
  * "$29"), never hard-coded here.
  */
@@ -86,7 +86,7 @@ export function PaywallBanner({
           <span className="font-semibold text-foreground">{t("You're out of credits")}</span>
           <span className="hidden text-muted-foreground md:inline">
             {'. '}
-            {t('Buy a pack to keep creating estimates. Your estimates stay editable.')}
+            {t('Buy credits to continue using AI.')}
           </span>
         </p>
         {/* Credits plan 2026-11-20: opens the buy dialog right here. */}
@@ -104,7 +104,7 @@ export function PaywallBanner({
   // Redesign 2026-11-20: an invitation in the app's own brand (logo, primary
   // tint, one primary button), not a red error strip. One line on every width:
   // phones get the short price line, wider screens the full sentence.
-  const offer = t('Subscribe to Xtimator Pro — {price}/mo to keep creating estimates.').replace(
+  const offer = t('Subscribe to Xtimator Pro — {price}/mo to continue using AI.').replace(
     '{price}',
     priceLabel
   )

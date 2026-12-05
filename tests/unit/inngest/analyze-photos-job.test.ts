@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { analyzePhotosJob } from '@/lib/inngest/functions/analyze-photos'

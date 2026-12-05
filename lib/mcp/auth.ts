@@ -13,6 +13,7 @@ import 'server-only'
 import { resolveAccessToken } from '@/lib/oauth/tokens'
 import { resolveIssuer } from '@/lib/oauth/issuer'
 import type { Scope } from '@/lib/oauth/types'
+import { hasPlanCapability } from '@/lib/billing/plan-features'
 
 export interface McpAuthContext {
   client_id: string
@@ -25,7 +26,7 @@ export type VerifyMcpRequestResult =
   | { ok: true; auth: McpAuthContext }
   | {
       ok: false
-      status: 401 | 403
+      status: 401 | 403 | 503
       error: string
       headers?: Record<string, string>
     }
@@ -86,6 +87,14 @@ export async function verifyMcpRequest(req: Request): Promise<VerifyMcpRequestRe
       error: 'invalid_token',
       headers: await buildBearerChallenge('invalid_token'),
     }
+  }
+
+  try {
+    if (!await hasPlanCapability(resolved.company_id, 'mcp')) {
+      return { ok: false, status: 403, error: 'mcp_plan_required' }
+    }
+  } catch {
+    return { ok: false, status: 503, error: 'mcp_plan_unavailable' }
   }
 
   return {

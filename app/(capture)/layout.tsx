@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { getAuthClaims } from '@/lib/queries/auth'
 import { getActiveCompany } from '@/lib/queries/active-company'
 import { getCaptureGateContext } from '@/lib/billing/access-guard'
+import { canUseManualEstimates } from '@/lib/billing/plan-features'
 import { TwaProvider } from '@/components/pwa/twa-provider'
 import { isTwaRequest } from '@/lib/pwa/twa-context'
 import { CaptureBlocked } from '@/components/billing/capture-blocked'
@@ -19,8 +20,8 @@ export default async function CaptureLayout({ children }: { children: React.Reac
 
   // SEED-055 Phase D: capture is pure creation, so a paywalled / out-of-credits
   // company gets a full-screen block instead of the recording UI.
-  const paywall = await getCaptureGateContext(company.id)
-  const isTwa = await isTwaRequest()
+  const [paywall, isTwa] = await Promise.all([getCaptureGateContext(company.id), isTwaRequest()])
+  const manualEstimates = paywall.state !== 'active' && await canUseManualEstimates(company.id).catch(() => false)
 
   return (
     <TwaProvider isTwa={isTwa}>
@@ -31,7 +32,7 @@ export default async function CaptureLayout({ children }: { children: React.Reac
       {paywall.state === 'active' ? (
         children
       ) : (
-        <CaptureBlocked state={paywall.state} priceLabel={isTwa ? '' : paywall.priceLabel} />
+        <CaptureBlocked state={paywall.state} priceLabel={isTwa ? '' : paywall.priceLabel} manualEstimates={manualEstimates} />
       )}
     </div>
     {/* Credits plan 2026-11-20: "Buy credits" inside a capture opens here. */}

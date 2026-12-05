@@ -3,11 +3,13 @@
 import { createHash } from 'node:crypto'
 import { createClient } from '@/lib/supabase/server'
 import { serverStorage } from '@/lib/storage/server'
-import { convertImageToWebp } from '@/lib/image/webp'
+import { JOB_PHOTO_MAX_INPUT_BYTES, normalizeJobPhoto } from '@/lib/image/webp'
 import { revalidatePath } from 'next/cache'
 import { getActiveCompanyId } from '@/lib/queries/active-company'
 import { assertWritable } from '@/lib/demo/guard'
-import { billingEditDenied } from '@/lib/billing/access-guard'
+import { billingCreateDenied, billingEditDenied } from '@/lib/billing/access-guard'
+import { getJobPhotoPolicy, hasPlanCapability } from '@/lib/billing/plan-features'
+import { requireServiceClient } from '@/lib/supabase/service'
 import { isEstimateLocked } from '@/lib/estimate/lock'
 import { getEntitlementsForTier } from '@/lib/entitlements-server'
 import { findProjectCoveredByPhoto, releaseCoverOfDeletedPhoto } from '@/lib/projects/cover'
@@ -21,7 +23,7 @@ import type { Photo } from '@/lib/queries/photo'
 const ESTIMATE_LOCKED_ERROR =
   'This estimate was answered by the client and is locked. If it was declined, revise and reopen it; if it was accepted, add a change order.'
 
-async function getAuthContext() {
+async function getAuthContext(requireLegacyAccess = true) {
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
   const claims = claimsData?.claims ?? null
@@ -37,8 +39,10 @@ async function getAuthContext() {
   const denied = await assertWritable()
   if (denied) return denied
   // SEED-055 Phase D: a paywalled company is read-only.
-  const billingDenied = await billingEditDenied(activeCompanyId)
-  if (billingDenied) return billingDenied
+  if (requireLegacyAccess) {
+    const billingDenied = await billingEditDenied(activeCompanyId)
+    if (billingDenied) return billingDenied
+  }
 
   return { supabase, company }
 }
@@ -56,6 +60,7 @@ async function getAuthContext() {
 const MAX_PHOTOS_PER_PROJECT = 50
 const CAPTURE_UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const CANCELED_CAPTURE = 'Capture photo upload was canceled'
+const PHOTO_PLAN_REQUIRED = 'New job photos require an eligible plan.'
 type PhotoClient = Awaited<ReturnType<typeof createClient>>
 
 function capturePhotoId(companyId: string, projectId: string, uploadId: string): string {
@@ -100,6 +105,9 @@ export async function createPhoto(
   if ('error' in ctx) return { error: ctx.error }
   const { supabase, company } = ctx
 
+  if (!await hasPlanCapability(company.id, 'jobPhotos').catch(() => false)) {
+    return { error: PHOTO_PLAN_REQUIRED }
+  }
   return savePhoto(supabase, company.id, projectId, storagePath, sortOrder)
 }
 
@@ -110,6 +118,7 @@ async function savePhoto(
   storagePath: string,
   sortOrder: number,
   captureId?: string,
+  allocation?: { id: string; bytes: number; trial: boolean },
 ): Promise<
   | { data: Photo; error?: never; code?: never }
   | { data?: never; error: string; code?: 'capture_canceled' }
@@ -136,7 +145,10 @@ async function savePhoto(
     }
   }
 
-  const row = { project_id: projectId, company_id: companyId, storage_path: storagePath, sort_order: sortOrder }
+  const row = {
+    project_id: projectId, company_id: companyId, storage_path: storagePath, sort_order: sortOrder,
+    ...(allocation ? { id: allocation.id, storage_bytes: allocation.bytes, trial_capture: allocation.trial } : {}),
+  }
   const photos = supabase.from('photos')
   const { data: photo, error: insertError } = captureId
     ? await photos.upsert({ ...row, id: captureId }, { onConflict: 'id', ignoreDuplicates: true }).select().maybeSingle()
@@ -200,20 +212,21 @@ export async function uploadProjectPhoto(
   sortOrder: number,
   uploadId?: string,
 ) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext(false)
   if ('error' in ctx) return { error: ctx.error }
   const { supabase, company } = ctx
 
   const file = formData.get('file')
   if (!(file instanceof File) || file.size === 0) return { error: 'No file provided.' }
+  if (file.size > JOB_PHOTO_MAX_INPUT_BYTES) return { error: 'This photo is too large to process.' }
 
   if (uploadId !== undefined && (typeof uploadId !== 'string' || !CAPTURE_UPLOAD_ID.test(uploadId))) {
     return { error: 'Invalid photo upload ID.' }
   }
   const captureId = uploadId ? capturePhotoId(company.id, projectId, uploadId) : undefined
+  const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).eq('company_id', company.id).maybeSingle()
+  if (!project) return { error: 'Project not found.' }
   if (captureId) {
-    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).eq('company_id', company.id).maybeSingle()
-    if (!project) return { error: 'Project not found.' }
     const { data: existing, error } = await findCapturePhoto(supabase, company.id, projectId, captureId)
     if (error) return { error: 'Failed to check photo upload. Please try again.' }
     if (existing) {
@@ -222,35 +235,69 @@ export async function uploadProjectPhoto(
     }
   }
 
-  let storagePath: string
-  // Phase 188 (PROV-01): serverStorage() honors the server-wide provider
-  // selection. In Supabase mode this is byte-identical to the prior Supabase-only factory call
-  // — same user-scoped client, same storage.objects RLS. In R2 mode the client
-  // is ignored and that RLS layer does not exist, so getAuthContext()'s
-  // assertWritable() + getActiveCompanyId() company-membership check above is
-  // the sole authorization gate for this object.
-  const storage = serverStorage(supabase)
+  const policy = await getJobPhotoPolicy(company.id).catch(() => null)
+  if (!policy) return { error: 'Photo access is temporarily unavailable. Please try again.' }
+  const trial = policy.tier === 'trial'
+  if (!policy.allowed || (trial && !captureId)) return { error: PHOTO_PLAN_REQUIRED, code: 'photo_plan_required' }
+  if (trial) {
+    const billingDenied = await billingCreateDenied(company.id, 'estimate')
+    if (billingDenied) return billingDenied
+  }
+
+  let webpBuffer: Buffer
   try {
-    const webpBuffer = await convertImageToWebp(file)
-    // Concurrent replays can only write the same bytes at a shared path.
-    // A changed payload with the same upload ID cannot overwrite a saved photo.
-    storagePath = captureId
-      ? `${captureStoragePrefix(company.id, projectId, captureId)}${createHash('sha256').update(webpBuffer).digest('hex')}.webp`
-      : `${company.id}/${projectId}/${crypto.randomUUID()}.webp`
+    webpBuffer = await normalizeJobPhoto(Buffer.from(await file.arrayBuffer()), policy.maxEdge, policy.maxBytes)
+  } catch {
+    return { error: 'Failed to process photo' }
+  }
+  const id = captureId ?? crypto.randomUUID()
+  const storagePath = captureId
+    ? `${captureStoragePrefix(company.id, projectId, captureId)}${createHash('sha256').update(webpBuffer).digest('hex')}.webp`
+    : `${company.id}/${projectId}/${id}.webp`
+  const svc = requireServiceClient()
+  const tierCap = await getTierPhotoCap(supabase, company.id)
+  const projectLimit = Math.min(MAX_PHOTOS_PER_PROJECT, tierCap?.max ?? MAX_PHOTOS_PER_PROJECT,
+    trial ? policy.maxTrialPhotos : MAX_PHOTOS_PER_PROJECT)
+  const reservation = await svc.rpc('reserve_job_photo_upload', {
+    p_photo_id: id, p_company_id: company.id, p_project_id: projectId, p_storage_path: storagePath,
+    p_storage_bytes: webpBuffer.length, p_company_limit: policy.storageBytes, p_project_limit: projectLimit,
+    p_trial_capture: trial,
+  })
+  if (reservation.data !== 'reserved') {
+    if (reservation.data === 'project_limit' || reservation.data === 'storage_limit') {
+      return { error: 'Your photo storage limit has been reached.', code: 'photo_storage_limit' }
+    }
+    return { error: 'Could not reserve the photo upload. Please try again.' }
+  }
+
+  async function releaseReservation() {
+    await svc.from('job_photo_upload_reservations').delete().eq('company_id', company.id).eq('photo_id', id)
+  }
+  // Only the authorized server upload can write objects in the photos bucket.
+  const storage = serverStorage(svc)
+  try {
     await storage.upload('photos', storagePath, webpBuffer, { contentType: 'image/webp', upsert: !!captureId })
   } catch {
+    // A transport failure can hide a completed write. Hold the reservation
+    // until the object is confirmed removed or the lease expires.
+    try {
+      await storage.delete('photos', storagePath)
+      await releaseReservation()
+    } catch { /* deferred to orphan cleanup */ }
     return { error: 'Failed to upload photo.' }
   }
 
-  const saved = await savePhoto(supabase, company.id, projectId, storagePath, sortOrder, captureId)
-  if (captureId && 'code' in saved && saved.code === 'capture_canceled') {
-    // The cancellation is durable. Only clean up our own unreferenced key:
-    // a prior upload may have won the insert and still reference these bytes.
+  const saved = await savePhoto(supabase, company.id, projectId, storagePath, sortOrder, captureId, {
+    id, bytes: webpBuffer.length, trial,
+  })
+  if (saved.data) {
+    await releaseReservation()
+  } else {
     try {
-      const { data: existing, error } = await findCapturePhoto(supabase, company.id, projectId, captureId)
-      if (!error && existing?.storage_path !== storagePath && isCaptureStoragePath(storagePath, company.id, projectId, captureId)) {
-        await storage.delete('photos', storagePath)
-      }
+      const { data: existing, error } = await findCapturePhoto(supabase, company.id, projectId, id)
+      if (error) return saved
+      if (existing?.storage_path !== storagePath) await storage.delete('photos', storagePath)
+      await releaseReservation()
     } catch { /* best-effort cleanup of an unreferenced object */ }
   }
   return saved
@@ -258,7 +305,7 @@ export async function uploadProjectPhoto(
 
 /** Remove a capture upload even when its original action reply was lost. */
 export async function removeCapturePhoto(projectId: string, uploadId: string) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext(false)
   if ('error' in ctx) return { error: ctx.error }
   if (typeof uploadId !== 'string' || !CAPTURE_UPLOAD_ID.test(uploadId)) return { error: 'Invalid photo upload ID.' }
   const { supabase, company } = ctx
@@ -281,14 +328,15 @@ export async function removeCapturePhoto(projectId: string, uploadId: string) {
 }
 
 export async function updatePhotoCaption(photoId: string, caption: string) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext(false)
   if ('error' in ctx) return { error: ctx.error }
-  const { supabase } = ctx
+  const { supabase, company } = ctx
 
   const { error } = await supabase
     .from('photos')
     .update({ caption })
     .eq('id', photoId)
+    .eq('company_id', company.id)
 
   if (error) return { error: 'Failed to update caption' }
 
@@ -296,7 +344,7 @@ export async function updatePhotoCaption(photoId: string, caption: string) {
 }
 
 export async function deletePhoto(photoId: string, expectedProjectId?: string) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext(false)
   if ('error' in ctx) return { error: ctx.error }
   const { supabase, company } = ctx
 
@@ -305,8 +353,9 @@ export async function deletePhoto(photoId: string, expectedProjectId?: string) {
     .from('photos')
     .select('storage_path, project_id')
     .eq('id', photoId)
+    .eq('company_id', company.id)
   const { data: photo, error: lookupError } = expectedProjectId
-    ? await query.eq('company_id', company.id).eq('project_id', expectedProjectId).maybeSingle()
+    ? await query.eq('project_id', expectedProjectId).maybeSingle()
     : await query.single()
 
   if (expectedProjectId && lookupError) return { error: 'Failed to look up photo for removal' }
@@ -386,9 +435,9 @@ export async function deletePhoto(photoId: string, expectedProjectId?: string) {
 }
 
 export async function reorderPhotos(photoIds: string[]) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext(false)
   if ('error' in ctx) return { error: ctx.error }
-  const { supabase } = ctx
+  const { supabase, company } = ctx
 
   // Update sort_order for each photo in parallel
   const updates = photoIds.map((id, index) =>
@@ -396,6 +445,7 @@ export async function reorderPhotos(photoIds: string[]) {
       .from('photos')
       .update({ sort_order: index })
       .eq('id', id)
+      .eq('company_id', company.id)
   )
 
   const results = await Promise.all(updates)

@@ -112,7 +112,7 @@ export async function saveEstimate(rawEstimateData: SaveEstimateInput) {
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
   const companyId = company.id as string
@@ -398,7 +398,7 @@ export async function savePresentationSettings(
   if ('error' in ctx) return { error: ctx.error }
   const denied = await assertWritable()
   if (denied) return denied
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
   const { supabase, company } = ctx
   const companyId = company.id as string
@@ -476,10 +476,7 @@ export async function createBlankEstimate(projectId: string) {
     return { data: { estimateId: current.id as string } }
   }
 
-  // Credits plan 2026-11-20: a blank estimate uses no AI, so it is refused only
-  // while the app is read-only (paywalled); returning the existing current one
-  // above is a read and stays allowed.
-  const billingDenied = await billingEditDenied(ctx.company.id)
+  const billingDenied = await billingEditDenied(ctx.company.id, 'manual')
   if (billingDenied) return billingDenied
 
   // Company defaults
@@ -734,8 +731,7 @@ export async function logDeliveryAction(input: {
     }
     const { supabase, company } = ctx
     const companyId = company.id as string
-    // SEED-055 Phase D: read-only while paywalled - no delivery-log writes.
-    if (await billingEditDenied(companyId)) return
+    if (await billingEditDenied(companyId, 'manual')) return
 
     // Verify the estimate belongs to this company (RLS also enforces it, but
     // this gives us a clear early-return path with logging).
@@ -798,7 +794,7 @@ export async function setEstimateSharePassword(
 
   const denied = await assertCompanyWritable(companyId)
   if (denied) return { success: false, error: denied.error }
-  const billingDenied = await billingEditDenied(companyId)
+  const billingDenied = await billingEditDenied(companyId, 'manual')
   if (billingDenied) return { success: false, error: billingDenied.error }
 
   let update: { share_password_hash: string | null; share_password_set_at: string | null }

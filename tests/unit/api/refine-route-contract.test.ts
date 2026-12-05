@@ -30,6 +30,10 @@ const mockFrom = vi.fn()
 const mockRefineEstimate = vi.fn()
 const mockRateLimit = vi.fn()
 const mockDemoGuard = vi.fn()
+const mockHasPlanCapability = vi.fn()
+vi.mock('@/lib/billing/plan-features', () => ({
+  hasPlanCapability: (...args: unknown[]) => mockHasPlanCapability(...args),
+}))
 
 // Phase 167-01 (BILL-01): the route now runs a credit gate on every request —
 // stub it permissive (plain async fn, not vi.fn, so no global mock reset can
@@ -129,6 +133,7 @@ describe('HARD-01: refine route response-shape + status-code contract', () => {
     mockRateLimit.mockResolvedValue({ allowed: true })
     mockRefineEstimate.mockResolvedValue(REFINED_OUTPUT)
     mockGetActiveCompanyId.mockResolvedValue('company-1')
+    mockHasPlanCapability.mockResolvedValue(false)
     mockFrom.mockImplementation((table: string) => {
       if (table === 'companies') {
         return {
@@ -156,6 +161,19 @@ describe('HARD-01: refine route response-shape + status-code contract', () => {
         select: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }),
       }
     })
+  })
+
+  it('rejects photo input before AI when the current plan disables photos', async () => {
+    const request = new Request('http://localhost/api/estimates/est-1/refine', {
+      method: 'POST', headers: { 'content-type': 'multipart/form-data' },
+    })
+    const form = new FormData()
+    form.append('photos', new File(['image'], 'photo.jpg', { type: 'image/jpeg' }))
+    vi.spyOn(request, 'formData').mockResolvedValue(form)
+    const response = await POST(request, PARAMS)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'photo_plan_required' })
+    expect(mockRefineEstimate).not.toHaveBeenCalled()
   })
 
   it('success → { success: true, refined, instruction } with status 200', async () => {

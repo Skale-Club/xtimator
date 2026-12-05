@@ -35,6 +35,7 @@ const PRO_EMPTY: CompanyRow = {
 }
 let companyRow: CompanyRow = FREE_EMPTY
 let companyReadFails = false // the companies read comes back with a database error
+let manualEstimates = true
 
 vi.mock('@/lib/billing/billing-config', () => ({
   getBillingConfig: async () => ({
@@ -53,7 +54,14 @@ vi.mock('@/lib/supabase/service', () => ({
       return { data: { estimate_id: 'blank-estimate', version: 1 }, error: null }
     },
     from: (table: string) =>
-      table === 'companies'
+      table === 'platform_integrations'
+        ? chain({
+            data: { metadata: Object.fromEntries(['free', 'trial', 'pro', 'business'].map(
+              (tier) => [tier, { manualEstimates }]
+            )) },
+            error: null,
+          })
+        : table === 'companies'
         ? { select: () => ({ eq: () => ({ maybeSingle: async () => (companyReadFails ? { data: null, error: { message: 'boom' } } : { data: companyRow, error: null }) }) }) }
         : table === 'credit_lots'
           ? {
@@ -146,6 +154,7 @@ beforeEach(() => {
   enforcementEnabled = true
   companyRow = FREE_EMPTY
   companyReadFails = false
+  manualEstimates = true
 })
 
 type Result = { code?: string; error?: string } | undefined | null
@@ -164,14 +173,25 @@ const editGates: Array<[string, () => Promise<unknown>]> = [
   ['renameProjectAction', () => renameProjectAction('p1', 'New name')],
   ['updateClientAction', () => updateClientAction('c1', clientForm)],
   ['updateClientFieldsAction', () => updateClientFieldsAction('c1', { notes: 'Follow up' })],
-  ['createFolder (price book write)', () => createFolder('Plumbing')],
 ]
 
-describe('paywalled company (free, no credits): read-only', () => {
-  it.each([...createGates, ...editGates])('%s is refused with code paywalled', async (_name, run) => {
+describe('free company with exhausted credits', () => {
+  it.each([...createGates, ...editGates])('%s proceeds with manual access enabled', async (_name, run) => {
+    expect(codeOf(await run())).toBeUndefined()
+  })
+
+  it('creates a blank estimate successfully', async () => {
+    expect(await createBlankEstimate('p1')).toMatchObject({ data: { estimateId: 'blank-estimate' } })
+  })
+
+  it.each([...createGates, ...editGates])('%s honors the administrator’s manual access setting', async (_name, run) => {
+    manualEstimates = false
     const res = await run()
-    expect(codeOf(res)).toBe('paywalled')
-    expect((res as { error: string }).error).toMatch(/subscribe/i)
+    expect(codeOf(res)).toBe('manual_estimates_disabled')
+  })
+
+  it('preserves the separate price book gate', async () => {
+    expect(codeOf(await createFolder('Plumbing'))).toBe('paywalled')
   })
 
   it('the neutral agent createEstimate (MCP / chat / WhatsApp) refuses', async () => {
@@ -194,14 +214,7 @@ describe('out_of_credits company (Pro, subscription live, no credits)', () => {
     companyRow = PRO_EMPTY
   })
 
-  // Credits plan 2026-11-20: only the capture entry (a project made for an AI
-  // estimate) needs credits; a blank estimate, a duplicate and a client cost
-  // none, so a paying subscriber can always make them.
-  it('createProjectAction (the capture entry) is refused with code out_of_credits', async () => {
-    expect(codeOf(await createProjectAction({} as never))).toBe('out_of_credits')
-  })
-
-  it.each(createGates.filter(([name]) => name !== 'createProjectAction'))(
+  it.each(createGates)(
     '%s (no AI) is NOT blocked by billing for a subscriber',
     async (_name, run) => {
       const code = codeOf(await run())

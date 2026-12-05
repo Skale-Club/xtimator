@@ -15,6 +15,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 
 import { getActiveCompany } from '@/lib/queries/active-company'
+import { hasPlanCapability } from '@/lib/billing/plan-features'
 import { isDemoCompany } from '@/lib/demo/config'
 import { resolveIssuer } from '@/lib/oauth/issuer'
 
@@ -42,6 +43,18 @@ export default async function McpSettingsPage() {
   // pattern the rest of the settings sub-pages use).
   if (!company) redirect('/onboarding')
   if (isDemoCompany(company.id)) redirect('/settings/company')
+
+  if (!await hasPlanCapability(company.id, 'mcp').catch(() => false)) {
+    return (
+      <div className="space-y-3">
+        <h1 className="text-2xl font-semibold"><T text="MCP Server" /></h1>
+        <p className="text-sm text-muted-foreground"><T text="MCP is unavailable on your current plan." /></p>
+        <Link href="/settings/billing" className="text-sm font-medium text-primary underline underline-offset-2">
+          <T text="View billing" />
+        </Link>
+      </div>
+    )
+  }
 
   const mcpUrl = `${issuer}/api/mcp`
   const claudeCodeCmd = `claude mcp add xtimator ${mcpUrl}`

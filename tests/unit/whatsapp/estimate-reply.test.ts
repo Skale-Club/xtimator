@@ -61,6 +61,18 @@ describe('estimate reply reservation', () => {
     await expect(sendEstimateReply(svc, request)).resolves.toBe('wamid.accepted')
     await expect(sendEstimateReply(svc, { ...request, body: 'Another price' })).resolves.toBeNull()
     expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]?.[2]).toEqual({ companyId: 'company', purpose: 'bot_reply', billable: true })
+  })
+
+  it('keeps a nonbillable failure notice reserved once across repeated delivery attempts', async () => {
+    const { svc } = database()
+    const notice = { ...request, body: 'Please try again', billable: false }
+    send.mockResolvedValue('wamid.notice')
+    await expect(sendEstimateReply(svc, notice)).resolves.toBe('wamid.notice')
+    await expect(sendEstimateReply(svc, notice)).resolves.toBe('wamid.notice')
+    expect(send).toHaveBeenCalledExactlyOnceWith(request.ownerPhone, { type: 'text', text: { body: notice.body } }, {
+      companyId: 'company', purpose: 'ops', billable: false,
+    })
   })
 
   it('holds an ambiguous send for review and does not call Meta again', async () => {

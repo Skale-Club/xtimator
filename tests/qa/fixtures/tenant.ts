@@ -31,6 +31,15 @@ export function createQaFixture(baseURL: string, {
   expiredShare = false,
   taxExemptLine = false,
   measuredMinimum = false,
+  photoPlan,
+}: {
+  captureStorage?: boolean
+  platformAdmin?: boolean
+  brandedShare?: boolean
+  expiredShare?: boolean
+  taxExemptLine?: boolean
+  measuredMinimum?: boolean
+  photoPlan?: 'pro' | 'trial'
 } = {}) {
   const { localApp, supabaseOrigin, serviceKey } = requireQaDevelopment(baseURL)
   const campaignId = process.env.GITHUB_RUN_ID
@@ -133,8 +142,16 @@ export function createQaFixture(baseURL: string, {
         online_payments_allowed: false, online_payments_enabled: false,
         email_delivery_enabled: false, sms_delivery_enabled: false,
         notify_on_view: false, notify_on_accept: false, notify_on_decline: false,
+        ...(photoPlan === 'pro' ? { tier: 'pro', stripe_subscription_id: `sub_qa_${runId}`, stripe_subscription_status: 'active' } : {}),
       })
     ).error)
+    if (photoPlan) {
+      check('grant synthetic development credits to the photo fixture', (await db.rpc('grant_credit_lot', {
+        p_company_id: companyId, p_source: photoPlan === 'trial' ? 'signup' : 'adjust',
+        p_credits: photoPlan === 'trial' ? 350 : 1000, p_expires_at: null, p_period_key: null,
+        p_ref_id: null, p_idempotency_key: `qa-photo-${runId}`, p_reason: photoPlan === 'trial' ? 'grant' : 'adjust',
+      })).error)
+    }
     check('insert the tenant membership', (await db.from('company_members').insert({
       user_id: userId, company_id: companyId, role: 'owner',
     })).error)
@@ -146,26 +163,28 @@ export function createQaFixture(baseURL: string, {
       id: projectId, company_id: companyId, client_id: clientId, name: projectName,
       input_mode: 'text', status, total,
     })).error)
-    check('insert the estimate', (await db.from('estimates').insert({
-      id: estimateId, company_id: companyId, project_id: projectId, share_token: shareToken,
-      language: 'en', currency_code: 'USD', status, summary, subtotal: total, total,
-      sent_at: status === 'sent' ? timestamp : null,
-      ...(publicSlugToken && { public_slug_token: publicSlugToken }),
-      ...(shareExpiresAt && { share_expires_at: shareExpiresAt }),
-    })).error)
-    check('insert the estimate section', (await db.from('estimate_sections').insert({
-      id: sectionId, estimate_id: estimateId, company_id: companyId, title: sectionTitle, subtotal: total,
-    })).error)
-    check('insert the estimate line', (await db.from('estimate_items').insert({
-      id: itemId, section_id: sectionId, company_id: companyId, description: lineDescription,
-      quantity: 2, unit: 'ea', unit_price: initialLineTotal / 2, total: initialLineTotal, taxable: false,
-      ...(measuredMinimum && { quantity: 31, unit: 'sq ft', unit_price: 2, minimum_price: 150, price_source: 'price_book' }),
-    })).error)
-    if (taxExemptLine) {
-      check('insert the exempt estimate line', (await db.from('estimate_items').insert({
-        id: exemptItemId, section_id: sectionId, company_id: companyId, description: exemptLineDescription,
-        quantity: 1, unit: 'ea', unit_price: exemptLineTotal, total: exemptLineTotal, taxable: false,
+    if (photoPlan !== 'trial') {
+      check('insert the estimate', (await db.from('estimates').insert({
+        id: estimateId, company_id: companyId, project_id: projectId, share_token: shareToken,
+        language: 'en', currency_code: 'USD', status, summary, subtotal: total, total,
+        sent_at: status === 'sent' ? timestamp : null,
+        ...(publicSlugToken && { public_slug_token: publicSlugToken }),
+        ...(shareExpiresAt && { share_expires_at: shareExpiresAt }),
       })).error)
+      check('insert the estimate section', (await db.from('estimate_sections').insert({
+        id: sectionId, estimate_id: estimateId, company_id: companyId, title: sectionTitle, subtotal: total,
+      })).error)
+      check('insert the estimate line', (await db.from('estimate_items').insert({
+        id: itemId, section_id: sectionId, company_id: companyId, description: lineDescription,
+        quantity: 2, unit: 'ea', unit_price: initialLineTotal / 2, total: initialLineTotal, taxable: false,
+        ...(measuredMinimum && { quantity: 31, unit: 'sq ft', unit_price: 2, minimum_price: 150, price_source: 'price_book' }),
+      })).error)
+      if (taxExemptLine) {
+        check('insert the exempt estimate line', (await db.from('estimate_items').insert({
+          id: exemptItemId, section_id: sectionId, company_id: companyId, description: exemptLineDescription,
+          quantity: 1, unit: 'ea', unit_price: exemptLineTotal, total: exemptLineTotal, taxable: false,
+        })).error)
+      }
     }
     check('insert the owned session', (await db.from('xtimator_sessions').insert({
       id: sessionId, user_id: userId, token_hash: tokenHash, auth_time: timestamp,
@@ -183,7 +202,7 @@ export function createQaFixture(baseURL: string, {
 
   function seed({ status = 'sent' }: { status?: 'draft' | 'sent' } = {}) {
     if (closing) throw new Error('QA fixture is closing')
-    seedWork ??= insertRows(status)
+    seedWork ??= insertRows(photoPlan === 'trial' ? 'draft' : status)
     return seedWork
   }
 
@@ -399,7 +418,7 @@ export function createQaFixture(baseURL: string, {
     if (!cookieExpiry || closing) throw new Error('Seed the QA fixture before reading its rows')
     const [recordings, photos] = await Promise.all([
       db.from('recordings').select('id, storage_path, duration_seconds, transcript').eq('company_id', companyId).eq('project_id', projectId),
-      db.from('photos').select('id, storage_path, ai_description').eq('company_id', companyId).eq('project_id', projectId),
+      db.from('photos').select('id, storage_path, ai_description, storage_bytes, trial_capture').eq('company_id', companyId).eq('project_id', projectId),
     ])
     check('read the fixture recordings', recordings.error)
     check('read the fixture photos', photos.error)

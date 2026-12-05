@@ -66,7 +66,9 @@ function configureSupabase() {
       return {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: photoRow, error: null }),
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({ data: photoRow, error: null }),
+            }),
           }),
         }),
         delete: vi.fn().mockReturnValue({

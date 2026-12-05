@@ -160,10 +160,12 @@ export async function revokeRefreshToken(refreshToken: string): Promise<void> {
 export async function rotateRefreshToken(
   refreshToken: string,
   clientId: string,
+  authorize?: (companyId: string) => Promise<boolean>,
 ): Promise<IssuedTokenPair | null> {
   const resolved = await resolveRefreshToken(refreshToken)
   if (!resolved) return null
   if (resolved.client_id !== clientId) return null
+  if (authorize && !await authorize(resolved.company_id)) return null
 
   // Issue NEW pair before revoking, so a transient failure doesn't lock the user out.
   const pair = await issueTokenPair({

@@ -13,6 +13,8 @@ import { sendSms } from '@/lib/sms/client'
 import { EVENT_CATEGORIES, type EventType } from '@/lib/notifications/event-types'
 import { resolveChannels } from '@/lib/notifications/preferences'
 import { notifyOps } from '@/lib/observability/ops-alert'
+import { getApprovedWhatsAppCreditTemplate, hasWhatsAppCreditNoticeConsent } from '@/lib/whatsapp/credit-notices'
+import { getPlanFeatures } from '@/lib/billing/plan-features'
 import {
   EVENT_NOTIFICATION_WHATSAPP_SEND,
   EVENT_NOTIFICATION_SMS_SEND,
@@ -33,17 +35,17 @@ async function deliverNotification(
   to: string,
   lastInboundAt: string | null,
 ): Promise<Delivery> {
-  const meta = { companyId: data.companyId, purpose: 'owner_notification', billable: true } as const
+  const creditNotice = data.channel === 'whatsapp' ? data.creditNotice : undefined
+  const meta = { companyId: data.companyId, purpose: 'owner_notification', billable: !creditNotice } as const
   if (data.channel === 'whatsapp') {
+    const template = creditNotice
+      ? await getApprovedWhatsAppCreditTemplate(creditNotice, data.ownerLanguage ?? 'en', data.variables)
+      : { name: data.templateName, languageCode: data.languageCode, bodyVariables: data.variables }
     const sent = await sendOwnerWhatsApp({
       to,
       companyId: data.companyId,
-      text: data.title ? `${data.title}\n${data.body ?? ''}`.trim() : data.variables.join('\n'),
-      template: {
-        name: data.templateName,
-        languageCode: data.languageCode,
-        bodyVariables: data.variables,
-      },
+      text: [data.title, data.body].filter(Boolean).join('\n') || data.variables.join('\n'),
+      template,
       meta,
       lastInboundAt,
     })
@@ -130,8 +132,17 @@ export const notificationChannelSend = inngest.createFunction(
         return { ok: true, channel, skipped: 'outbound_blocked' }
       }
 
-      const channels = await resolveChannels(data.eventType as EventType, data.userId, undefined, { throwOnReadError: true })
-      if (!channels[channel]) return { ok: true, channel, skipped: 'channel_disabled' }
+      const isCreditNotice = data.channel === 'whatsapp' && Boolean(data.creditNotice)
+      const allowed = isCreditNotice
+        ? (await getPlanFeatures()).whatsappCreditMetering && await hasWhatsAppCreditNoticeConsent(data.userId)
+        : (await resolveChannels(data.eventType as EventType, data.userId, undefined, { throwOnReadError: true }))[channel]
+      if (!allowed) return { ok: true, channel, skipped: 'channel_disabled' }
+      if (isCreditNotice) {
+        const { data: owner, error } = await svc.from('company_members').select('user_id')
+          .eq('company_id', data.companyId).eq('user_id', data.userId).eq('role', 'owner').maybeSingle()
+        if (error) throw new Error('Could not verify credit notice owner', { cause: error })
+        if (!owner) return { ok: true, channel, skipped: 'recipient_authority_changed' }
+      }
 
       const lastInboundAt = channel === 'whatsapp' ? await getOwnerLastInboundAt(svc, data.companyId, to) : null
       const currentRecipient = channel === 'whatsapp'

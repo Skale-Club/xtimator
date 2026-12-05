@@ -13,10 +13,7 @@ import { convertImageToWebp } from '@/lib/image/webp'
 const MAX_LOGO_SIZE = 2 * 1024 * 1024
 const ACCEPTED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
 
-// SEED-055 Phase D: `kind` picks the billing gate. Creating a client needs credits
-// (paywalled / out_of_credits refuse); every other write is refused only while
-// paywalled (read-only app). Denials carry a machine `code` for the UI.
-async function getAuthContext(kind: 'create' | 'edit' = 'edit') {
+async function getAuthContext(scope: 'manual' | 'logo' = 'manual') {
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
   const claims = claimsData?.claims ?? null
@@ -32,18 +29,14 @@ async function getAuthContext(kind: 'create' | 'edit' = 'edit') {
   const denied = await assertWritable()
   if (denied) return { ...denied, code: undefined }
 
-  // Credits plan 2026-11-20: a client costs no credits, so creating one is
-  // refused only while the app is read-only (paywalled), like an edit. `kind`
-  // is kept for the callers.
-  void kind
-  const billingDenied = await billingEditDenied(company.id)
+  const billingDenied = await billingEditDenied(company.id, scope === 'manual' ? 'manual' : undefined)
   if (billingDenied) return billingDenied
 
   return { supabase, company }
 }
 
 export async function createClientAction(formData: ClientFormValues) {
-  const ctx = await getAuthContext('create')
+  const ctx = await getAuthContext()
   if ('error' in ctx) return { error: ctx.error, code: ctx.code }
   const { supabase, company } = ctx
 
@@ -128,7 +121,7 @@ export async function updateClientFieldsAction(clientId: string, patch: Partial<
 }
 
 export async function removeClientLogo(clientId: string) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext('logo')
   if ('error' in ctx) return { error: ctx.error, code: ctx.code }
   const { supabase } = ctx
 
@@ -151,7 +144,7 @@ export async function removeClientLogo(clientId: string) {
  * gate as every other client mutation in this file.
  */
 export async function uploadClientLogoAction(clientId: string, formData: FormData) {
-  const ctx = await getAuthContext()
+  const ctx = await getAuthContext('logo')
   if ('error' in ctx) return { error: ctx.error, code: ctx.code }
   const { supabase, company } = ctx
 

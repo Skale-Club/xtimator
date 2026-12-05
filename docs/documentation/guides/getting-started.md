@@ -2,7 +2,7 @@
 
 1. Sign in to [Xtimator](https://xtimator.com) and follow the prompts to set up your company.
 2. Open **Settings → Company** and check the business name, contact details, and logo your clients will see.
-3. Select **New** in your workspace and describe the work. Start with a recording or written notes, and add photos when they help explain the job.
+3. Select **New** in your workspace. Choose **Start blank** to build a manual estimate, or describe the work to start with AI.
 4. Review the draft in the estimate editor. Check the customer, scope, quantities, and prices before sharing.
 5. Open **Share** to prepare the client link or download the PDF.
 

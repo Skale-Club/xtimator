@@ -56,7 +56,7 @@ describe('compressImage', () => {
     getContext: ReturnType<typeof vi.fn>
     toBlob: ReturnType<typeof vi.fn>
   }
-  let mockCtx: { drawImage: ReturnType<typeof vi.fn> }
+  let mockCtx: { drawImage: ReturnType<typeof vi.fn>; fillRect: ReturnType<typeof vi.fn> }
   let capturedOnload: (() => void) | null
   let capturedImgSrc: string
 
@@ -64,7 +64,7 @@ describe('compressImage', () => {
     capturedOnload = null
     capturedImgSrc = ''
 
-    mockCtx = { drawImage: vi.fn() }
+    mockCtx = { drawImage: vi.fn(), fillRect: vi.fn() }
     mockCanvas = {
       width: 0,
       height: 0,
@@ -125,8 +125,8 @@ describe('compressImage', () => {
   it('compresses image wider than 2000px to max width 2000', async () => {
     // Override Image to have large dimensions
     vi.stubGlobal('Image', class MockImage {
-      width = 4000
-      height = 3000
+      naturalWidth = 4000
+      naturalHeight = 3000
       onload: (() => void) | null = null
       onerror: (() => void) | null = null
       private _src = ''
@@ -148,8 +148,8 @@ describe('compressImage', () => {
 
   it('leaves dimensions unchanged for image narrower than 2000px', async () => {
     vi.stubGlobal('Image', class MockImage {
-      width = 800
-      height = 600
+      naturalWidth = 800
+      naturalHeight = 600
       onload: (() => void) | null = null
       onerror: (() => void) | null = null
       private _src = ''
@@ -170,8 +170,8 @@ describe('compressImage', () => {
 
   it('returns JPEG blob (type image/jpeg)', async () => {
     vi.stubGlobal('Image', class MockImage {
-      width = 800
-      height = 600
+      naturalWidth = 800
+      naturalHeight = 600
       onload: (() => void) | null = null
       onerror: (() => void) | null = null
       private _src = ''

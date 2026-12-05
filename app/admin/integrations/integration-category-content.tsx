@@ -30,6 +30,8 @@ import { PriceResearchConfigForm } from './price-research-config-form'
 import { DEFAULT_BILLING_CONFIG, getBillingConfig } from '@/lib/billing/billing-config'
 import { aggregateAiCostByOperation, type OpCostStat } from '@/lib/billing/calibration'
 import { BillingConfigForm } from './billing-config-form'
+import { PlanFeaturesForm } from './plan-features-form'
+import { getPlanFeatures } from '@/lib/billing/plan-features'
 import { SaasSalesForm } from './saas-sales-form'
 import { getSaasSalesConfig } from '@/lib/billing/saas-sales'
 import { MeasuredCostCard } from './measured-cost-card'
@@ -311,6 +313,7 @@ export async function IntegrationCategoryContent({
 
       {category.showBillingConfig && (
         <>
+          <PlanFeaturesForm current={await getPlanFeatures()} />
           <MeasuredCostCard
             stats={costStats}
             markup={billingConfig.markup}

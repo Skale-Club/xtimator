@@ -38,6 +38,18 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import sharp from 'sharp'
+import { normalizeJobPhoto } from '@/lib/image/webp'
+
+const photoAccess = vi.hoisted(() => ({ allowed: true }))
+vi.mock('@/lib/billing/plan-features', () => ({
+  getJobPhotoPolicy: async () => ({ allowed: photoAccess.allowed, tier: 'trial', maxEdge: 2000,
+    maxBytes: 500_000, storageBytes: 6_000_000, maxTrialPhotos: 5 }),
+}))
+vi.mock('@/lib/entitlements-server', () => ({
+  getEntitlementsForTier: async () => ({ maxPhotosPerEstimate: 20 }),
+}))
 
 // Heavy real-module imports (LangGraph adapter graph). Mirrors the timeout
 // rationale in tests/unit/whatsapp/never-reply-regression.test.ts and
@@ -202,6 +214,8 @@ interface ServiceClientOpts {
   poisonStorage: boolean
   conversationRow?: unknown
   messagesRows?: unknown[]
+  savedPhoto?: unknown
+  reservation?: 'existing' | 'storage_limit'
 }
 
 function makeServiceClient(opts: ServiceClientOpts) {
@@ -219,11 +233,15 @@ function makeServiceClient(opts: ServiceClientOpts) {
     return {
       insert: vi.fn(async () => ({ error: null })),
       update: vi.fn(() => makeChain(null)),
-      select: vi.fn(() => makeChain(null)),
+      select: vi.fn(() => makeChain(table === 'photos' ? opts.savedPhoto ?? null : null)),
+      delete: vi.fn(() => makeChain(null)),
     }
   })
 
-  const client: Record<string, unknown> = { from }
+  const client: Record<string, unknown> = {
+    from,
+    rpc: vi.fn(async () => ({ data: opts.reservation ?? 'reserved', error: null })),
+  }
 
   if (opts.poisonStorage) {
     // THE anti-silent-pass mechanism (see file header). A getter, not a
@@ -280,8 +298,19 @@ const IMAGE_MEDIA_ID = 'media-img-1'
 const AUDIO_MSG_ID = 'wamid.AUDIO1'
 const AUDIO_MEDIA_ID = 'media-aud-1'
 
-const EXPECTED_IMAGE_KEY = `${COMPANY_ID}/whatsapp/${PROJECT_ID}-${IMAGE_MEDIA_ID}.jpeg`
+let EXPECTED_IMAGE_KEY: string
+let originalImage: Buffer
+let optimizedImage: Buffer
 const EXPECTED_AUDIO_KEY = `${COMPANY_ID}/whatsapp/${AUDIO_MSG_ID}.ogg`
+
+beforeAll(async () => {
+  originalImage = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#123456' } }).jpeg().toBuffer()
+  optimizedImage = await normalizeJobPhoto(originalImage)
+  const hash = createHash('sha256').update(`whatsapp:${COMPANY_ID}:${PROJECT_ID}:${IMAGE_MSG_ID}`).digest('hex')
+  const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+  const digest = createHash('sha256').update(optimizedImage).digest('hex')
+  EXPECTED_IMAGE_KEY = `${COMPANY_ID}/whatsapp/${id}-${digest}.webp`
+})
 
 function imageMessage(): WhatsAppMessage {
   return {
@@ -315,13 +344,14 @@ async function driveIngest(messages: WhatsAppMessage[]) {
 }
 
 beforeEach(() => {
+  photoAccess.allowed = true
   r2Store = new Map()
   putCalls = []
   supabaseUploadCalls = []
   supabaseSignCalls = []
   downloadWhatsAppMedia.mockReset()
   downloadWhatsAppMedia.mockImplementation(async (mediaId: string) =>
-    Buffer.from(`fake-bytes-${mediaId}`)
+    mediaId === IMAGE_MEDIA_ID ? originalImage : Buffer.from(`fake-bytes-${mediaId}`)
   )
   transcribeAudioOR.mockClear()
   analyzePhotoOR.mockClear()
@@ -358,8 +388,46 @@ describe('WhatsApp inbound media — single-backend proof (R2 configured)', () =
     expect(putCalls).toHaveLength(1)
     expect(putCalls[0].Bucket).toBe('photos')
     expect(putCalls[0].Key).toBe(EXPECTED_IMAGE_KEY)
-    expect(putCalls[0].ContentType).toBe('image/jpeg')
+    expect(putCalls[0].ContentType).toBe('image/webp')
     expect(r2Store.has(`photos/${EXPECTED_IMAGE_KEY}`)).toBe(true)
+    expect(currentServiceClient?.rpc).toHaveBeenCalledWith('reserve_job_photo_upload', expect.objectContaining({
+      p_company_id: COMPANY_ID, p_project_id: PROJECT_ID, p_storage_path: EXPECTED_IMAGE_KEY,
+      p_storage_bytes: optimizedImage.length, p_project_limit: 5, p_trial_capture: true,
+    }))
+  })
+
+  it('blocks a new photo before download or vision when photo access is disabled', async () => {
+    photoAccess.allowed = false
+    await driveIngest([imageMessage()])
+    expect(downloadWhatsAppMedia).not.toHaveBeenCalled()
+    expect(analyzePhotoOR).not.toHaveBeenCalled()
+    expect(currentServiceClient?.rpc).not.toHaveBeenCalled()
+    expect(putCalls).toHaveLength(0)
+  })
+
+  it('recovers a saved photo after photo access is disabled', async () => {
+    photoAccess.allowed = false
+    currentServiceClient = makeServiceClient({ poisonStorage: true,
+      savedPhoto: { storage_path: EXPECTED_IMAGE_KEY, ai_description: 'a description' } })
+    expect(await driveIngest([imageMessage()])).toEqual({})
+    expect(downloadWhatsAppMedia).not.toHaveBeenCalled()
+    expect(analyzePhotoOR).not.toHaveBeenCalled()
+    expect(putCalls).toHaveLength(0)
+  })
+
+  it('blocks storage and vision when the reservation reaches the storage limit', async () => {
+    currentServiceClient = makeServiceClient({ poisonStorage: true, reservation: 'storage_limit' })
+    await driveIngest([imageMessage()])
+    expect(currentServiceClient.rpc).toHaveBeenCalledOnce()
+    expect(analyzePhotoOR).not.toHaveBeenCalled()
+    expect(putCalls).toHaveLength(0)
+  })
+
+  it('resumes an identical pending reservation before a photo row exists', async () => {
+    currentServiceClient = makeServiceClient({ poisonStorage: true, reservation: 'existing' })
+    expect(await driveIngest([imageMessage()])).toEqual({})
+    expect(putCalls).toEqual([expect.objectContaining({ Key: EXPECTED_IMAGE_KEY })])
+    expect(analyzePhotoOR).toHaveBeenCalledOnce()
   })
 
   it('an inbound audio writes exactly one object to R2 (bucket audio, expected key)', async () => {

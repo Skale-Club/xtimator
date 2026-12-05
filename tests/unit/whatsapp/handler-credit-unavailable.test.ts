@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({
+  getWhatsAppPlan: vi.fn().mockResolvedValue({ allowed: true }),
+}))
+
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => null,
+  requireServiceClient: () => { throw new Error('Use the injected Supabase fixture') },
+}))
+
 /**
  * Owner decision: paid AI fails CLOSED when the credit balance cannot be read.
  * The WhatsApp estimate path must answer with a plain "try again" (in the

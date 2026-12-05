@@ -12,6 +12,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mockTranscribe = vi.fn()
 const mockAnalyzePhoto = vi.fn()
 const mockDownload = vi.fn()
+const mockPhotoPolicy = vi.fn()
+vi.mock('@/lib/billing/plan-features', () => ({ getJobPhotoPolicy: (...args: unknown[]) => mockPhotoPolicy(...args) }))
 
 vi.mock('@/lib/ai/openrouter-client', () => ({
   transcribeAudioOR: (...args: unknown[]) => mockTranscribe(...args),
@@ -37,9 +39,20 @@ const supabase = {} as never
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockPhotoPolicy.mockResolvedValue({ allowed: true })
 })
 
 describe('normalizeMessage', () => {
+  it('does not download or run vision if the plan blocks job photos', async () => {
+    mockPhotoPolicy.mockResolvedValueOnce({ allowed: false })
+    const result = await normalizeMessage({
+      id: 'blocked-photo', timestamp: '1', type: 'image', image: { id: 'photo-id', mime_type: 'image/jpeg' },
+    }, 'company-1', supabase)
+    expect(result.reason).toBe('photo_plan_required')
+    expect(mockDownload).not.toHaveBeenCalled()
+    expect(mockAnalyzePhoto).not.toHaveBeenCalled()
+  })
+
   it('Test 1: text passthrough returns body unchanged', async () => {
     const msg: WhatsAppMessage = {
       id: 'm1',

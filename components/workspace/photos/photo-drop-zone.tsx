@@ -5,7 +5,7 @@ import { useRef, useState, useCallback } from 'react'
 import { Upload, CameraIcon, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
-import { compressImage, isLikelyHeic } from '@/lib/utils/image-compressor'
+import { compressImage, isImageUpload, JOB_PHOTO_UPLOAD_EDGE } from '@/lib/utils/image-compressor'
 import { uploadProjectPhoto } from '@/lib/actions/photo'
 import type { Photo } from '@/lib/queries/photo'
 import { useTranslation } from '@/lib/i18n/use-translation'
@@ -15,6 +15,7 @@ interface PhotoDropZoneProps {
   companyId: string
   currentCount: number
   maxPhotos?: number
+  useCaptureUpload?: boolean
   onPhotosUploaded: (photos: Photo[]) => void
 }
 
@@ -23,6 +24,7 @@ export function PhotoDropZone({
   companyId,
   currentCount,
   maxPhotos = 20,
+  useCaptureUpload = false,
   onPhotosUploaded,
 }: PhotoDropZoneProps) {
   const { t } = useTranslation()
@@ -34,7 +36,7 @@ export function PhotoDropZone({
 
   const processFiles = useCallback(
     async (files: FileList | File[]) => {
-      const fileArray = Array.from(files).filter((f) => f.type.startsWith('image/'))
+      const fileArray = Array.from(files).filter(isImageUpload)
       if (fileArray.length === 0) {
         toast.error(localizedNotice(t, 'No image files selected'))
         return
@@ -57,23 +59,10 @@ export function PhotoDropZone({
       for (let i = 0; i < fileArray.length; i++) {
         const file = fileArray[i]
 
-        // Pre-launch audit fix: HEIC/HEIF (iPhone default camera format) can't
-        // be decoded by <canvas> in most browsers — reject with a clear
-        // message rather than silently uploading raw HEIC bytes mislabeled
-        // as image/jpeg (which broke thumbnails and AI photo analysis).
-        if (await isLikelyHeic(file)) {
-          toast.error(
-            localizedNotice(t,
-              'Photo {number} is in HEIC format, which isn\'t supported. On iPhone, go to Settings > Camera > Formats and choose "Most Compatible".',
-              { number: i + 1 })
-          )
-          continue
-        }
-
         // Compress image; on failure, skip rather than upload a mislabeled blob.
         let blob: Blob
         try {
-          blob = await compressImage(file, 2000, 0.85)
+          blob = await compressImage(file, JOB_PHOTO_UPLOAD_EDGE)
         } catch {
           toast.error(localizedNotice(t, 'Failed to process photo {number}', { number: i + 1 }))
           continue
@@ -82,11 +71,14 @@ export function PhotoDropZone({
         // Upload the already-compressed blob — server re-encodes to WebP and
         // creates the DB record in one round-trip.
         const fd = new FormData()
-        fd.set('file', blob, `${crypto.randomUUID()}.jpg`)
-        const result = await uploadProjectPhoto(projectId, fd, currentCount + i)
+        const uploadId = crypto.randomUUID()
+        fd.set('file', blob, `${uploadId}.jpg`)
+        const result = await uploadProjectPhoto(projectId, fd, currentCount + i, useCaptureUpload ? uploadId : undefined)
         if ('error' in result) {
           console.error('Project photo upload failed', result.error)
-          toast.error(localizedNotice(t, 'Failed to upload photo {number}', { number: i + 1 }))
+          toast.error(result.code === 'photo_storage_limit' || result.code === 'photo_plan_required'
+            ? localizedNotice(t, result.code === 'photo_storage_limit' ? 'Your photo storage limit has been reached.' : 'New job photos require an eligible plan.')
+            : localizedNotice(t, 'Failed to upload photo {number}', { number: i + 1 }))
           continue
         }
 
@@ -102,7 +94,7 @@ export function PhotoDropZone({
           : localizedNotice(t, '{count} photos uploaded', { count: newPhotos.length }))
       }
     },
-    [projectId, currentCount, maxPhotos, onPhotosUploaded, t]
+    [projectId, currentCount, maxPhotos, onPhotosUploaded, t, useCaptureUpload]
   )
 
   const handleDragOver = useCallback((e: React.DragEvent) => {

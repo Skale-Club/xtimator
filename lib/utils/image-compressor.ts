@@ -1,11 +1,10 @@
-// Pre-launch audit fix: HEIC/HEIF photos from an iPhone's default camera
-// format can't be decoded by <img>/<canvas> in most browsers, so
-// compressImage below would reject and the caller used to silently fall
-// back to uploading the raw HEIC bytes mislabeled as image/jpeg. Detect it
-// up front (file.type is unreliable across browsers, so we also check the
-// extension and the ISO-BMFF 'ftyp' box's brand) so the caller can reject
-// with a clear message instead.
+// Some browsers omit HEIC's MIME type, so also recognize the file name and brand.
 const HEIC_FTYP_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1']
+export const JOB_PHOTO_UPLOAD_EDGE = 4_000
+
+export function isImageUpload(file: File): boolean {
+  return file.type.startsWith('image/') || (!file.type && /\.(heic|heif|jpe?g|png|webp)$/i.test(file.name))
+}
 
 export async function isLikelyHeic(file: File): Promise<boolean> {
   if (/\.(heic|heif)$/i.test(file.name)) return true
@@ -19,35 +18,45 @@ export async function isLikelyHeic(file: File): Promise<boolean> {
   return HEIC_FTYP_BRANDS.includes(brand)
 }
 
-export function compressImage(
+export async function compressImage(
   file: File,
-  maxWidth: number = 2000,
+  maxEdge: number = 2000,
   quality: number = 0.85
 ): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => {
-      let { width, height } = img
-      if (width > maxWidth) {
-        height = Math.round((height * maxWidth) / width)
-        width = maxWidth
-      }
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      const ctx = canvas.getContext('2d')!
-      ctx.drawImage(img, 0, 0, width, height)
-      canvas.toBlob(
-        (blob) => blob ? resolve(blob) : reject(new Error('Compression failed')),
-        'image/jpeg',
-        quality
-      )
-      URL.revokeObjectURL(img.src)
+  if (file.size > 32 * 1024 * 1024) throw new Error('Photo is too large to process')
+  const image = new Image()
+  const src = URL.createObjectURL(file)
+  let bitmap: ImageBitmap | undefined
+  try {
+    const loaded = new Promise<boolean>((resolve) => {
+      image.onload = () => resolve(true)
+      image.onerror = () => resolve(false)
+    })
+    image.src = src
+    if (!await loaded) {
+      if (!await isLikelyHeic(file)) throw new Error('Failed to load image')
+      const { heicTo } = await import('heic-to/csp')
+      bitmap = await heicTo({ blob: file, type: 'bitmap' })
     }
-    img.onerror = () => {
-      URL.revokeObjectURL(img.src)
-      reject(new Error('Failed to load image'))
+    const sourceWidth = bitmap?.width ?? image.naturalWidth
+    const sourceHeight = bitmap?.height ?? image.naturalHeight
+    if (!sourceWidth || !sourceHeight || sourceWidth * sourceHeight > 50_000_000) {
+      throw new Error('Photo exceeds the processing dimensions')
     }
-    img.src = URL.createObjectURL(file)
-  })
+    const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale))
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale))
+    const ctx = canvas.getContext('2d', { alpha: false })
+    if (!ctx) throw new Error('Photo conversion is unavailable')
+    ctx.fillStyle = 'white'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap ?? image, 0, 0, canvas.width, canvas.height)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Compression failed')), 'image/jpeg', quality)
+    })
+  } finally {
+    bitmap?.close()
+    URL.revokeObjectURL(src)
+  }
 }

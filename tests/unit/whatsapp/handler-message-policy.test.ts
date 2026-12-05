@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({
+  getWhatsAppPlan: vi.fn().mockResolvedValue({ allowed: true }),
+}))
+
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => null,
+  requireServiceClient: () => { throw new Error('Use the injected Supabase fixture') },
+}))
+
 vi.mock('@/lib/billing/credit-ledger', () => ({
   checkCredits: async () => ({ allowed: true, balance: 1000, shortfall: 0 }),
 }))

@@ -34,6 +34,7 @@ import { useTranslation } from '@/lib/i18n/use-translation'
 import { pickUiError } from '@/lib/i18n/ui-error-message'
 import type { ProjectClientMenuAction } from '@/components/projects/project-table'
 import { ProjectCoverDialog } from '@/components/projects/project-cover-dialog'
+import { useManualEstimateAccess } from '@/components/billing/billing-state-context'
 import { usePaywallReadOnly } from '@/components/billing/paywall-read-only'
 
 interface Props {
@@ -50,7 +51,8 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
   const [isPending, startTransition] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [coverOpen, setCoverOpen] = useState(false)
-  const readOnly = usePaywallReadOnly()
+  const readOnly = !useManualEstimateAccess()
+  const coverReadOnly = usePaywallReadOnly()
 
   function run(
     action: () => Promise<{ data?: unknown; error?: string }>,
@@ -84,25 +86,23 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-          {clientAction && (
+          {clientAction && !readOnly && (
             <>
               <DropdownMenuItem onSelect={clientAction.onSelect}>{clientAction.label}</DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}
-          {!readOnly && (
+          {!coverReadOnly && (
             <DropdownMenuItem onSelect={() => setCoverOpen(true)}>{t('Change thumbnail')}</DropdownMenuItem>
           )}
-          {status === 'active' && (
+          {!readOnly && status === 'active' && (
             <>
-              {!readOnly && (
-                <DropdownMenuItem
-                  disabled={isPending}
-                  onSelect={() => run(() => duplicateProjectAction(projectId), localizedNotice(t, 'Project duplicated'))}
-                >
-                  {t('Duplicate')}
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem
+                disabled={isPending}
+                onSelect={() => run(() => duplicateProjectAction(projectId), localizedNotice(t, 'Project duplicated'))}
+              >
+                {t('Duplicate')}
+              </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={isPending}
                 onClick={() =>
@@ -120,7 +120,7 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
               </DropdownMenuItem>
             </>
           )}
-          {status === 'archived' && (
+          {!readOnly && status === 'archived' && (
             <>
               <DropdownMenuItem
                 disabled={isPending}
@@ -145,7 +145,7 @@ export function ProjectRowActions({ projectId, projectName, status, clientAction
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {!readOnly && (
+      {!coverReadOnly && (
         <ProjectCoverDialog
           open={coverOpen}
           onOpenChange={setCoverOpen}
