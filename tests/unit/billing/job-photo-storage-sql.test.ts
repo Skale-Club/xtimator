@@ -122,4 +122,12 @@ describe('job photo storage migration', () => {
     await db.query('SELECT * FROM cleanup_orphan_draft_projects()')
     expect((await db.query('SELECT id FROM photos')).rows).toEqual([{ id: photo }])
   })
+
+  it('keeps existing photo-stage projects while deleting abandoned drafts', async () => {
+    await db.query("UPDATE projects SET created_at = now() - interval '8 days'")
+    await db.query("UPDATE projects SET status = 'photos_added' WHERE id = $1", [otherProject])
+
+    expect((await db.query('SELECT * FROM cleanup_orphan_draft_projects()')).rows).toEqual([{ deleted_count: 1 }])
+    expect((await db.query('SELECT id FROM projects')).rows).toEqual([{ id: otherProject }])
+  })
 })

@@ -193,11 +193,10 @@ BEGIN
 
   RETURN QUERY WITH deleted AS (
     DELETE FROM public.projects AS p
-    WHERE p.status IN ('draft', 'photos_added')
-      AND p.created_at < now() - CASE WHEN p.status = 'draft' THEN interval '24 hours' ELSE interval '7 days' END
+    WHERE p.status = 'draft'
+      AND p.created_at < now() - interval '24 hours'
       AND NOT EXISTS (SELECT 1 FROM public.recordings r WHERE r.project_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM public.estimates e WHERE e.project_id = p.id)
-      AND (p.status = 'draft' OR NOT EXISTS (SELECT 1 FROM public.photos ph WHERE ph.project_id = p.id))
     RETURNING 1
   ) SELECT count(*)::integer FROM deleted;
 END;
