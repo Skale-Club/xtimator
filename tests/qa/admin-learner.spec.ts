@@ -37,9 +37,10 @@ test('[QA:ADM-LEARNER-DETAIL] an administrator reads the synthetic learner’s p
   const admin = createQaFixture(baseURL!, { platformAdmin: true })
   const origin = new URL(baseURL!).origin
   const evidence = { routes: ['/academy/[courseId]/[lessonId]', '/admin/academy/[userId]'],
-    manualCompletion: false, adminView: false, stableAfterReload: false, pageErrors: 0, serverErrors: 0 }
-  const watchErrors = (page: Page) => {
-    page.on('pageerror', () => { evidence.pageErrors++ })
+    manualCompletion: false, adminView: false, stableAfterReload: false, serverErrors: 0 }
+  // The shared QA context checks browser exceptions and distinguishes an
+  // actual page failure from a request WebKit cancels during navigation.
+  const watchServerErrors = (page: Page) => {
     page.on('response', response => {
       if (new URL(response.url()).origin === origin && response.status() >= 500) evidence.serverErrors++
     })
@@ -50,7 +51,7 @@ test('[QA:ADM-LEARNER-DETAIL] an administrator reads the synthetic learner’s p
     await admin.seed()
     await context.addCookies(learner.cookies())
     const learnerPage = await context.newPage()
-    watchErrors(learnerPage)
+    watchServerErrors(learnerPage)
     await step('open', async () => {
       const [, lesson] = await Promise.all([
         observeLessonTrack(learnerPage, 'event', 'lesson_open', false),
@@ -74,7 +75,7 @@ test('[QA:ADM-LEARNER-DETAIL] an administrator reads the synthetic learner’s p
     await context.clearCookies()
     await context.addCookies(admin.cookies())
     const screen = await context.newPage()
-    watchErrors(screen)
+    watchServerErrors(screen)
     const path = `/admin/academy/${learner.userId}`
     const main = screen.getByRole('main')
 
@@ -113,7 +114,6 @@ test('[QA:ADM-LEARNER-DETAIL] an administrator reads the synthetic learner’s p
     })
     evidence.stableAfterReload = true
     await screen.close()
-    await step('page-errors', async () => expect(evidence.pageErrors).toBe(0))
     await step('server-errors', async () => expect(evidence.serverErrors).toBe(0))
   } finally {
     const closes = await Promise.allSettled(context.pages().map(page => page.close()))
