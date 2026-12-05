@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({ canUseManualEstimates: async () => true }))
+
 /**
  * Phase 193-02 — setEstimateSharePassword (lib/actions/estimate.ts).
  *

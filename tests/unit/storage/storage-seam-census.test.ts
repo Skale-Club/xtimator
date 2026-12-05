@@ -187,6 +187,7 @@ const STORAGE_SEAM_MANIFEST: Row[] = [
   { id: 'lib/blog/cover-image.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/projects/cover.ts#serverStorage', disposition: 'server-provider' },
   { id: 'lib/estimate/adapters/whatsapp.ts#getServerStorage', disposition: 'server-provider' },
+  { id: 'lib/whatsapp/job-photo-storage.ts#serverStorage', disposition: 'server-provider' },
   {
     id: 'lib/inngest/functions/analyze-photos.ts#serverStorage',
     disposition: 'server-provider',

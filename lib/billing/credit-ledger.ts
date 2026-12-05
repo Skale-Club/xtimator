@@ -328,7 +328,7 @@ export async function notifyLowCreditBalance(params: {
   userId?: string | null
   previousBalance: number
   newBalance: number
-  thresholds: number[]
+  thresholds?: number[]
   retryWhatsApp?: boolean
 }): Promise<void> {
   const { companyId, userId, previousBalance, newBalance, thresholds } = params
@@ -360,7 +360,8 @@ export async function notifyLowCreditBalance(params: {
 
     // Low (non-zero) crossing — fire at most ONCE, for the highest threshold the
     // balance crossed downward on this debit.
-    const sorted = [...thresholds].sort((a, b) => b - a)
+    const sorted = [...(thresholds ?? (await getBillingConfig()).lowBalanceThresholds)]
+      .sort((a, b) => b - a)
     const crossed = sorted.find(
       (t) => t > 0 && previousBalance > t && newBalance <= t
     )

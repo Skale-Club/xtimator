@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({ canUseManualEstimates: async () => true }))
+
 /**
  * PUI-01 (server half) — saveEstimate must:
  *   A. GUARD-03: RECOMPUTE all totals server-side via computeEstimateTotals; a wrong

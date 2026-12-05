@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({ canUseManualEstimates: async () => true }))
+
 /**
  * Security-hardening S3 (audit finding A) — evidence-retention pre-check on
  * project deletion. deleteProjectAction (lib/actions/

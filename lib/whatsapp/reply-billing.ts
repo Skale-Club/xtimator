@@ -127,10 +127,9 @@ export async function maintainWhatsAppReplyCredits() {
     .eq('state', 'delivered').is('notified_at', null).order('created_at').limit(100)
   if (error) throw new Error('WhatsApp credit notice queue is unavailable', { cause: error })
   if (!data?.length) return
-  const [{ getBillingConfig }, { notifyLowCreditBalance }, { triggerAutoTopupIfNeeded }] = await Promise.all([
-    import('@/lib/billing/billing-config'), import('@/lib/billing/credit-ledger'), import('@/lib/billing/auto-topup'),
+  const [{ notifyLowCreditBalance }, { triggerAutoTopupIfNeeded }] = await Promise.all([
+    import('@/lib/billing/credit-ledger'), import('@/lib/billing/auto-topup'),
   ])
-  const cfg = await getBillingConfig()
   for (const row of data) {
     const { data: company, error: balanceError } = await svc.from('companies').select('credit_balance')
       .eq('id', row.company_id).maybeSingle()
@@ -138,7 +137,7 @@ export async function maintainWhatsAppReplyCredits() {
     if (company && company.credit_balance <= row.balance_after) {
       await notifyLowCreditBalance({
         companyId: row.company_id, previousBalance: row.previous_balance,
-        newBalance: row.balance_after, thresholds: cfg.lowBalanceThresholds, retryWhatsApp: true,
+        newBalance: row.balance_after, retryWhatsApp: true,
       })
       await triggerAutoTopupIfNeeded({ companyId: row.company_id, newBalance: company.credit_balance })
     }

@@ -18,6 +18,8 @@ vi.mock('@/lib/oauth/issuer', () => ({
   resolveIssuer: vi.fn(async () => 'https://app.example.test'),
 }))
 
+vi.mock('@/lib/billing/plan-features', () => ({ hasPlanCapability: async () => true }))
+
 const resolveAccessTokenMock = vi.fn()
 vi.mock('@/lib/oauth/tokens', () => ({
   resolveAccessToken: (...args: unknown[]) => resolveAccessTokenMock(...args),

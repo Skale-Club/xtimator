@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({ canUseManualEstimates: async () => true }))
+
 /**
  * Pre-launch audit fix (B7) — saveEstimate optimistic-concurrency guard.
  *

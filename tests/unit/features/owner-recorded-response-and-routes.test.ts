@@ -80,7 +80,8 @@ describe('owner surfaces keep already-issued invoices (and Void) when payments a
     const before = src.slice(Math.max(0, lineStart - 200), at)
     expect(before).not.toMatch(/paymentsEnabled/)
     // ...while the forward-looking Generate affordance IS gated
-    expect(src).toMatch(/isCurrent && paymentsEnabled && !billingReadOnly/)
+    expect(src).toMatch(/const paymentsReadOnly = useBillingState\(\) === 'paywalled'/)
+    expect(src).toMatch(/isCurrent && paymentsEnabled && !paymentsReadOnly/)
   })
 
   it('the issued-invoices panel takes no payments prop (nothing to gate on)', () => {

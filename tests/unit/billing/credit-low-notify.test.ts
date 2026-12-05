@@ -7,6 +7,9 @@ vi.mock('@/lib/notifications/dispatch', () => ({
 vi.mock('@/lib/notifications/copy', () => ({
   buildNotificationCopy: vi.fn().mockReturnValue({ title: 't', body: 'b' }),
 }))
+vi.mock('@/lib/billing/billing-config', () => ({
+  getBillingConfig: vi.fn().mockResolvedValue({ lowBalanceThresholds: [200] }),
+}))
 
 const companyRow: { data: unknown } = { data: null }
 // Credits plan 2026-11-20: the dedupe window starts at the last credit grant.
@@ -81,6 +84,13 @@ describe('notifyLowCreditBalance', () => {
     const arg = (notify as ReturnType<typeof vi.fn>).mock.calls[0][0]
     expect(arg.eventType).toBe('quota.exhausted')
     expect(arg.linkUrl).toBe('/settings/billing#choose-plan')
+  })
+
+  it('uses the configured low balance thresholds when the caller omits them', async () => {
+    await notifyLowCreditBalance({ companyId: COMPANY_ID, previousBalance: 260, newBalance: 180 })
+
+    expect(notify).toHaveBeenCalledOnce()
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'quota.80pct' }))
   })
 
   it('a live Pro subscriber is linked to the packs, and a new grant opens a new alert window', async () => {

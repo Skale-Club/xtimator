@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({ canUseManualEstimates: async () => true }))
+
 /**
  * Phase 165 Plan 01 (SAVE-01/02) — saveEstimate now persists everything
  * through ONE supabase.rpc('save_estimate_atomic', ...) call. This is the

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/billing/plan-features', () => ({ canUseManualEstimates: async () => true }))
+
 /**
  * TRUST-02/03 (Phase 164 Plan 02) — saveEstimate's freeze-on-send/sign guard
  * + estimate_updated activity emission, and the presentation-settings
