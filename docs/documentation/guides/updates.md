@@ -4,6 +4,10 @@
 
 Find guides for [creating an estimate](./create-estimate), [sharing it with a client](./share-estimate), and [setting up your company](./company-settings).
 
+## December 5, 2026
+
+- Xtimator remembers the language you choose when you [create your account](./getting-started), so tips and product news from Xtimator can reach you in English, Portuguese or Spanish.
+
 ## December 4, 2026
 
 - Free accounts can [create and edit a manual estimate](./create-estimate#start-a-manual-estimate), copy the client link and download its PDF after introductory AI credits run out.
