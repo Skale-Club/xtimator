@@ -207,7 +207,7 @@ async function uploadSyntheticPhoto(page: Page) {
 
 test('[QA:CAPTURE-PIPELINE] synthetic microphone and photo produce a persisted estimate through the app and Inngest', async ({ page, baseURL }, info) => {
   test.setTimeout(300_000)
-  const fixture = createQaFixture(baseURL!, { captureStorage: true })
+  const fixture = createQaFixture(baseURL!, { captureStorage: true, photoPlan: 'pro' })
   const objectDirectory = `${fixture.companyId}/${fixture.projectId}/`
   const projectPath = `/projects/${fixture.projectId}`
   let recordingDiagnostics: Awaited<ReturnType<typeof readMicrophoneDiagnostics>> = null

@@ -99,7 +99,7 @@
       "requiredForLaunch": true,
       "routes": ["/projects/[id]/capture", "/projects/[id]", "/estimate/[token]"],
       "hypothesis": "An audio capture can progress through the actual app, API and Inngest handlers to a persisted estimate draft.",
-      "expectedEvidence": "Synthetic media enters the app and the draft renders in the workspace. Provider transports are simulated. The test makes no live AI or physical-device claim."
+      "expectedEvidence": "Synthetic media enters the app in a Pro workspace with photo access and the draft renders in the workspace. Provider transports are simulated. The test makes no live AI or physical-device claim."
     },
     {
       "id": "EDITOR-HYDRATION",
@@ -244,7 +244,7 @@
       "requiredForLaunch": true,
       "routes": ["/settings/estimates", "/settings/defaults", "/settings/delivery", "/settings/estimate-templates", "/settings/client-actions", "/settings/payments", "/settings/integrations/stripe", "/settings/billing", "/settings/integrations", "/settings/integrations/mcp", "/settings/knowledge", "/settings/knowledge/new"],
       "hypothesis": "Estimate settings, billing, integrations and knowledge screens render for an owned workspace, including the current destinations of legacy delivery and payment links.",
-      "expectedEvidence": "Routing and rendering smoke only. Each final document returns HTTP 200 at the expected URL without browser exceptions, first-party server errors or horizontal overflow. Default email and SMS switches are off and the disabled tenant has no pay-online switch. Message, client action, plan and credit usage, integration, and knowledge controls appear. Screenshots and navigation evidence are retained."
+      "expectedEvidence": "Each settings document returns HTTP 200 at the expected URL. The Free workspace has email and SMS switches off, no pay-online switch, and an MCP upgrade link. A Pro workspace can access the MCP connection URL. Screenshots and navigation evidence are retained."
     },
     {
       "id": "WORKSPACE-SCREENS",

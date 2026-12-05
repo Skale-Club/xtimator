@@ -97,8 +97,8 @@ async function visitSurfaces(page: Page, baseURL: string, info: TestInfo, surfac
 
 type Tenant = ReturnType<typeof createQaFixture>
 
-async function withTenant(page: Page, baseURL: string, run: (tenant: Tenant) => Promise<void>) {
-  const tenant = createQaFixture(baseURL)
+async function withTenant(page: Page, baseURL: string, run: (tenant: Tenant) => Promise<void>, options?: Parameters<typeof createQaFixture>[1]) {
+  const tenant = createQaFixture(baseURL, options)
   try {
     await tenant.seed()
     await page.context().addCookies(tenant.cookies())
@@ -148,6 +148,7 @@ test('[QA:SETTINGS-SCREENS] identity, appearance, notification and team settings
 
 test('[QA:ESTIMATE-SETTINGS-SCREENS] estimate, billing, integrations and knowledge settings render', async ({ page, baseURL }, info) => {
   test.setTimeout(300_000)
+  const context = page.context()
   await withTenant(page, baseURL!, async () => {
     const defaults = async (p: Page) => {
       await heading(p, 'Estimate defaults')
@@ -188,7 +189,9 @@ test('[QA:ESTIMATE-SETTINGS-SCREENS] estimate, billing, integrations and knowled
       } },
       { path: '/settings/integrations/mcp', verify: async p => {
         await heading(p, 'MCP Server')
-        await visible(p.getByRole('button', { name: 'Copy URL', exact: true }))
+        await visible(p.getByText('MCP is unavailable on your current plan.', { exact: true }))
+        await expect.soft(p.getByRole('link', { name: 'View billing', exact: true })).toHaveAttribute('href', '/settings/billing')
+        await expect.soft(p.getByRole('button', { name: 'Copy URL', exact: true })).toHaveCount(0)
       } },
       { path: '/settings/knowledge', verify: async p => {
         await heading(p, 'AI knowledge')
@@ -200,6 +203,13 @@ test('[QA:ESTIMATE-SETTINGS-SCREENS] estimate, billing, integrations and knowled
       } },
     ])
   })
+
+  const proPage = await context.newPage()
+  await withTenant(proPage, baseURL!, async () => {
+    expect((await proPage.goto('/settings/integrations/mcp'))?.status()).toBe(200)
+    await heading(proPage, 'MCP Server')
+    await visible(proPage.getByRole('button', { name: 'Copy URL', exact: true }))
+  }, { photoPlan: 'pro' })
 })
 
 test('[QA:WORKSPACE-SCREENS] notifications, Academy catalog and retired chat route render expected states', async ({ page, baseURL }, info) => {
