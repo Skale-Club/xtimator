@@ -30,6 +30,7 @@ import {
 import { recordAICost } from '@/lib/billing/record-ai-cost'
 import { resolveSlotModel } from '@/lib/ai/step-models'
 import { MAX_OWNER_QUESTIONS } from '@/lib/estimate/question-limits'
+import { isProfessionalServicesIndustry } from './playbooks'
 
 export type NeedsDetailsReason = 'mic_test' | 'too_short' | 'missing_specifics'
 
@@ -80,6 +81,11 @@ export async function buildNeedsDetails(
     const reviewModel = await resolveSlotModel('review', OR_DEFAULTS.fast)
     const langLabel = LANGUAGE_LABEL[language] ?? LANGUAGE_LABEL.en
     const trade = industryHint?.trim() || 'field service'
+    const professional = isProfessionalServicesIndustry(industryHint)
+    const details = professional
+      ? 'requested deliverables, page counts, revision rounds, integrations, content ownership, or whether ongoing services and third-party costs belong in scope'
+      : 'quantities, materials, dimensions, condition, or scope as relevant to the job described'
+    const owner = professional ? 'digital services owner' : 'field-service owner'
     const input = transcriptOrDescription.trim().slice(0, 4000)
 
     const prompt =
@@ -87,8 +93,7 @@ export async function buildNeedsDetails(
       `the AI could not produce a priceable estimate from it:\n\n"""\n${input}\n"""\n\n` +
       `Classify WHY this input could not be priced, and — unless it is a mic test — write ` +
       `1-3 concrete, specific clarifying questions in ${langLabel} that would let the owner ` +
-      `make it priceable on their next recording (ask about quantities, materials, ` +
-      `dimensions, condition, or scope as relevant to the job described).\n\n` +
+      `make it priceable on their next recording (ask about ${details}).\n\n` +
       `Return ONLY a raw JSON object (no markdown, no code blocks) of the shape:\n` +
       `{"reason": "mic_test" | "too_short" | "missing_specifics", "questions": string[]}\n\n` +
       `- "mic_test": the input is clearly an accidental/test recording (silence, ` +
@@ -96,7 +101,7 @@ export async function buildNeedsDetails(
       `- "too_short": there IS real job content but it is too brief to price — 1-3 questions.\n` +
       `- "missing_specifics": a real job description missing the specifics needed to price ` +
       `it — 1-3 questions.\n` +
-      `Questions must be phrased for the field-service owner, written in ${langLabel}, and ` +
+      `Questions must be phrased for the ${owner}, written in ${langLabel}, and ` +
       `specific to what they described (never generic). Ask only what is needed to price the job, ` +
       `never something the description already says, and as few questions as possible.`
 

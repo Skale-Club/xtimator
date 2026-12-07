@@ -26,6 +26,8 @@ import { ESTIMATE_V2_TEXT, ESTIMATE_V2_TOP_PROPERTIES } from './tool-schema-v2'
 import { CANONICAL_UNITS } from './units'
 import { isUsablePlan, scopePlanSchema, type ScopePlan } from './scope-plan'
 import type { EstimateInput } from './types'
+import { isProfessionalServicesIndustry } from './playbooks'
+import { PROFESSIONAL_SERVICE_SCOPE } from './playbooks/professional-services'
 
 /** ~1-3k output tokens is the design target; the cap leaves room without inviting essays. */
 const PLAN_MAX_TOKENS = 3_000
@@ -79,15 +81,44 @@ export const planScopeToolSchema = {
   },
 }
 
+function professionalPlanToolSchema() {
+  const properties = planScopeToolSchema.properties
+  return {
+    ...planScopeToolSchema,
+    properties: {
+      ...properties,
+      detected_trade: { type: 'string' as const, enum: ['professional_services'] },
+      measurements: {
+        ...properties.measurements,
+        description: 'A list of stated deliverable counts or quoted service durations. Do not duplicate a deliverable or invent a missing count.',
+        items: {
+          ...properties.measurements.items,
+          properties: {
+            ...properties.measurements.items.properties,
+            subject: { type: 'string' as const, description: 'The deliverable, e.g. "website pages" or "design revision rounds".' },
+          },
+        },
+      },
+    },
+  }
+}
+
 /** System prompt for the planning call. Our own text; the Security block is shared and last. */
 export function buildPlanSystemPrompt(input: EstimateInput): string {
   const pb = playbookFor(input)
   const language = input.language ?? 'en'
+  const professional = pb.id === 'professional_services'
   return [
-    `You are a scoping assistant for a ${input.industry ?? 'field service'} business. Read the job-site material and produce a SCOPE PLAN that a separate estimator will price. Do NOT include any price, cost or total.`,
+    professional
+      ? `You are a scoping assistant for a digital marketing and website development business. Produce a SCOPE PLAN that a separate estimator will price. Do NOT include any price, cost or total.\n\n${PROFESSIONAL_SERVICE_SCOPE}`
+      : `You are a scoping assistant for a ${input.industry ?? 'field service'} business. Read the job-site material and produce a SCOPE PLAN that a separate estimator will price. Do NOT include any price, cost or total.`,
     '',
-    '1. detected_trade: the trade of the work that was actually requested.',
-    '2. measurements: one consolidated table. Merge duplicates (the same wall in three photos is one row). Mark each "stated" when it was said aloud, written or measured, "estimated" when judged from a photo. Derive areas and lengths from stated dimensions (length x width; perimeter x height minus openings) and keep the unit.',
+    professional
+      ? '1. detected_trade: professional_services.'
+      : '1. detected_trade: the trade of the work that was actually requested.',
+    professional
+      ? '2. measurements: one consolidated table of stated counts or service durations. Use each for countable deliverables and mark these values "stated". Report missing counts in assumptions or open questions.'
+      : '2. measurements: one consolidated table. Merge duplicates (the same wall in three photos is one row). Mark each "stated" when it was said aloud, written or measured, "estimated" when judged from a photo. Derive areas and lengths from stated dimensions (length x width; perimeter x height minus openings) and keep the unit.',
     `3. sections: the sections the estimate should have, in this order where they apply: ${pb.sections.join(' > ')}. One line of purpose each.`,
     '4. assumptions, exclusions and open_questions: what you had to assume, what the price will not cover, and anything that could move the price by more than about 10% that the source material does not already answer (at most 3 questions; prefer stating an assumption).',
     '5. scope_confidence: how complete the material is for pricing.',
@@ -143,7 +174,7 @@ export async function planScope(input: EstimateInput): Promise<PlanScopeOutcome>
             function: {
               name: 'plan_scope',
               description: 'Produce the scope plan: trade, consolidated measurements, sections, assumptions.',
-              parameters: planScopeToolSchema,
+              parameters: isProfessionalServicesIndustry(input.industry) ? professionalPlanToolSchema() : planScopeToolSchema,
             },
           },
         ],

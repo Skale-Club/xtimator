@@ -2,7 +2,8 @@
 //
 // SEED-057 Phase B: the playbook registry and the trade resolver.
 //
-// resolvePlaybook picks ONE playbook per generation, in this order:
+// The opted-in industry selects its service profile before the field-service resolver.
+// Otherwise resolvePlaybook picks ONE playbook per generation, in this order:
 //   1. an explicit trade (the plan_scope pre-pass, Phase C)
 //   2. a confident keyword read of the source material (what was actually asked
 //      for beats the company's configured industry, same rule as the prompt's
@@ -18,11 +19,13 @@ import { hvac } from './hvac'
 import { roofing } from './roofing'
 import { remodel } from './remodel'
 import { general } from './general'
-import type { Playbook, PlaybookId } from './types'
+import { DIGITAL_MARKETING_INDUSTRY, professionalServices } from './professional-services'
+import type { FieldServicePlaybook, FieldServicePlaybookId, Playbook, PlaybookId, ProfessionalServicesPlaybook } from './types'
 
-export type { Playbook, PlaybookId, MandatoryLine, PriceBand } from './types'
+export type { FieldServicePlaybookId, Playbook, PlaybookId, MandatoryLine, PriceBand } from './types'
+export { DIGITAL_MARKETING_INDUSTRY } from './professional-services'
 
-export const PLAYBOOKS: Record<PlaybookId, Playbook> = {
+export const PLAYBOOKS: Record<FieldServicePlaybookId, FieldServicePlaybook> & { professional_services: ProfessionalServicesPlaybook } = {
   cleaning,
   painting,
   landscaping,
@@ -32,10 +35,11 @@ export const PLAYBOOKS: Record<PlaybookId, Playbook> = {
   roofing,
   remodel,
   general,
+  professional_services: professionalServices,
 }
 
 /** Specific trades first: a tie goes to the earlier (more specific) one. */
-const TRADE_ORDER: PlaybookId[] = [
+const TRADE_ORDER: FieldServicePlaybookId[] = [
   'cleaning',
   'painting',
   'landscaping',
@@ -46,14 +50,22 @@ const TRADE_ORDER: PlaybookId[] = [
   'remodel',
 ]
 
+/** The field-service playbooks covered by the trade detector and golden cases. */
 export const PLAYBOOK_IDS = [...TRADE_ORDER, 'general'] as const
 
+export function getPlaybook(id: FieldServicePlaybookId): FieldServicePlaybook
+export function getPlaybook(id: PlaybookId): Playbook
 export function getPlaybook(id: PlaybookId): Playbook {
   return PLAYBOOKS[id]
 }
 
 export function isPlaybookId(value: unknown): value is PlaybookId {
   return typeof value === 'string' && value in PLAYBOOKS
+}
+
+/** Only the company industry setting can activate the professional profile. */
+export function isProfessionalServicesIndustry(industry: string | null | undefined): boolean {
+  return industry?.trim().toLowerCase() === DIGITAL_MARKETING_INDUSTRY.toLowerCase()
 }
 
 /** Lowercase and strip accents so "Pintura"/"fiacao" match regardless of typing. */
@@ -78,7 +90,7 @@ function keywordRegex(keyword: string): RegExp {
 }
 
 /** How many distinct keywords of each trade appear in `text`. */
-function keywordScores(text: string): Array<{ id: PlaybookId; score: number }> {
+function keywordScores(text: string): Array<{ id: FieldServicePlaybookId; score: number }> {
   const folded = fold(text)
   return TRADE_ORDER.map((id) => ({
     id,
@@ -93,7 +105,7 @@ const MAX_SCAN_CHARS = 12_000
  * distinct keyword hits AND a lead of at least one over the runner-up, so one
  * stray word ("panel", "deck") never flips the playbook.
  */
-export function detectTradeFromText(text: string): PlaybookId | null {
+export function detectTradeFromText(text: string): FieldServicePlaybookId | null {
   if (!text.trim()) return null
   const scores = keywordScores(text.slice(0, MAX_SCAN_CHARS)).sort((a, b) => b.score - a.score)
   const [best, second] = scores
@@ -107,12 +119,12 @@ export function detectTradeFromText(text: string): PlaybookId | null {
  * detected_trade): the id itself, an alias, or a keyword. "General" and unknown
  * labels carry no signal and return null.
  */
-export function matchTradeLabel(label: string | null | undefined): PlaybookId | null {
+export function matchTradeLabel(label: string | null | undefined): FieldServicePlaybookId | null {
   if (!label) return null
   const folded = fold(label).trim()
   if (!folded || folded === 'general') return null
-  if (isPlaybookId(folded) && folded !== 'general') return folded
-  let best: { id: PlaybookId; score: number } | null = null
+  if (isPlaybookId(folded) && folded !== 'professional_services') return folded
+  let best: { id: FieldServicePlaybookId; score: number } | null = null
   for (const id of TRADE_ORDER) {
     const pb = PLAYBOOKS[id]
     let score = 0
@@ -139,6 +151,7 @@ export interface TradeSignals {
 }
 
 export function resolvePlaybook(signals: TradeSignals): Playbook {
+  if (isProfessionalServicesIndustry(signals.industry)) return PLAYBOOKS.professional_services
   const explicit = matchTradeLabel(signals.detectedTrade)
   if (explicit) return PLAYBOOKS[explicit]
   const fromText = signals.text ? detectTradeFromText(signals.text) : null

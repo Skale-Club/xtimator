@@ -4,6 +4,10 @@
 
 Find guides for [creating an estimate](./create-estimate), [sharing it with a client](./share-estimate), and [setting up your company](./company-settings).
 
+## December 7, 2026
+
+- Companies configured for **Digital Marketing & Website Development** can prepare drafts around discovery, design, implementation and launch. Website requests use digital deliverables rather than construction tasks. See [company services](./company-settings#marketing-and-website-services) and [website estimate details](./create-estimate#marketing-and-website-estimates).
+
 ## December 5, 2026
 
 - Xtimator remembers the language you choose when you [create your account](./getting-started), so tips and product news from Xtimator can reach you in English, Portuguese or Spanish.

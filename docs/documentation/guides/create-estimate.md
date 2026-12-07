@@ -10,6 +10,14 @@ Select **New**. Record a walkthrough or type a description. Include measurements
 
 When Xtimator has enough detail, it prepares a draft for you to review. You can also edit line items directly in the estimate editor.
 
+## Marketing and website estimates
+
+For a website, describe the business goal, page count, languages, design requirements, who supplies the content, required forms or integrations, and launch target. State the number of revisions and any migration or training you want included.
+
+Separate the one-time project from ongoing support, hosting, domain, platform fees, advertising spend or recurring marketing work. Include those services only when they belong in this proposal, and make the period and deliverables clear. If the website is for a construction or cleaning company, identify that company as your client and explain that you are quoting the website.
+
+Use your approved price book or review the AI's suggested amounts before sending. You can also [start a manual estimate](#start-a-manual-estimate) with a price you have already agreed.
+
 ## Add job photos
 
 Use the camera or pick photos from your device. Xtimator automatically resizes photos and stores a WebP copy. During the introductory trial, add photos while starting an AI estimate. After it is ready, open **Photos** and choose which photos appear in the document. Selected photos stay with the estimate when the trial ends. A paid plan with photo access lets you upload directly to the project gallery within its storage allowance.

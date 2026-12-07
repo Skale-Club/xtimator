@@ -11,14 +11,14 @@
  *
  * No real customer data: invented first names, no addresses, phones, emails or keys.
  */
-import { PLAYBOOKS, type PlaybookId } from '@/lib/ai/playbooks'
+import { PLAYBOOKS, type FieldServicePlaybookId, type PlaybookId } from '@/lib/ai/playbooks'
 import type { EstimateOutput } from '@/lib/ai/types'
 import type { GoldenCase } from './types'
 
 type Level = 'low' | 'medium' | 'high'
 
 /** The reference answer of an English case: the playbook example, as the tool output. */
-function fromExample(id: PlaybookId, name: string, summary: string): EstimateOutput {
+function fromExample(id: FieldServicePlaybookId, name: string, summary: string): EstimateOutput {
   const ex = PLAYBOOKS[id].example
   return {
     suggested_project_name: name,

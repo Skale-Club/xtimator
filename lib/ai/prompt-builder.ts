@@ -2,10 +2,13 @@
 import { catalogPricingUnit } from './price-anchoring'
 import type { EstimateInput, EstimateOutput } from './types'
 import { formatMoney, normalizeCurrencyCode } from '@/lib/money/currency'
-import { resolvePlaybook } from './playbooks'
+import { DIGITAL_MARKETING_INDUSTRY, isProfessionalServicesIndustry, resolvePlaybook } from './playbooks'
+import { PROFESSIONAL_SERVICE_SCOPE } from './playbooks/professional-services'
 import { selectRelevantPriceBook } from './price-book-select'
 import {
   KNOWLEDGE_INSTRUCTION_PROMPT,
+  PROFESSIONAL_ESTIMATE_STRUCTURE_PROMPT,
+  PROFESSIONAL_SCOPE_PLAN_PROMPT,
   SCOPE_PLAN_INSTRUCTION_PROMPT,
   STRUCTURE_CONTRACT_PROMPT,
   knowledgeUserBlock,
@@ -178,6 +181,7 @@ export function buildSystemPromptParts(
 ): SystemPromptParts {
   const mode = opts?.mode ?? 'generate'
   const currencyCode = normalizeCurrencyCode(input.currencyCode)
+  const professional = isProfessionalServicesIndustry(input.industry)
   // ONLY the opening role/task paragraph differs by mode.
   const opening =
     mode === 'refine'
@@ -192,7 +196,12 @@ Also generate a short, professional project name in 2-5 words derived from the w
   const sections: PromptSection[] = []
   const add = (text: string, isStatic: boolean) => sections.push({ text, static: isStatic })
 
-  add(opening, true)
+  add(professional && mode === 'generate'
+    ? `You are a professional estimator for a digital marketing and website development business. Create an itemized estimate for the services requested. Use ${currencyCode} for all numeric prices and return monetary values as plain numbers. Return a short professional suggested_project_name based on the deliverable and client, and return "${DIGITAL_MARKETING_INDUSTRY}" as detected_trade.`
+    : opening, true)
+  if (professional) {
+    add(`## Professional service scope\n${PROFESSIONAL_SERVICE_SCOPE}\nUse applicable company catalog rates and prices explicitly supplied for the requested work. Label any other pricing as a market estimate and never present it as a company rate.`, true)
+  }
 
   // Phase 52 (SEED-016): language instruction
   const language: 'en' | 'pt' | 'es' = input.language ?? 'en'
@@ -244,14 +253,14 @@ Also generate a short, professional project name in 2-5 words derived from the w
   // with its worked example is generate-only: refine already has the estimate's
   // own shape in front of it, and re-sending an example would only invite the
   // model to restructure what the owner asked it to leave alone.
-  add(STRUCTURE_CONTRACT_PROMPT, true)
+  add(professional ? PROFESSIONAL_ESTIMATE_STRUCTURE_PROMPT : STRUCTURE_CONTRACT_PROMPT, true)
   if (mode === 'generate') {
     add(playbookPrompt(playbookFor(input)), false)
     if (input.knowledge && input.knowledge.length > 0) {
       add(KNOWLEDGE_INSTRUCTION_PROMPT, false)
     }
     if (input.plan) {
-      add(SCOPE_PLAN_INSTRUCTION_PROMPT, false)
+      add(professional ? PROFESSIONAL_SCOPE_PLAN_PROMPT : SCOPE_PLAN_INSTRUCTION_PROMPT, false)
     }
     // Trusted quality-gate guidance for a second attempt; always before Security.
     const quality = qualityNotesPrompt(input.qualityHints, sanitizeField)

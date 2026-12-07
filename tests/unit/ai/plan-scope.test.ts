@@ -15,6 +15,7 @@ const costMock = vi.fn()
 vi.mock('@/lib/billing/record-ai-cost', () => ({ recordAICost: (...a: unknown[]) => costMock(...a) }))
 
 import { buildPlanSystemPrompt, planScope, planScopeToolSchema } from '@/lib/ai/plan-scope'
+import { DIGITAL_MARKETING_INDUSTRY } from '@/lib/ai/playbooks'
 import { securityPrompt } from '@/lib/ai/prompt-builder'
 import type { EstimateInput } from '@/lib/ai/types'
 
@@ -104,6 +105,26 @@ describe('planScope', () => {
     const out = await planScope(input)
     expect(out.costUsd).toBe(0.0042)
     expect(costMock).not.toHaveBeenCalled()
+  })
+
+  it('plans a landscaping client’s website from deliverables, rather than trade measurements', async () => {
+    const fetchMock = respond(toolCall({
+      detected_trade: 'professional_services',
+      measurements: [{ subject: 'website pages', value: 4, unit: 'each', source: 'stated' }],
+      sections: [{ title: 'Design and content' }, { title: 'Implementation' }],
+    }))
+    const { plan } = await planScope({
+      ...input,
+      industry: DIGITAL_MARKETING_INDUSTRY,
+      projectType: 'landscaping',
+      transcripts: ['Create a four-page website for a landscaper who installs irrigation and plants shrubs.'],
+    })
+    expect(plan?.measurements).toEqual([{ subject: 'website pages', value: 4, unit: 'each', source: 'stated' }])
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body)
+    expect(body.tools[0].function.parameters.properties.detected_trade.enum).toEqual(['professional_services'])
+    expect(body.messages[0].content).toContain('Discovery and scope > Design and content > Implementation > QA and launch')
+    expect(body.messages[0].content).not.toContain('Derive areas and lengths')
+    expect(body.messages[0].content.endsWith(securityPrompt())).toBe(true)
   })
 
   it('uses the company BYOK key when it has one', async () => {

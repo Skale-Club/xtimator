@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { estimateToolSchema } from '@/lib/ai/providers/openrouter'
+import { buildEstimateToolSchema, estimateToolSchema } from '@/lib/ai/providers/openrouter'
+import { DIGITAL_MARKETING_INDUSTRY } from '@/lib/ai/playbooks'
 
 /**
  * AIREL-03 — locks the LIVE OpenRouter tool schema's item-property shape
@@ -30,6 +31,15 @@ describe('OpenRouter estimateToolSchema — pricing-field parity with the zod sc
   it('is exported so it can be statically imported by this test', () => {
     expect(estimateToolSchema).toBeDefined()
     expect(estimateToolSchema.properties.sections).toBeDefined()
+  })
+
+  it('uses digital service naming only for the opted-in industry while preserving the same item schema', () => {
+    const field = buildEstimateToolSchema({ mode: 'generate' }, 'landscaping')
+    const professional = buildEstimateToolSchema({ mode: 'generate' }, DIGITAL_MARKETING_INDUSTRY)
+    expect(field.properties.detected_trade).toEqual(estimateToolSchema.properties.detected_trade)
+    expect(professional.properties.detected_trade.description).toContain(DIGITAL_MARKETING_INDUSTRY)
+    expect(professional.properties.suggested_project_name.description).toContain('Website Refresh')
+    expect(professional.properties.sections).toEqual(field.properties.sections)
   })
 
   it('the item schema properties are a SUPERSET of the zod-mirrored fields (locks future drift)', () => {

@@ -9,7 +9,7 @@
 // read the same data, so there is exactly one definition of "a good roofing
 // estimate".
 
-export type PlaybookId =
+export type FieldServicePlaybookId =
   | 'cleaning'
   | 'painting'
   | 'landscaping'
@@ -19,6 +19,8 @@ export type PlaybookId =
   | 'roofing'
   | 'remodel'
   | 'general'
+
+export type PlaybookId = FieldServicePlaybookId | 'professional_services'
 
 /** A line the trade almost always needs; the structure score looks for it. */
 export interface MandatoryLine {
@@ -58,7 +60,7 @@ export interface ExampleSection {
   items: ExampleItem[]
 }
 
-export interface Playbook {
+interface PlaybookGuidance {
   id: PlaybookId
   /** Display name used in the prompt heading. */
   label: string
@@ -88,7 +90,11 @@ export interface Playbook {
    * Absent = no band check for this trade.
    */
   priceBands?: PriceBand[]
-  /** One compact worked example (5-8 items) showing the structure contract. */
+}
+
+export interface FieldServicePlaybook extends PlaybookGuidance {
+  id: FieldServicePlaybookId
+  /** A compact worked example showing the structure contract. */
   example: {
     scenario: string
     sections: ExampleSection[]
@@ -97,3 +103,9 @@ export interface Playbook {
     openQuestion: string
   }
 }
+
+export interface ProfessionalServicesPlaybook extends PlaybookGuidance {
+  id: 'professional_services'
+}
+
+export type Playbook = FieldServicePlaybook | ProfessionalServicesPlaybook

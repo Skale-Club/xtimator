@@ -14,6 +14,7 @@ vi.mock('@/lib/platform-config', () => ({
 }))
 
 import { buildNeedsDetails } from '@/lib/ai/needs-details'
+import { DIGITAL_MARKETING_INDUSTRY } from '@/lib/ai/playbooks'
 import { getIntegrationKey } from '@/lib/platform-config'
 
 const mockGetKey = vi.mocked(getIntegrationKey)
@@ -48,6 +49,19 @@ describe('buildNeedsDetails (QUICK-psh-01)', () => {
       reason: 'missing_specifics',
       questions: ['How many square feet?', 'What material — fabric or leather?'],
     })
+  })
+
+  it('asks a digital services owner about website scope for a trade client', async () => {
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValue(makeResponse(JSON.stringify({
+      reason: 'missing_specifics', questions: ['How many pages should the website include?'],
+    })) as Response)
+
+    const result = await buildNeedsDetails('A website quote for an irrigation and landscaping company.', 'en', DIGITAL_MARKETING_INDUSTRY)
+    expect(result.questions).toEqual(['How many pages should the website include?'])
+    const prompt = JSON.parse(fetchMock.mock.calls[0][1]?.body as string).messages[0].content
+    expect(prompt).toContain('page counts, revision rounds, integrations')
+    expect(prompt).not.toContain('quantities, materials, dimensions')
   })
 
   it('handles a fenced ```json code block the same as raw JSON', async () => {

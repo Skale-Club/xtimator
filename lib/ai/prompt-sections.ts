@@ -10,27 +10,39 @@
 // USER-message content, escaped through sanitizeField and tagged, and the
 // Security block names the tag.
 import { CANONICAL_UNITS } from './units'
+import type { FieldServicePlaybook } from './playbooks/types'
 import type { Playbook } from './playbooks'
 import type { ScopePlan } from './scope-plan'
+
+const LINE_METADATA_PROMPT = `- Every line also gets a confidence (low, medium or high) and a one-line basis saying where its quantity comes from. Use "low" whenever the quantity or price is a guess.
+- Every line also gets a price_key: a short generic name for the priced work with no dimensions, quantities, colors or room names, so the same kind of work on another job gets the same price_key.
+- assumptions: things you had to assume because the source material did not say. exclusions: what the price does not cover. open_questions: only what could move the price by more than about 10% and the source material does not already answer, at most 3, each with its impact. When a reasonable assumption works, make it and list it under assumptions instead of asking. scope_confidence: how complete the source material was for pricing this job.
+- assumptions, exclusions and open questions are about the job and are read by the business owner. Anything about the source material itself (a duplicated or repeated transcript, cut-off or unclear audio, an unreadable photo) goes only in source_notes, which is an internal record nobody else sees.`
 
 export const STRUCTURE_CONTRACT_PROMPT = `## Estimate structure
 - summary: 2-4 sentences saying what work, where, and for whom, in the estimate language.
 - Sections follow the trade playbook's order and titles. Use "Other" only when nothing fits, and never let an "Other" or "Miscellaneous" line carry more than about 15% of the job; itemise it instead.
 - Every line item has: an imperative description ("Remove and haul away old decking"), a quantity, one unit from [${CANONICAL_UNITS.join(', ')}], a unit price, tax_category and price_source.
-- Every line also gets a confidence (low, medium or high) and a one-line basis saying where its quantity comes from. Use "low" whenever the quantity or price is a guess.
-- Every line also gets a price_key: a short generic name for the priced work with no dimensions, quantities, colors or room names, so the same kind of work on another job gets the same price_key.
-- assumptions: things you had to assume because the source material did not say. exclusions: what the price does not cover. open_questions: only what could move the price by more than about 10% and the source material does not already answer, at most 3, each with its impact. When a reasonable assumption works, make it and list it under assumptions instead of asking. scope_confidence: how complete the source material was for pricing this job.
-- assumptions, exclusions and open questions are about the job and are read by the business owner. Anything about the source material itself (a duplicated or repeated transcript, cut-off or unclear audio, an unreadable photo) goes only in source_notes, which is an internal record nobody else sees.
+${LINE_METADATA_PROMPT}
 
 ## Quantities
 - Use stated measurements first (audio, or photo measurements marked stated), then estimated ones, and say which in basis. Never guess silently: a guessed quantity gets confidence "low" and either an assumption or an open question.
 - Derive areas and lengths from stated dimensions (length x width; perimeter x height minus openings) and carry the unit through: if the area is in sq ft, price per sq ft. Round sensibly.
 - Never count the same surface or item twice when it appears in several photos or recordings.`
 
+export const PROFESSIONAL_ESTIMATE_STRUCTURE_PROMPT = `## Estimate structure
+- summary: 2-4 sentences identifying the client and the agreed service deliverables in the estimate language.
+- Use only applicable sections and name the deliverables they cover.
+- Every line item has an imperative description ("Build the requested contact form"), quantity, unit, unit price, tax_category and price_source. Use job, each, hour or day when they match how the service is quoted.
+${LINE_METADATA_PROMPT}
+
+## Quantities
+- Use stated counts of distinct deliverables. Record unconfirmed counts and dependencies as assumptions or open questions. Never duplicate a deliverable mentioned in multiple inputs.`
+
 /** Plain-text rendering of one playbook plus its worked example. */
 export function playbookPrompt(pb: Playbook): string {
   const lines: string[] = [
-    `## Trade playbook: ${pb.label}`,
+    `## ${pb.id === 'professional_services' ? 'Service' : 'Trade'} playbook: ${pb.label}`,
     `Section order: ${pb.sections.join(' > ')}.`,
     'Always itemise:',
     ...pb.alwaysItemise.map((s) => `- ${s}`),
@@ -38,14 +50,13 @@ export function playbookPrompt(pb: Playbook): string {
     `Typical units: ${pb.units.map(([task, unit]) => `${task} = ${unit}`).join('; ')}.`,
     'Quantity formulas:',
     ...pb.formulas.map((s) => `- ${s}`),
-    '',
-    exemplarPrompt(pb),
   ]
+  if (pb.id !== 'professional_services') lines.push('', exemplarPrompt(pb))
   return lines.join('\n')
 }
 
 /** The compact worked example. Shape and granularity only, never the numbers. */
-export function exemplarPrompt(pb: Playbook): string {
+export function exemplarPrompt(pb: FieldServicePlaybook): string {
   const ex = pb.example
   const out: string[] = [`Example of the expected shape (${ex.scenario}) - copy the structure, never the numbers:`]
   for (const section of ex.sections) {
@@ -107,6 +118,12 @@ The user message includes a <scope_plan> prepared from the same source material:
 - Its measurement table is the ONLY source of quantities. Cite the measurement you used in each line's basis; do not invent a dimension it lacks, and do not re-count a surface it already merged.
 - Fill its sections, in its order; add or drop one only when the work clearly requires it.
 - Carry its assumptions, exclusions and open questions into your output, correcting or extending them. Do not drop them.`
+
+export const PROFESSIONAL_SCOPE_PLAN_PROMPT = `## Scope plan
+The user message includes a <scope_plan> prepared from the same service requirements.
+- Use its table for stated deliverable counts, citing those counts in each line's basis. Surface missing counts rather than inventing them.
+- Use the service playbook's section order and only the sections for requested services. Use plan details only when they fit the digital services being quoted.
+- Carry forward relevant assumptions, exclusions and open questions, correcting or extending them against the original request.`
 
 /**
  * The user-message block carrying the scope plan, or null. The whole rendering

@@ -1,11 +1,11 @@
-import type { Playbook } from './types'
+import type { FieldServicePlaybook } from './types'
 
 /**
  * Fallback for a trade the other playbooks do not cover. Deliberately plain: it
  * only enforces the structure contract (prep, main work, finish, cleanup), not
  * a trade's vocabulary.
  */
-export const general: Playbook = {
+export const general: FieldServicePlaybook = {
   id: 'general',
   label: 'General services',
   keywords: [],

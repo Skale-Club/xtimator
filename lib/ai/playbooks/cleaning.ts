@@ -1,6 +1,6 @@
-import type { Playbook } from './types'
+import type { FieldServicePlaybook } from './types'
 
-export const cleaning: Playbook = {
+export const cleaning: FieldServicePlaybook = {
   id: 'cleaning',
   label: 'Cleaning',
   keywords: [

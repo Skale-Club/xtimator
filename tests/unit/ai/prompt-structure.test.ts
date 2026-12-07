@@ -7,7 +7,8 @@ import {
   STRUCTURE_CONTRACT_PROMPT,
   knowledgeUserBlock,
 } from '@/lib/ai/prompt-sections'
-import { PLAYBOOK_IDS, getPlaybook } from '@/lib/ai/playbooks'
+import { DIGITAL_MARKETING_INDUSTRY, PLAYBOOK_IDS, getPlaybook } from '@/lib/ai/playbooks'
+import { toRefineEstimateInput } from '@/lib/ai/providers/refine-input'
 import { CANONICAL_UNITS } from '@/lib/ai/units'
 import type { EstimateInput } from '@/lib/ai/types'
 
@@ -76,6 +77,53 @@ describe('trade playbook', () => {
     const prompt = buildSystemPrompt(base)
     expect(prompt).not.toContain('Materials, Labor, Equipment')
     expect(prompt).toContain('follow the trade playbook')
+  })
+})
+
+describe('digital marketing and website estimates', () => {
+  const input: EstimateInput = {
+    ...base,
+    industry: DIGITAL_MARKETING_INDUSTRY,
+    projectType: 'landscaping',
+    playbookTrade: 'plumbing',
+    transcripts: ['A four-page website for a plumber who installs faucets, repairs pipes, and clears drains. Include one revision and a contact form.'],
+    priceBookItems: [{ folder_name: 'Web services', name: 'Website discovery', unit: 'job', unit_price: 125 }],
+  }
+
+  it('quotes deliverables for a client in the trades using the opted-in service playbook', () => {
+    expect(playbookFor(input).id).toBe('professional_services')
+    const prompt = buildSystemPrompt(input)
+    expect(prompt).toContain('Discovery and scope > Design and content > Implementation > QA and launch > Ongoing services')
+    expect(prompt).toContain('Include only requested deliverables, features, page counts, revisions and integrations.')
+    expect(prompt).toContain('third-party costs such as hosting, licenses and ad spend')
+    expect(prompt).toContain('Website discovery | $125.00/job')
+    expect(prompt).not.toMatch(/permit|haul.away|cleanup|Trade playbook:/i)
+    expect(buildUserContent(input)).toContain('Include one revision and a contact form.')
+  })
+
+  it('keeps the customer’s trade separate during refinement without resetting the existing layout', () => {
+    const refine = toRefineEstimateInput({
+      industry: input.industry,
+      existingEstimate: {
+        suggested_project_name: 'Landscaping Website',
+        suggested_client_name: null,
+        summary: 'Landscaping business website',
+        sections: [],
+      },
+      instruction: 'Add a service-area page for the landscaping client.',
+      priceBookItems: input.priceBookItems,
+    })
+    const prompt = buildSystemPrompt(refine, { mode: 'refine' })
+    expect(prompt).toContain('keep everything else unchanged')
+    expect(prompt).toContain('Scope the digital services')
+    expect(prompt).not.toMatch(/haul.away|construction|Trade playbook:/i)
+  })
+
+  it('does not opt in a trade company from project text or a model’s detected trade', () => {
+    const plumbing = { ...input, industry: 'plumbing', playbookTrade: 'professional_services' }
+    expect(playbookFor(plumbing).id).toBe('plumbing')
+    expect(buildSystemPrompt(plumbing)).toContain('## Trade playbook: Plumbing')
+    expect(buildSystemPrompt(plumbing)).not.toContain('Professional service scope')
   })
 })
 

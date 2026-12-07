@@ -14,6 +14,7 @@ import { getIntegrationKey } from '@/lib/platform-config'
 import { buildSystemPromptParts, buildUserContent, buildRefineUserContent } from '../prompt-builder'
 import { normalizeOutput, appendRetryHint } from '../normalize'
 import { shapeEstimateToolSchema, type EstimateToolFlags } from '../tool-schema'
+import { DIGITAL_MARKETING_INDUSTRY, isProfessionalServicesIndustry } from '../playbooks'
 import {
   ESTIMATE_V2_ITEM_PROPERTIES,
   ESTIMATE_V2_SECTION_PROPERTIES,
@@ -130,8 +131,23 @@ export const estimateToolSchema = {
  * the model must not author (payment / warranty always; timeline / notes unless
  * the company turned that block on). See lib/ai/tool-schema.ts.
  */
-export function buildEstimateToolSchema(flags: EstimateToolFlags): typeof estimateToolSchema {
-  return shapeEstimateToolSchema(estimateToolSchema, flags)
+export function buildEstimateToolSchema(flags: EstimateToolFlags, industry?: string | null): typeof estimateToolSchema {
+  const schema = shapeEstimateToolSchema(estimateToolSchema, flags)
+  if (!isProfessionalServicesIndustry(industry)) return schema
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      suggested_project_name: {
+        type: 'string',
+        description: 'A 2-5 word project name based on the client and requested deliverable, e.g. "Northside Website Refresh".',
+      },
+      detected_trade: {
+        type: 'string',
+        description: `Return "${DIGITAL_MARKETING_INDUSTRY}" for the digital services being delivered.`,
+      },
+    },
+  }
 }
 
 type OpenRouterChatResponse = {
@@ -248,6 +264,7 @@ export class OpenRouterAdapter implements AIProvider {
       systemCachePrefix: systemParts.staticPrefix,
       user,
       operationName: 'generate_estimate',
+      industry: input.industry,
       costContext: input.costContext,
       onToolArguments,
       toolFlags: { mode: 'generate', aiBlocks: input.aiBlocks },
@@ -282,6 +299,7 @@ export class OpenRouterAdapter implements AIProvider {
       systemCachePrefix: systemParts.staticPrefix,
       user,
       operationName: 'refine_estimate',
+      industry: refineInput.industry,
       costContext: input.costContext,
       toolFlags: { mode: 'refine' },
     })
@@ -300,6 +318,7 @@ export class OpenRouterAdapter implements AIProvider {
     systemCachePrefix?: string | null
     user: string
     operationName?: string
+    industry?: string | null
     // Phase 110 (COST-01): non-LLM correlation context for cost capture. Absent
     // on the refine path (and pre-110 callers) → cost still recorded with null ids.
     costContext?: {
@@ -340,7 +359,7 @@ export class OpenRouterAdapter implements AIProvider {
           function: {
             name: 'create_estimate',
             description: 'Create a structured estimate with sections and line items',
-            parameters: buildEstimateToolSchema(args.toolFlags),
+            parameters: buildEstimateToolSchema(args.toolFlags, args.industry),
           },
         },
       ],
