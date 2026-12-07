@@ -133,12 +133,13 @@ function queryPencilButton(): HTMLElement | null {
 }
 
 describe('Bill To pencil affordance (DOCUX-02)', () => {
-  it('shows the pencil before the client name without hovering', () => {
+  it('shows the pencil after the client name without hovering', () => {
     render(<EstimateDocument {...baseProps()} />)
     const pencil = queryPencilButton()!
     expect(pencil.className).not.toContain('opacity-0')
     expect(pencil.querySelector('[data-edit-pencil]')).toBeTruthy()
-    expect(pencil.nextElementSibling?.textContent).toBe(baseProps().client?.name)
+    // The pencil follows the name (its wrapper is the name's next sibling).
+    expect(pencil.parentElement?.previousElementSibling?.textContent).toBe(baseProps().client?.name)
   })
 
   it('clicking the pencil opens the ClientPicker Popover (search input becomes visible)', async () => {

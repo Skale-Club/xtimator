@@ -73,9 +73,11 @@ export function Topbar({ company, userId, isAdmin, credits }: TopbarProps) {
     >
       {/* Left: page title / breadcrumb */}
       {breadcrumbs.length > 0 ? (
-        <nav className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground select-none">
+        // One line, always: parent crumbs keep their size and the current page
+        // (the long project name) is the one that truncates with an ellipsis.
+        <nav className="flex min-w-0 flex-1 items-center gap-2 mr-4 text-lg font-semibold tracking-tight text-foreground select-none whitespace-nowrap">
           {breadcrumbs.map((crumb, i) => (
-            <span key={i} className="flex items-center gap-2">
+            <span key={i} className={`flex items-center gap-2 ${crumb.href ? 'shrink-0' : 'min-w-0'}`}>
               {i > 0 && <span className="text-muted-foreground font-normal">/</span>}
               {crumb.href ? (
                 <Link
@@ -85,10 +87,10 @@ export function Topbar({ company, userId, isAdmin, credits }: TopbarProps) {
                   {crumb.label}
                 </Link>
               ) : (
-                <span className="flex items-center gap-2">
-                  <span>{crumb.label}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate" title={crumb.label}>{crumb.label}</span>
                   {crumb.badge !== undefined && (
-                    <span className="inline-flex items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                    <span className="inline-flex shrink-0 items-center rounded-md bg-muted/60 px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
                       {crumb.badge}
                     </span>
                   )}
@@ -98,7 +100,7 @@ export function Topbar({ company, userId, isAdmin, credits }: TopbarProps) {
           ))}
         </nav>
       ) : pageTitle ? (
-        <h1 className="text-lg font-semibold tracking-tight text-foreground select-none">
+        <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-foreground select-none">
           {t(pageTitle)}
         </h1>
       ) : (
@@ -106,7 +108,7 @@ export function Topbar({ company, userId, isAdmin, credits }: TopbarProps) {
       )}
 
       {/* Right: actions */}
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         {isAdmin && (
           <Link
             href="/admin"

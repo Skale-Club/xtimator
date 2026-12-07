@@ -93,7 +93,7 @@ function PriceCell({ ctx, sectionId, item }: { ctx: RenderCtx; sectionId: string
           onAdjust={focusPrice}
         />
       )}
-      {unpriced && !active ? <><EditPencil /><UnpricedSlot onClick={() => setActive(true)} /></> : number}
+      {unpriced && !active ? <><UnpricedSlot onClick={() => setActive(true)} /><EditPencil /></> : number}
     </span>
   )
 }

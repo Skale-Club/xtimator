@@ -143,7 +143,7 @@ describe('EstimateDocument alignment (DOCUX-05)', () => {
     // padding inside that. The old `mx-4 px-6` pair put the card edge at 16px
     // and its text at 40px, i.e. on neither rail.
     // Read-only branch: the mobile stacked row contains the item description.
-    const rows = Array.from(container.querySelectorAll('div.sm\\:hidden > div'))
+    const rows = Array.from(container.querySelectorAll('div.\\@3xl\\/doc\\:hidden > div'))
     expect(rows.length).toBeGreaterThan(0)
     const row = rows[0] as HTMLElement
     expect(classHas(row, 'mx-6')).toBe(true)
@@ -181,23 +181,23 @@ describe('EstimateDocument alignment (DOCUX-05)', () => {
     // Phones: the plain 24px gutter. sm+: the row starts at 21px so the 12px
     // "+" lines up under the row kebabs, and a 7px gap puts the label at
     // 21 + 12 + 7 = 40px — the same rail as the item descriptions (sm:px-10).
-    expect(classHas(addItem as Element, 'pl-6', 'pr-6', 'sm:pl-[21px]', 'sm:pr-10')).toBe(true)
+    expect(classHas(addItem as Element, 'pl-6', 'pr-6', '@3xl/doc:pl-[21px]', '@3xl/doc:pr-10')).toBe(true)
     expect((addItem as Element).className.split(/\s+/).includes('px-3')).toBe(false)
     const button = (addItem as Element).querySelector('button')!
-    expect(classHas(button, 'sm:gap-[7px]')).toBe(true)
-    expect(button.querySelector('svg')?.getAttribute('class')).toContain('sm:h-3')
+    expect(classHas(button, '@3xl/doc:gap-[7px]')).toBe(true)
+    expect(button.querySelector('svg')?.getAttribute('class')).toContain('@3xl/doc:h-3')
   })
 
   it('section padding — edit-mode mobile stacked item card wrapper uses SECTION_PX (px-6 sm:px-10)', () => {
-    // Sanity check that the ItemCardMobile branch (the sm:hidden div's edit
+    // Sanity check that the ItemCardMobile branch (the @3xl/doc:hidden div's edit
     // rendering) does NOT introduce a px-3 mismatch — the mobile edit branch
     // is delegated to ItemCardMobile which owns its own padding; the parent
-    // wrapper div.sm:hidden has no explicit px so this test asserts absence
+    // wrapper div.@3xl/doc:hidden has no explicit px so this test asserts absence
     // rather than presence to avoid coupling to ItemCardMobile internals.
     const { container } = render(
       <EstimateDocument mode="edit" dispatch={vi.fn()} {...baseProps} />
     )
-    const mobileBranch = container.querySelector('div.sm\\:hidden')
+    const mobileBranch = container.querySelector('div.\\@3xl\\/doc\\:hidden')
     expect(mobileBranch).toBeTruthy()
     // The wrapper itself carries no px-3 (defensive).
     expect((mobileBranch as Element).className.split(/\s+/).includes('px-3')).toBe(false)

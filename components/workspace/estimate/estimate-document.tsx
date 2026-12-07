@@ -221,8 +221,10 @@ const INLINE_INPUT_CLS =
 //   Description: cell pl-0 + border 1px + px-[3px] = 4px → text at the 40px rail.
 const EDIT_FIELD_CLS =
   'h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-base tabular-nums outline-none transition-colors group-hover:border-border hover:border-zinc-300 focus:border-primary focus:ring-2 focus:ring-primary/15 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15'
+// Fields size to their text where the browser supports field-sizing, so the
+// trailing edit pencil sits right after the content, not at the far edge.
 const EDIT_DESC_FIELD_CLS =
-  'min-h-8 w-full rounded-md border border-transparent bg-transparent px-[3px] py-[3px] text-base leading-6 outline-none transition-colors group-hover:border-border hover:border-zinc-300 focus:border-primary focus:ring-2 focus:ring-primary/15 break-words'
+  '[field-sizing:content] supports-[field-sizing:content]:w-auto supports-[field-sizing:content]:min-w-[8ch] min-h-8 w-full rounded-md border border-transparent bg-transparent px-[3px] py-[3px] text-base leading-6 outline-none transition-colors group-hover:border-border hover:border-zinc-300 focus:border-primary focus:ring-2 focus:ring-primary/15 break-words'
 const EDIT_CELL = 'py-1.5 px-1 align-middle'
 const EDIT_TH_PX = 'px-[13px]'
 const INLINE_TEXTAREA_CLS =
@@ -500,7 +502,7 @@ function SortableDocumentItemRow({
       </td>
       {/* The pencil starts on the description rail. */}
       <td data-desc-cell className="py-1.5 pl-0 pr-1 align-middle">
-        <div className="flex min-w-0 items-start gap-1.5 [&>*:last-child]:min-w-0 [&>*:last-child]:flex-1">
+        <div className="flex min-w-0 items-start gap-1.5 [&>*:last-child]:min-w-0 [&>*:last-child]:flex-1 supports-[field-sizing:content]:[&>*:last-child]:flex-initial">
           <EditPencil className="mt-2.5" />
           <PriceBookCombobox
             // Wraps and grows instead of cutting a long description at one line.
@@ -534,7 +536,7 @@ function SortableDocumentItemRow({
       </td>
       {/* Reserve space for the pencil without reducing the five-digit input. */}
       <td className={`${EDIT_CELL} w-24`}>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center justify-center gap-1">
           <EditPencil />
           <input
             type="number"
@@ -554,7 +556,7 @@ function SortableDocumentItemRow({
             }
             // No browser spin buttons: in the 4rem column they ate the width and
             // cut "146.5" down to "14" on desktop.
-            className={`${EDIT_FIELD_CLS} min-w-0 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+            className={`${EDIT_FIELD_CLS} min-w-0 text-center [field-sizing:content] supports-[field-sizing:content]:w-auto supports-[field-sizing:content]:min-w-[3ch] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
           />
         </div>
       </td>
@@ -624,7 +626,7 @@ function SortableDocumentItemRow({
           drafting) a discount (see DocumentSectionBlock's showDiscountCol). */}
       {showDiscountCol && (
         <td className={`${EDIT_CELL} w-28`}>
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex min-w-0 items-center justify-end gap-1">
             <EditPencil />
             <MoneyInput
               symbolPlacement="beside"
@@ -675,7 +677,7 @@ function SortableDocumentItemRow({
 }
 
 // ---------------------------------------------------------------------------
-// SortableItemSummaryRow — the mobile (sm:hidden) item row: a read summary
+// SortableItemSummaryRow — the narrow-document (@3xl/doc:hidden) item row: a read summary
 // that opens the item editor sheet on tap and reorders on long press.
 // ---------------------------------------------------------------------------
 
@@ -754,7 +756,21 @@ function focusRowDescription(itemId: string) {
   }, 30)
 }
 
-/** Below Tailwind's sm breakpoint the item list is the mobile summary list. */
+/** The item table needs about 768px of DOCUMENT width (Tailwind's @3xl
+ *  container size): its fixed Qty/Unit/Price/Total columns take ~500px. Below
+ *  that the section shows the summary list instead. This follows the paper's
+ *  own width, not the window's, so a narrow window with the sidebar open no
+ *  longer squeezes the description down to one word per line. */
+const DOC_TABLE_MIN_WIDTH = 768
+
+/** True when this element sits in a document too narrow for the item table. */
+function isNarrowDocument(el: Element | null): boolean {
+  const doc = el?.closest<HTMLElement>('[data-estimate-doc]')
+  if (!doc) return isMobileViewport()
+  return doc.clientWidth < DOC_TABLE_MIN_WIDTH
+}
+
+/** Below Tailwind's sm breakpoint the viewport is a phone. */
 function isMobileViewport(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return !window.matchMedia('(min-width: 640px)').matches
@@ -883,7 +899,8 @@ function DocumentSectionBlock({
           </button>
         )}
 
-        {isEditable && dispatch && <EditPencil className="order-2 ml-0.5 mr-1" />}
+        {/* After the title (order-4), not before it: the title keeps its rail. */}
+        {isEditable && dispatch && <EditPencil className="order-4 ml-1 mr-1" />}
         {isEditable && dispatch ? (
           // Wrapping, auto-growing single-paragraph field (field-sizing-content): a long
           // section title is fully visible on a phone instead of cut off at one line.
@@ -902,7 +919,7 @@ function DocumentSectionBlock({
               if (e.key === 'Enter') e.preventDefault()
             }}
             style={{ color: brandOnFill }}
-            className="order-3 -ml-1 sm:ml-0.5 flex-1 bg-transparent font-semibold text-base tracking-wide focus:outline-none placeholder:text-white/50 focus:bg-white/10 rounded px-1 min-w-0 resize-none [field-sizing:content] break-words"
+            className="order-3 -ml-1 sm:ml-0.5 flex-1 supports-[field-sizing:content]:flex-initial bg-transparent font-semibold text-base tracking-wide focus:outline-none placeholder:text-white/50 focus:bg-white/10 rounded px-1 min-w-0 resize-none [field-sizing:content] break-words"
           />
         ) : (
           <span className="flex-1 min-w-0 break-words font-semibold text-base tracking-wide select-none" style={{ color: brandOnFill }}>{section.title}</span>
@@ -915,7 +932,7 @@ function DocumentSectionBlock({
                 type="button"
                 aria-label={L.sectionActions}
                 style={{ color: brandOnFill }}
-                className="order-4 ml-2 -mr-1 p-1 sm:order-2 sm:ml-0.5 sm:mr-0 sm:p-0 flex-shrink-0 transition-opacity opacity-60 hover:opacity-100"
+                className="order-5 ml-auto -mr-1 p-1 sm:order-2 sm:ml-0.5 sm:mr-0 sm:p-0 flex-shrink-0 transition-opacity opacity-60 hover:opacity-100"
               >
                 <MoreVertical className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </button>
@@ -934,10 +951,11 @@ function DocumentSectionBlock({
         )}
       </div>
 
-      {/* Mobile: a read list of item summaries. Tap opens the item editor
-          sheet; long press reorders (own DndContext so the hidden desktop
-          table never shares droppable ids with it). */}
-      <div className="sm:hidden">
+      {/* Narrow document (phones, or a narrow window with the sidebar open): a
+          read list of item summaries. Tap opens the item editor sheet; long
+          press reorders (own DndContext so the hidden table never shares
+          droppable ids with it). */}
+      <div className="@3xl/doc:hidden">
         {isEditable && dispatch ? (
           <DndContext
             id={`${itemDndId}-mobile`}
@@ -986,8 +1004,8 @@ function DocumentSectionBlock({
         )}
       </div>
 
-      {/* Desktop: table */}
-      <div className="hidden sm:block overflow-x-auto">
+      {/* Wide document: table (see DOC_TABLE_MIN_WIDTH) */}
+      <div className="hidden @3xl/doc:block overflow-x-auto">
         {isEditable && dispatch ? (
           <DndContext
             id={itemDndId}
@@ -1086,12 +1104,12 @@ function DocumentSectionBlock({
       {isEditable && dispatch && (
         // sm+: the "+" (12px) sits in the ⋮ column (21px) and the label starts
         // at 40px with the item text.
-        <div className="pl-6 pr-6 sm:pl-[21px] sm:pr-10 py-1.5 border-t border-dashed border-border/50">
+        <div className="pl-6 pr-6 @3xl/doc:pl-[21px] @3xl/doc:pr-10 py-1.5 border-t border-dashed border-border/50">
           <button
-            onClick={() => {
-              // On a phone the new line opens straight in the item editor; the
-              // desktop table keeps adding an empty row to type into.
-              if (onOpenItem && isMobileViewport()) {
+            onClick={(e) => {
+              // In the summary list the new line opens straight in the item
+              // editor; the table keeps adding an empty row to type into.
+              if (onOpenItem && isNarrowDocument(e.currentTarget)) {
                 const itemId = 'temp-' + crypto.randomUUID()
                 dispatch({ type: 'ADD_ITEM', sectionId: section.id, itemId })
                 onOpenItem(section.id, itemId, true)
@@ -1105,9 +1123,9 @@ function DocumentSectionBlock({
               }
             }}
             // Phones: the "+" hangs in the gutter so the label starts on the 24px rail.
-            className="-ml-[18px] sm:ml-0 text-sm text-muted-foreground hover:text-foreground flex items-center gap-1 sm:gap-[7px] transition-colors select-none"
+            className="-ml-[18px] @3xl/doc:ml-0 text-sm text-muted-foreground hover:text-foreground flex items-center gap-1 @3xl/doc:gap-[7px] transition-colors select-none"
           >
-            <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+            <Plus className="h-3.5 w-3.5 @3xl/doc:h-3 @3xl/doc:w-3" />
             {L.addItem}
           </button>
         </div>
@@ -1682,7 +1700,7 @@ function TermsBlock({
             }
             rows={2}
             autoFocus={autoFocus}
-            className={`${INLINE_TEXTAREA_CLS} min-w-0 flex-1`}
+            className={`${INLINE_TEXTAREA_CLS} min-w-0 flex-1 [field-sizing:content] supports-[field-sizing:content]:w-auto supports-[field-sizing:content]:flex-initial supports-[field-sizing:content]:min-w-[8ch]`}
           />
         </div>
       ) : (
@@ -2115,7 +2133,10 @@ export function EstimateDocument({
     <div
       // Subtle 8px corner and no outline: the old 24px radius with a 4px grey
       // border read as a heavy frame around the page.
-      className="rounded-[8px] shadow-lg overflow-hidden"
+      // @container/doc: the item table vs summary list switch follows the
+      // paper's width (see DOC_TABLE_MIN_WIDTH), not the window's.
+      className="@container/doc rounded-[8px] shadow-lg overflow-hidden"
+      data-estimate-doc=""
       data-scheme="light"
       style={{
         backgroundColor: '#ffffff',
@@ -2292,7 +2313,7 @@ export function EstimateDocument({
                 onChange={(e) =>
                   dispatch({ type: 'UPDATE_FIELD', field: 'estimate_number', value: e.target.value || null })
                 }
-                className="bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none text-base w-28 min-w-0 tabular-nums"
+                className="bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none text-base w-28 min-w-0 tabular-nums [field-sizing:content] supports-[field-sizing:content]:w-auto supports-[field-sizing:content]:min-w-[3ch]"
               />
             </div>
           ) : (
@@ -2312,14 +2333,19 @@ export function EstimateDocument({
             </div>
             <div className="space-y-0.5">
               {isEditable && projectId ? (
-                <div className="flex min-w-0 items-start gap-1">
-                  <ClientPicker
-                    projectId={projectId}
-                    currentClientId={client?.id ?? null}
-                    variant="billTo"
-                    align="start"
-                  />
+                // The name keeps the rail shared with the email and phone below;
+                // the pencil button follows it (its 40px touch target overlaps
+                // the line box instead of pushing the name right or down).
+                <div className="flex min-w-0 items-start">
                   <p className="min-w-0 break-words text-xl font-bold">{client?.name ?? L.noClient}</p>
+                  <div className="-my-1.5 -ml-1 shrink-0">
+                    <ClientPicker
+                      projectId={projectId}
+                      currentClientId={client?.id ?? null}
+                      variant="billTo"
+                      align="start"
+                    />
+                  </div>
                 </div>
               ) : (
                 <p className="text-xl font-bold">{client?.name}</p>
@@ -2366,7 +2392,7 @@ export function EstimateDocument({
                 }
                 rows={3}
                 autoFocus={false}
-                className={`${INLINE_TEXTAREA_CLS} min-w-0 flex-1`}
+                className={`${INLINE_TEXTAREA_CLS} min-w-0 flex-1 [field-sizing:content] supports-[field-sizing:content]:w-auto supports-[field-sizing:content]:flex-initial supports-[field-sizing:content]:min-w-[8ch]`}
               />
             </div>
           ) : (

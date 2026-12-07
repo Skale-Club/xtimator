@@ -38,12 +38,16 @@ const props = {
 }
 const pencilSelector = '[data-edit-pencil][aria-hidden="true"]'
 
+// The pencil is the control's DOM neighbour but sits AFTER it on screen:
+// EditPencil carries order-last, so a flex row puts it at the end.
 function expectLeadingPencil(control: HTMLElement) {
-  expect(control.previousElementSibling?.matches(pencilSelector)).toBe(true)
+  const pencil = control.previousElementSibling
+  expect(pencil?.matches(pencilSelector)).toBe(true)
+  expect(pencil?.getAttribute('class')).toMatch(/order-(last|\d)/)
 }
 
 describe('width document edit affordances', () => {
-  it('leads the text and numeric fields with decorative pencils and still dispatches edits', () => {
+  it('marks the text and numeric fields with trailing decorative pencils and still dispatches edits', () => {
     const dispatch = vi.fn()
     render(<EstimateDocument {...props} mode="edit" dispatch={dispatch} onRenameProject={vi.fn()} />)
 
@@ -58,7 +62,7 @@ describe('width document edit affordances', () => {
     expectLeadingPencil(screen.getByLabelText('Notes'))
     expect(screen.getByRole('combobox', { name: 'Unit' }).firstElementChild?.matches(pencilSelector)).toBe(true)
     expect(screen.getByRole('button', { name: /^Nov.*6.*2026$/ }).firstElementChild?.matches(pencilSelector)).toBe(true)
-    expect(screen.getByRole('button', { name: 'Link a client' }).nextElementSibling?.textContent).toBe('No client linked')
+    expect(screen.getByRole('button', { name: 'Link a client' }).parentElement?.previousElementSibling?.textContent).toBe('No client linked')
 
     const quantity = screen.getByRole('spinbutton', { name: 'Qty' })
     expectLeadingPencil(quantity)

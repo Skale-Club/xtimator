@@ -55,7 +55,7 @@ const CELL_TARGET = 'block w-full'
 /** Margin chrome does not change the text width the page engine measured. */
 function PencilValue({ children }: { children: ReactNode }) {
   return <span className="relative inline-block max-w-full align-baseline">
-    <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
+    <EditPencil className="absolute left-full top-[0.16em] ml-1 size-[0.8em]" />
     {children}
   </span>
 }
@@ -153,7 +153,7 @@ export function EditableText({
           setEditing(true)
         }}
       >
-        {inlinePencil ? <><EditPencil className="mr-1 inline-block size-[0.8em] align-baseline" />{value || <span className="italic opacity-50">{placeholder}</span>}</> : <PencilValue>{value || <span className="italic opacity-50">{placeholder}</span>}</PencilValue>}
+        {inlinePencil ? <>{value || <span className="italic opacity-50">{placeholder}</span>}<EditPencil className="ml-1 inline-block size-[0.8em] align-baseline" /></> : <PencilValue>{value || <span className="italic opacity-50">{placeholder}</span>}</PencilValue>}
       </span>
     )
   }
@@ -165,7 +165,7 @@ export function EditableText({
 
   return (
     <span className="relative block">
-    <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
+    <EditPencil className="absolute left-full top-[0.16em] ml-1 size-[0.8em]" />
     <textarea
       ref={ref}
       aria-label={ariaLabel}
@@ -246,7 +246,7 @@ export function EditableNumber({
 
   return (
     <span className="relative block">
-    <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
+    <EditPencil className="absolute left-full top-[0.16em] ml-1 size-[0.8em]" />
     <input
       ref={ref}
       autoFocus
@@ -330,7 +330,7 @@ function DescriptionField({
         }
       }}
     >
-      <EditPencil className="absolute right-full top-[0.16em] mr-1 size-[0.8em]" />
+      <EditPencil className="absolute left-full top-[0.16em] ml-1 size-[0.8em]" />
       <PriceBookCombobox
         value={draft}
         onChange={setDraft}
@@ -452,7 +452,7 @@ export function EditableDate({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <span role="button" tabIndex={0} aria-label={ctx.L.date} className={`${OUTLINE_HINT} cursor-pointer`}>
-          <EditPencil className="mr-1 inline-block size-[0.8em] align-baseline" />{display}
+          {display}<EditPencil className="ml-1 inline-block size-[0.8em] align-baseline" />
         </span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0 rounded-xl border shadow-xl">
@@ -543,7 +543,7 @@ function DraftNumberField({
   }
   return (
     <div className="relative">
-      <EditPencil className="absolute left-2 top-1/2 z-10 -translate-y-1/2" />
+      <EditPencil className="absolute left-full top-1/2 ml-1.5 -translate-y-1/2" />
       <Input
         autoFocus={autoFocus}
         inputMode="decimal"
@@ -558,7 +558,7 @@ function DraftNumberField({
             commit()
           }
         }}
-        className="h-8 w-28 pl-7 pr-7 text-right tabular-nums"
+        className="h-8 w-28 pl-2 pr-7 text-right tabular-nums"
       />
       {suffix && (
         <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
@@ -583,7 +583,7 @@ function Segmented<T extends string>({
 }) {
   return (
     <div role="radiogroup" aria-label={ariaLabel} className="relative inline-flex rounded-md border border-border p-0.5">
-      <EditPencil className="absolute right-full top-1/2 mr-1 -translate-y-1/2" />
+      <EditPencil className="absolute left-full top-1/2 ml-1 -translate-y-1/2" />
       {options.map((o) => (
         <button
           key={o.value}
@@ -849,8 +849,8 @@ function AddSectionForm({
       }}
     >
       <p className="text-sm font-normal">{labels.addSection}</p>
-      <div className="relative"><EditPencil className="absolute left-2 top-1/2 -translate-y-1/2" /><Input className="pl-7" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={labels.sectionTitle} /></div>
-      <div className="relative"><EditPencil className="absolute left-2 top-1/2 -translate-y-1/2" /><Input className="pl-7" value={firstItem} onChange={(e) => setFirstItem(e.target.value)} placeholder={labels.firstLine} /></div>
+      <div className="relative"><EditPencil className="absolute right-2 top-1/2 -translate-y-1/2" /><Input className="pr-7" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={labels.sectionTitle} /></div>
+      <div className="relative"><EditPencil className="absolute right-2 top-1/2 -translate-y-1/2" /><Input className="pr-7" value={firstItem} onChange={(e) => setFirstItem(e.target.value)} placeholder={labels.firstLine} /></div>
       <Button type="submit" size="sm" className="w-full" disabled={!firstItem.trim()}>
         {labels.addSection}
       </Button>
@@ -997,7 +997,7 @@ export function EditableTotals({
           title={edit.labels.editTotals}
           className={`${className} ${OUTLINE_HINT} relative cursor-pointer`}
         >
-          {ctx.data.discount_amount <= 0 && ctx.data.tax_amount <= 0 && !ctx.dep.showDeposit && <EditPencil className="absolute left-0 -top-4" />}
+          {ctx.data.discount_amount <= 0 && ctx.data.tax_amount <= 0 && !ctx.dep.showDeposit && <EditPencil className="absolute right-0 -top-4" />}
           {children}
         </div>
       </PopoverTrigger>
@@ -1031,7 +1031,7 @@ export function ClientCell({ ctx, children }: { ctx: RenderCtx; children: ReactN
         }
       }}
     >
-      <EditPencil className="absolute right-full top-0.5 mr-1" />
+      <EditPencil className="absolute left-full top-0.5 ml-1" />
       {children}
     </div>
   )

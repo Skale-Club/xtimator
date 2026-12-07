@@ -2,7 +2,8 @@
 
 exports[`EstimateDocument alignment (DOCUX-05) > view mode DOM — snapshot stable post-alignment 1`] = `
 <div
-  class="rounded-[8px] shadow-lg overflow-hidden"
+  class="@container/doc rounded-[8px] shadow-lg overflow-hidden"
+  data-estimate-doc=""
   data-scheme="light"
   style="background-color: rgb(255, 255, 255); color-scheme: light; --foreground: 240 10% 3.9%; --muted-foreground: 240 3.8% 46.1%; --muted: 240 4.8% 95.9%; --border: 240 5.9% 90%; --card: 0 0% 100%; --card-foreground: 240 10% 3.9%; --field: 0 0% 100%; --field-border: 240 5% 76%; --field-border-hover: 240 5% 60%; --field-placeholder: 240 4% 60%; --glass-bg: rgba(255, 255, 255, 0.65); --glass-bg-strong: rgba(255, 255, 255, 0.97); --glass-border: rgba(15, 23, 42, 0.08); color: rgb(9, 9, 11);"
 >
@@ -86,7 +87,7 @@ exports[`EstimateDocument alignment (DOCUX-05) > view mode DOM — snapshot stab
         </span>
       </div>
       <div
-        class="sm:hidden"
+        class="@3xl/doc:hidden"
       >
         <div
           class="px-4 py-2.5 mx-6 my-1.5 rounded-lg border border-border/40"
@@ -117,7 +118,7 @@ exports[`EstimateDocument alignment (DOCUX-05) > view mode DOM — snapshot stab
         </div>
       </div>
       <div
-        class="hidden sm:block overflow-x-auto"
+        class="hidden @3xl/doc:block overflow-x-auto"
       >
         <table
           class="w-full"
