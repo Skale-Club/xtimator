@@ -62,7 +62,7 @@ describe('width document edit affordances', () => {
     expectLeadingPencil(screen.getByLabelText('Notes'))
     expect(screen.getByRole('combobox', { name: 'Unit' }).firstElementChild?.matches(pencilSelector)).toBe(true)
     expect(screen.getByRole('button', { name: /^Nov.*6.*2026$/ }).firstElementChild?.matches(pencilSelector)).toBe(true)
-    expect(screen.getByRole('button', { name: 'Link a client' }).parentElement?.previousElementSibling?.textContent).toBe('No client linked')
+    expect(screen.getByRole('button', { name: 'Link a client' }).closest('p')?.textContent).toBe('No client linked')
 
     const quantity = screen.getByRole('spinbutton', { name: 'Qty' })
     expectLeadingPencil(quantity)
@@ -80,8 +80,10 @@ describe('width document edit affordances', () => {
     expectLeadingPencil(deposit.getByRole('textbox', { name: 'Deposit' }))
     expect(deposit.getByRole('button', { name: '$ → %' }).firstElementChild?.matches(pencilSelector)).toBe(true)
 
-    const projectName = screen.getByText('Office cleaning', { selector: 'p > span' })
-    expectLeadingPencil(projectName)
+    // The pencil is glued to the last word of the name, inside the same line.
+    const projectName = screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'Office cleaning')
+    const lastWord = screen.getByText('cleaning', { selector: 'p > span' })
+    expect(lastWord.lastElementChild?.matches(pencilSelector)).toBe(true)
     fireEvent.click(projectName)
     expectLeadingPencil(screen.getByRole('textbox', { name: 'Project name' }))
   })

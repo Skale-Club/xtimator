@@ -1740,6 +1740,23 @@ function TermsBlock({
 // foreground/40 on hover/focus-visible) — replaces the previous
 // dotted hover-underline affordance.
 // Exported so tests can render it in isolation.
+/** Keeps a trailing edit control glued to the LAST WORD of a title that may
+ *  wrap, so the pencil follows the text instead of sitting at the far edge of
+ *  the block (owner, 2026-12-07). Long paragraphs keep their pencil in the
+ *  top-right corner instead. */
+function GluedToLastWord({ text, children }: { text: string; children: React.ReactNode }) {
+  const cut = text.trimEnd().lastIndexOf(' ')
+  return (
+    <>
+      {text.slice(0, cut + 1)}
+      <span className="whitespace-nowrap">
+        {text.slice(cut + 1)}
+        {children}
+      </span>
+    </>
+  )
+}
+
 export function InlineProjectName({
   name,
   onRename,
@@ -1837,7 +1854,7 @@ export function InlineProjectName({
 
   return (
     <p
-      className="flex items-start gap-1.5 text-xl font-bold cursor-pointer transition-colors border-b border-transparent hover:border-foreground/40 focus-visible:border-foreground/40 outline-none"
+      className="break-words text-xl font-bold cursor-pointer transition-colors border-b border-transparent hover:border-foreground/40 focus-visible:border-foreground/40 outline-none"
       tabIndex={0}
       onClick={enterEdit}
       onKeyDown={(e) => {
@@ -1847,8 +1864,9 @@ export function InlineProjectName({
         }
       }}
     >
-      <EditPencil className="mt-2" />
-      <span className="min-w-0 break-words">{name}</span>
+      <GluedToLastWord text={name}>
+        <EditPencil className="ml-1.5 inline-block align-middle" />
+      </GluedToLastWord>
     </p>
   )
 }
@@ -2336,17 +2354,19 @@ export function EstimateDocument({
                 // The name keeps the rail shared with the email and phone below;
                 // the pencil button follows it (its 40px touch target overlaps
                 // the line box instead of pushing the name right or down).
-                <div className="flex min-w-0 items-start">
-                  <p className="min-w-0 break-words text-xl font-bold">{client?.name ?? L.noClient}</p>
-                  <div className="-my-1.5 -ml-1 shrink-0">
-                    <ClientPicker
-                      projectId={projectId}
-                      currentClientId={client?.id ?? null}
-                      variant="billTo"
-                      align="start"
-                    />
-                  </div>
-                </div>
+                <p className="min-w-0 break-words text-xl font-bold">
+                  <GluedToLastWord text={client?.name ?? L.noClient}>
+                    {/* -my-3 keeps the 40px touch target from growing the line. */}
+                    <span className="-my-3 -ml-1 inline-flex align-middle">
+                      <ClientPicker
+                        projectId={projectId}
+                        currentClientId={client?.id ?? null}
+                        variant="billTo"
+                        align="start"
+                      />
+                    </span>
+                  </GluedToLastWord>
+                </p>
               ) : (
                 <p className="text-xl font-bold">{client?.name}</p>
               )}

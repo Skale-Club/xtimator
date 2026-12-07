@@ -54,7 +54,10 @@ function renderIt(props?: Partial<{ name: string; onRename: (v: string) => Promi
 }
 
 function projectNameTrigger(text = 'Deck Rebuild'): HTMLElement {
-  const trigger = screen.getByText(text).closest<HTMLElement>('[tabindex="0"]')
+  // The last word is wrapped with the pencil, so match the whole control's text.
+  const trigger = screen.getByText(
+    (_, el) => el?.getAttribute('tabindex') === '0' && el.textContent === text,
+  ) as HTMLElement | null
   if (!trigger) throw new Error('Expected a focusable project name control')
   return trigger
 }

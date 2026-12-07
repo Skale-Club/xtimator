@@ -138,8 +138,8 @@ describe('Bill To pencil affordance (DOCUX-02)', () => {
     const pencil = queryPencilButton()!
     expect(pencil.className).not.toContain('opacity-0')
     expect(pencil.querySelector('[data-edit-pencil]')).toBeTruthy()
-    // The pencil follows the name (its wrapper is the name's next sibling).
-    expect(pencil.parentElement?.previousElementSibling?.textContent).toBe(baseProps().client?.name)
+    // The pencil follows the name, glued to its last word, inside the name line.
+    expect(pencil.closest('p')?.textContent).toBe(baseProps().client?.name)
   })
 
   it('clicking the pencil opens the ClientPicker Popover (search input becomes visible)', async () => {
