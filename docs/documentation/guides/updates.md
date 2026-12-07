@@ -6,6 +6,7 @@ Find guides for [creating an estimate](./create-estimate), [sharing it with a cl
 
 ## December 7, 2026
 
+- The estimate editor keeps its layout in narrow windows: when the page is too narrow for the item table, each line shows as a card with the full description. The edit pencil now sits right after the text it changes, so names and fields stay aligned. [Create an estimate](./create-estimate).
 - Companies configured for **Digital Marketing & Website Development** can prepare drafts around discovery, design, implementation and launch. Website requests use digital deliverables rather than construction tasks. See [company services](./company-settings#marketing-and-website-services) and [website estimate details](./create-estimate#marketing-and-website-estimates).
 
 ## December 5, 2026
