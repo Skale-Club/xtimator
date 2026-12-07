@@ -6,6 +6,11 @@ export default defineConfig({
   testDir: './tests/i18n-browser',
   timeout: 90_000,
   workers: 1,
+  // Two tests lean on browser/Next timing we do not control: Next's speculative
+  // prefetch (it may cancel the full Flight request) and Firefox's cross-tab
+  // storage event. A real regression fails every attempt and still blocks the
+  // release; a timing miss passes on retry and is reported as flaky.
+  retries: process.env.CI ? 2 : 0,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: {

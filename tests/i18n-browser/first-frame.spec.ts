@@ -267,10 +267,13 @@ test.describe('production prefetch', () => {
       await route.fulfill({ response, body: await response.body() })
     }
     await page.route(matchesSecondPage, deliverFullPrefetch)
+    // Next decides when (and whether) to prefetch; a missed prefetch fails this
+    // attempt in 20s instead of the 90s test budget, and CI retries it.
+    const prefetchWait = { timeout: 20_000 }
     const prefetchTree = page.waitForResponse(response => {
       const request = response.request()
       return isFlight(request, secondPage) && isPrefetch(request)
-    })
+    }, prefetchWait)
     const prefetchPage = page.waitForResponse(async response => {
       const request = response.request()
       if (!isFlight(request, secondPage) || isPrefetch(request) || !response.ok()) return false
@@ -278,7 +281,7 @@ test.describe('production prefetch', () => {
       // another. Only a complete response can seed the prefetched page.
       const body = await response.text().catch(() => '')
       return body.includes('"data-request-language":"pt"')
-    })
+    }, prefetchWait)
     await page.goto(firstPage)
     await expect(page.getByTestId('i18n-fixture')).toHaveAttribute('data-hydrated', 'true')
     expect((await prefetchTree).ok()).toBe(true)
