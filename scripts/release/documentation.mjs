@@ -1,21 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const sourcePaths = [
-  'app', 'components', 'hooks', 'lib', 'public', 'types', 'supabase/migrations',
-  'Dockerfile', 'instrumentation.ts', 'next.config.ts', 'package.json', 'package-lock.json', 'proxy.ts',
-]
-const releaseNotes = 'docs/documentation/guides/updates.md'
+// No release-notes gate: a "What's new" entry is not required for a release
+// (owner, 2026-12-07: the product is pre-launch and the gate only blocked deploys).
 const shaPattern = /^[a-f0-9]{40}$/
-
-export function checkReleaseNotes(paths) {
-  const changedProduct = paths.some((path) => sourcePaths.some(
-    (source) => path === source || path.startsWith(`${source}/`),
-  ))
-  if (changedProduct && !paths.includes(releaseNotes)) {
-    throw new Error(`Update ${releaseNotes} for this product release and review the affected guides.`)
-  }
-}
 
 function documentationOrigin(value) {
   const url = new URL(value)
@@ -54,12 +41,6 @@ async function checkRelease(url, sha, env) {
       !env.CLOUDFLARE_API_TOKEN?.trim()) {
     throw new Error('Configure the documentation Pages project, Cloudflare account and deployment token.')
   }
-
-  const previous = await fetchRelease(new URL('/release.json', url), fetch)
-  const changed = execFileSync('git', [
-    'diff', '--name-only', '--no-renames', '-z', previous, sha, '--',
-  ], { encoding: 'utf8' }).split('\0')
-  checkReleaseNotes(changed)
 
   // Check the bootstrap site before activating links in the app.
   const homepage = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) })

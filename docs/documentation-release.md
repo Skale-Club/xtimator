@@ -4,11 +4,11 @@ The public site lives with the Xtimator source in GitHub. VitePress builds the M
 
 ## For each release
 
-1. Review the release scope and add an entry to [What’s new](documentation/guides/updates.md) for changes that affect the product. Explain what customers can do or will see, and link to the affected guides.
+1. No "What’s new" entry is required (owner, 2026-12-07: pre-launch; the release-notes gate was removed).
 2. Update the guides themselves where the instructions, availability, or outcomes have changed. Verify wording against the release candidate. Keep internal operations, account details, and unreleased feature plans out of the public site.
 3. Run `npm ci` and `npm run build` from the documentation package. Preview the site with `npm run preview` and check the changed pages, links and search.
-4. Once hosting is enabled, the production workflow checks the release notes against the last documented commit and builds the site from the candidate SHA. After the app rollout and Inngest sync are verified, it uploads that build and checks that the public site serves the matching SHA. A failed publication makes the release workflow fail. If the app already rolled out, retry publication from the current main release and verify the site before closing the release.
-5. Record updated guides, release notes, and publication verification in the Journal. Changes confined to engineering files such as tests and developer docs can leave the public notes alone.
+4. Once hosting is enabled, the production workflow checks that the site is reachable and builds it from the candidate SHA. After the app rollout and Inngest sync are verified, it uploads that build and checks that the public site serves the matching SHA. A failed publication makes the release workflow fail. If the app already rolled out, retry publication from the current main release and verify the site before closing the release.
+5. Record updated guides and publication verification in the Journal.
 
 ## First publication
 

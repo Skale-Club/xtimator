@@ -22,7 +22,7 @@ Journal records are in English. No secrets.
 
 ## Public documentation
 
-Every product update or upgrade ships with a customer-facing entry in Xtimator Documentation under **What’s new**. Update affected guides in the same change and verify them against the released behavior. Publish the documentation with the corresponding release and record it in the Journal. See [the documentation release process](docs/documentation-release.md).
+A release does NOT need a "What’s new" entry: the product is pre-launch and the release-notes gate was removed (owner, 2026-12-07). Update a public guide only when a change makes its instructions wrong. See [the documentation release process](docs/documentation-release.md).
 
 <!-- universal-rules:v1 -->
 ## Universal rules (read first)
