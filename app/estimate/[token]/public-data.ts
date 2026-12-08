@@ -39,24 +39,51 @@ export async function publicEstimateMetadata(
   const language = lock.status === 'missing' ? 'en' : lock.language
   const { t } = createTranslator(language)
 
-  if (lock.status === 'missing') return { title: { absolute: t('Estimate Not Found') } }
-  if (lock.status === 'expired') return { title: { absolute: t('This estimate link has expired') } }
+  // Every branch sets its own openGraph so a link preview never inherits the
+  // platform home page's title and url from the root layout.
+  const plain = (title: string): Metadata => ({
+    title: { absolute: title },
+    openGraph: { title, type: 'website' },
+    twitter: { card: 'summary_large_image', title },
+  })
+
+  if (lock.status === 'missing') return plain(t('Estimate Not Found'))
+  if (lock.status === 'expired') return plain(t('This estimate link has expired'))
 
   // The content loader may expose project names and photos. Check the same
   // cookie as the page before calling it, including for crawlers and previews.
   if (!(await hasPublicEstimateAccess(lock))) {
-    return { title: { absolute: t('Protected estimate') } }
+    return plain(t('Protected estimate'))
   }
 
   const data = await loadEstimate()
-  if (!data) return { title: { absolute: t('Estimate Not Found') } }
+  if (!data) return plain(t('Estimate Not Found'))
 
   const { estimate } = data
   const { t: tDocument } = createTranslator(
     isSupportedLanguage(estimate.language) ? estimate.language : language,
   )
+  const title = tDocument('Estimate from {company}', { company: estimate.company.name })
+  const description = tDocument('View estimate for {project}', { project: estimate.project.name })
+  // Link previews (iMessage, WhatsApp, Slack) read og:title, not <title>: lead
+  // with the estimate's own name and keep the sender in the description. This
+  // replaces the root layout's openGraph, whose title, url and image describe
+  // the platform home page. The image comes from the opengraph-image file next
+  // to each page.
+  const previewTitle = estimate.project.name?.trim() || title
   return {
-    title: { absolute: tDocument('Estimate from {company}', { company: estimate.company.name }) },
-    description: tDocument('View estimate for {project}', { project: estimate.project.name }),
+    title: { absolute: title },
+    description,
+    openGraph: {
+      title: previewTitle,
+      description: title,
+      type: 'website',
+      siteName: estimate.company.name || undefined,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: previewTitle,
+      description: title,
+    },
   }
 }

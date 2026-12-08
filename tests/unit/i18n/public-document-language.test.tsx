@@ -63,6 +63,20 @@ vi.mock('@/lib/platform-config', () => ({ getBranding: vi.fn() }))
 const canonicalToken = '11111111-1111-4111-8111-111111111111'
 const shortToken = 'A'.repeat(PUBLIC_SLUG_TOKEN_LENGTH)
 const canonicalProps = { params: Promise.resolve({ token: canonicalToken }) }
+
+// Link previews read openGraph, so every estimate metadata branch sets its own
+// instead of inheriting the platform home page's from the root layout.
+const plainMetadata = (title: string) => ({
+  title: { absolute: title },
+  openGraph: { title, type: 'website' },
+  twitter: { card: 'summary_large_image', title },
+})
+const openMetadata = (title: string, description: string, previewTitle: string, siteName: string) => ({
+  title: { absolute: title },
+  description,
+  openGraph: { title: previewTitle, description: title, type: 'website', siteName },
+  twitter: { card: 'summary_large_image', title: previewTitle, description: title },
+})
 const friendlyProps = {
   // A UUID-shaped company slug still resolves through the short token.
   params: Promise.resolve({ token: canonicalToken, estimateSlug: `kitchen-${shortToken}` }),
@@ -103,7 +117,7 @@ describe('public document language', () => {
     renderUnderEnglishApp(layout)
 
     expect(screen.getByRole('heading').textContent).toBe('Este orçamento é protegido por senha')
-    expect(await canonicalMetadata(canonicalProps)).toEqual({ title: { absolute: 'Orçamento protegido' } })
+    expect(await canonicalMetadata(canonicalProps)).toEqual(plainMetadata('Orçamento protegido'))
     expect(mocks.canonicalData).not.toHaveBeenCalled()
     expect(mocks.ownerVisit).not.toHaveBeenCalled()
     expect(mocks.estimateView).not.toHaveBeenCalled()
@@ -118,7 +132,7 @@ describe('public document language', () => {
     renderUnderEnglishApp(layout)
 
     expect(screen.getByRole('heading').textContent).toBe('Este presupuesto está protegido con contraseña')
-    expect(await friendlyMetadata(friendlyProps)).toEqual({ title: { absolute: 'Presupuesto protegido' } })
+    expect(await friendlyMetadata(friendlyProps)).toEqual(plainMetadata('Presupuesto protegido'))
     expect(mocks.friendlyLock).toHaveBeenCalledWith(shortToken)
     expect(mocks.hasValidUnlock).toHaveBeenCalledWith(undefined, canonicalToken)
     expect(mocks.canonicalLock).not.toHaveBeenCalled()
@@ -130,9 +144,7 @@ describe('public document language', () => {
 
     renderUnderEnglishApp(await FriendlyEstimatePage(friendlyProps))
     expect(screen.getByRole('heading').textContent).toBe('Este enlace del presupuesto ha caducado')
-    expect(await friendlyMetadata(friendlyProps)).toEqual({
-      title: { absolute: 'Este enlace del presupuesto ha caducado' },
-    })
+    expect(await friendlyMetadata(friendlyProps)).toEqual(plainMetadata('Este enlace del presupuesto ha caducado'))
     expect(mocks.cookies).not.toHaveBeenCalled()
     expect(mocks.friendlyData).not.toHaveBeenCalled()
     expect(mocks.fetch).not.toHaveBeenCalled()
@@ -141,9 +153,7 @@ describe('public document language', () => {
   it('keeps Portuguese expiration metadata separate from password checks and estimate content', async () => {
     mocks.canonicalLock.mockResolvedValue({ status: 'expired', language: 'pt' })
 
-    expect(await canonicalMetadata(canonicalProps)).toEqual({
-      title: { absolute: 'Este link do orçamento expirou' },
-    })
+    expect(await canonicalMetadata(canonicalProps)).toEqual(plainMetadata('Este link do orçamento expirou'))
     renderUnderEnglishApp(await CanonicalEstimatePage(canonicalProps))
     expect(screen.getByRole('heading').textContent).toBe('Este link do orçamento expirou')
     expect(mocks.cookies).not.toHaveBeenCalled()
@@ -156,10 +166,12 @@ describe('public document language', () => {
       estimate: { language: 'es', company: { name: 'Business {name}' }, project: { name: 'Projeto São Paulo' } },
     })
 
-    expect(await canonicalMetadata(canonicalProps)).toEqual({
-      title: { absolute: 'Presupuesto de Business {name}' },
-      description: 'Consulta el presupuesto para Projeto São Paulo',
-    })
+    expect(await canonicalMetadata(canonicalProps)).toEqual(openMetadata(
+      'Presupuesto de Business {name}',
+      'Consulta el presupuesto para Projeto São Paulo',
+      'Projeto São Paulo',
+      'Business {name}',
+    ))
     expect(mocks.cookies).not.toHaveBeenCalled()
     expect(mocks.ownerVisit).not.toHaveBeenCalled()
     expect(mocks.estimateView).not.toHaveBeenCalled()
@@ -173,18 +185,20 @@ describe('public document language', () => {
       estimate: { language: 'pt', company: { name: 'Business' }, project: { name: 'My project' } },
     })
 
-    expect(await friendlyMetadata(friendlyProps)).toEqual({
-      title: { absolute: 'Orçamento de Business' },
-      description: 'Veja o orçamento para My project',
-    })
+    expect(await friendlyMetadata(friendlyProps)).toEqual(openMetadata(
+      'Orçamento de Business',
+      'Veja o orçamento para My project',
+      'My project',
+      'Business',
+    ))
     expect(mocks.hasValidUnlock).toHaveBeenCalledWith('unlock-cookie', canonicalToken)
     expect(mocks.hasValidUnlock.mock.invocationCallOrder[0]).toBeLessThan(mocks.friendlyData.mock.invocationCallOrder[0])
   })
 
   it('uses English metadata for malformed links when the document language is unknown', async () => {
-    expect(await canonicalMetadata({ params: Promise.resolve({ token: 'company-slug' }) })).toEqual({
-      title: { absolute: 'Estimate Not Found' },
-    })
+    expect(await canonicalMetadata({ params: Promise.resolve({ token: 'company-slug' }) })).toEqual(
+      plainMetadata('Estimate Not Found'),
+    )
     expect(await friendlyMetadata({ params: Promise.resolve({ token: 'company-slug', estimateSlug: 'bad' }) })).toEqual({
       title: { absolute: 'Estimate Not Found' },
     })
