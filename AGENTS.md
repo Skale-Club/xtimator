@@ -44,7 +44,7 @@ Xtimator is a SaaS web application for US-based service businesses (construction
 ### Constraints
 
 - **Tech Stack**: Next.js 14+ (App Router), TypeScript strict, Tailwind CSS, shadcn/ui, Zustand or React Context, react-hook-form + zod
-- **Database**: Supabase PostgreSQL with RLS on all tables; schema defined in spec (8 tables)
+- **Database**: PostgreSQL with RLS on all tables. **Production = PostgreSQL on Coolify** (cutover 2026-11-06, SEED-059); **Supabase = development database only**. Never point a production task at Supabase, and never run ad-hoc writes against production
 - **AI**: Anthropic Claude (OpenRouter slug `anthropic/claude-sonnet-5`, set in `OR_DEFAULTS.chat`) for estimate generation and photo analysis
 - **Audio transcription**: OpenAI Whisper API (server-side)
 - **PDF**: @react-pdf/renderer or puppeteer (server-side generation)
@@ -55,7 +55,8 @@ Xtimator is a SaaS web application for US-based service businesses (construction
 
 - Next.js 16 (App Router) + React 19, TypeScript strict
 - Tailwind CSS v4 + shadcn/ui; react-hook-form + zod for forms
-- Supabase (PostgreSQL + Auth, RLS on every table); migrations live in `supabase/migrations/` and are applied by hand (`npm run db:migrate`), never by the deploy
+- PostgreSQL with RLS on every table: production on Coolify, development on Supabase. Auth is moving from Supabase Auth to an owned phone-first identity (see the Journal's Current State); check the code before assuming either
+- Migrations live in `supabase/migrations/` and are applied by hand, never by the deploy, **on both databases** before the push that depends on them: `npm run db:migrate` (`scripts/apply-migrations.mjs` uses `MIGRATION_DATABASE_URL`, then `POSTGRES_URL_NON_POOLING`, then `DATABASE_URL` from `.env.local`, so by default the Supabase dev database), then again with `MIGRATION_DATABASE_URL` pointing at the Coolify production database
 - Inngest for background jobs (`app/api/inngest`), Resend (email), Twilio (SMS/WhatsApp), Stripe (billing)
 - @react-pdf/renderer for PDFs (`components/pdf/`, `lib/pdf/`)
 - Tests: vitest (`tests/unit`, `tests/eval`), Playwright (`tests/e2e`); see `package.json` scripts for dev/test commands
